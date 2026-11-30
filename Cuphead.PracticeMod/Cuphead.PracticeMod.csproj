@@ -1,0 +1,172 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net35</TargetFramework>
+        <AssemblyName>Cuphead.PracticeMod</AssemblyName>
+        <Description>Cuphead Practice Mod for Speedrunners</Description>
+        <Version>2.0.0-beta1</Version>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <LangVersion>latest</LangVersion>
+        <RestoreAdditionalProjectSources>
+            https://api.nuget.org/v3/index.json;
+            https://nuget.bepinex.dev/v3/index.json
+        </RestoreAdditionalProjectSources>
+        <Configurations>1.0;1.1;1.2;1.3+</Configurations>
+        <Platforms>AnyCPU</Platforms>
+        <RootNamespace>BepInEx.CupheadPracticeMod</RootNamespace>
+        <Optimize>true</Optimize>
+        <PathMap>$(MSBuildProjectDirectory)=CupheadPracticeMod/</PathMap>
+        <RunPostBuildEvent>Always</RunPostBuildEvent>
+        <DisableImplicitConfigurationDefines>true</DisableImplicitConfigurationDefines>
+        <RepositoryRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/..'))</RepositoryRoot>
+        <WindowsPackageDirectory>$(RepositoryRoot)/out/Windows_Cuphead_v$(Configuration)</WindowsPackageDirectory>
+        <MacPackageDirectory>$(RepositoryRoot)/out/macOS_Cuphead_v$(Configuration)</MacPackageDirectory>
+    </PropertyGroup>
+
+    <PropertyGroup Condition=" '$(Configuration)' == '1.0' ">
+      <DefineConstants>TRACE;v1_0</DefineConstants>
+      <ConfigurationGroup>1.0~1.1</ConfigurationGroup>
+    </PropertyGroup>
+
+    <PropertyGroup Condition=" '$(Configuration)' == '1.1' ">
+      <DefineConstants>TRACE;v1_1</DefineConstants>
+      <ConfigurationGroup>1.0~1.1</ConfigurationGroup>
+    </PropertyGroup>
+
+    <PropertyGroup Condition=" '$(Configuration)' == '1.2' ">
+      <DefineConstants>TRACE;v1_2</DefineConstants>
+      <ConfigurationGroup>1.2</ConfigurationGroup>
+    </PropertyGroup>
+
+    <PropertyGroup Condition=" '$(Configuration)' == '1.3+' ">
+      <DefineConstants>TRACE;v1_3</DefineConstants>
+      <ConfigurationGroup>1.3+</ConfigurationGroup>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="BepInEx.Analyzers" Version="1.*" PrivateAssets="all" />
+        <PackageReference Include="BepInEx.Core" Version="5.*" />
+        <PackageReference Include="BepInEx.PluginInfoProps" Version="2.*" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(TargetFramework.TrimEnd(`0123456789`))' == 'net'">
+        <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    </ItemGroup>
+
+    <ItemGroup Condition=" '$(ConfigurationGroup)' == '1.0~1.1' ">
+        <Reference Include="UnityEngine.UI">
+            <HintPath>libs\$(ConfigurationGroup)\UnityEngine.UI.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <PackageReference Include="UnityEngine.Modules" Version="5.6.2" IncludeAssets="compile" />
+        <Reference Include="Assembly-CSharp">
+            <HintPath>libs\$(ConfigurationGroup)\Assembly-CSharp-nstrip.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Rewired_Core">
+            <HintPath>libs\$(ConfigurationGroup)\Rewired_Core.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Compile Remove="Components\IgnoreInputWhenLoseFocus.cs" />
+    </ItemGroup>
+
+    <ItemGroup Condition=" '$(ConfigurationGroup)' == '1.2' ">
+        <Reference Include="UnityEngine.UI">
+            <HintPath>libs\$(ConfigurationGroup)\UnityEngine.UI.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <PackageReference Include="UnityEngine.Modules" Version="2017.4.9" IncludeAssets="compile" />
+        <Reference Include="Assembly-CSharp">
+            <HintPath>libs\$(ConfigurationGroup)\Assembly-CSharp-nstrip.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Rewired_Core">
+            <HintPath>libs\$(ConfigurationGroup)\Rewired_Core.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+    </ItemGroup>
+
+    <ItemGroup Condition=" '$(ConfigurationGroup)' == '1.3+' ">
+        <Reference Include="UnityEngine.UI">
+            <HintPath>libs\$(ConfigurationGroup)\UnityEngine.UI.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <PackageReference Include="UnityEngine.Modules" Version="2017.4.9" IncludeAssets="compile" />
+        <Reference Include="Assembly-CSharp">
+            <HintPath>libs\$(ConfigurationGroup)\Assembly-CSharp-nstrip.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Rewired_Core">
+            <HintPath>libs\$(ConfigurationGroup)\Rewired_Core.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Remove="libs\**" />
+        <Compile Condition=" '$(ConfigurationGroup)' != '1.0~1.1' " Remove="Components\EnableDebugConsole.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <EmbeddedResource Remove="libs\**" />
+        <None Remove="libs\**" />
+        <None Remove="Fonts\Bundles\**" />
+        <EmbeddedResource Include="Fonts\Bundles\*.assetbundle" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Remove="libs\**" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <Folder Include="Properties\" />
+    </ItemGroup>
+
+    <Target Name="PostBuild" AfterTargets="PostBuildEvent">
+        <PropertyGroup>
+            <WindowsBepInExDirectory Condition="'$(ConfigurationGroup)' == '1.3+'">$(RepositoryRoot)/BepInEx/BepInEx_x64</WindowsBepInExDirectory>
+            <WindowsBepInExDirectory Condition="'$(ConfigurationGroup)' != '1.3+'">$(RepositoryRoot)/BepInEx/BepInEx_x86</WindowsBepInExDirectory>
+        </PropertyGroup>
+
+        <ItemGroup>
+            <WindowsBepInExFiles Include="$(WindowsBepInExDirectory)/**/*" />
+            <MacBepInExFiles Include="$(RepositoryRoot)/BepInEx/BepInEx_unix/**/*" />
+            <PluginFiles Include="$(TargetDir)**/*" />
+        </ItemGroup>
+
+        <Copy SourceFiles="@(WindowsBepInExFiles)" DestinationFiles="@(WindowsBepInExFiles -> '$(WindowsPackageDirectory)/%(RecursiveDir)%(Filename)%(Extension)')" />
+        <Copy SourceFiles="@(MacBepInExFiles)" DestinationFiles="@(MacBepInExFiles -> '$(MacPackageDirectory)/%(RecursiveDir)%(Filename)%(Extension)')" />
+        <Copy SourceFiles="@(PluginFiles)" DestinationFiles="@(PluginFiles -> '$(WindowsPackageDirectory)/BepInEx/plugins/%(RecursiveDir)%(Filename)%(Extension)')" />
+        <Copy SourceFiles="@(PluginFiles)" DestinationFiles="@(PluginFiles -> '$(MacPackageDirectory)/BepInEx/plugins/%(RecursiveDir)%(Filename)%(Extension)')" />
+
+        <Exec Condition="'$(OS)' == 'Windows_NT'" Command="powershell -Command Compress-Archive -Path '$(WindowsPackageDirectory)\*' -DestinationPath '$(RepositoryRoot)\out\Cuphead_v$(Configuration)_PracticeMode_v$(Version)_Windows.zip' -Force" />
+        <Exec Condition="'$(OS)' == 'Windows_NT'" Command="powershell -Command Compress-Archive -Path '$(MacPackageDirectory)\*' -DestinationPath '$(RepositoryRoot)\out\Cuphead_v$(Configuration)_PracticeMode_v$(Version)_macOS.zip' -Force" />
+        <Exec Condition="'$(OS)' != 'Windows_NT'" Command="/bin/rm -f &quot;$(RepositoryRoot)/out/Cuphead_v$(Configuration)_PracticeMode_v$(Version)_Windows.zip&quot; &amp;&amp; /usr/bin/zip -rq &quot;$(RepositoryRoot)/out/Cuphead_v$(Configuration)_PracticeMode_v$(Version)_Windows.zip&quot; ." WorkingDirectory="$(WindowsPackageDirectory)" />
+        <Exec Condition="'$(OS)' != 'Windows_NT'" Command="/bin/rm -f &quot;$(RepositoryRoot)/out/Cuphead_v$(Configuration)_PracticeMode_v$(Version)_macOS.zip&quot; &amp;&amp; /usr/bin/zip -rq &quot;$(RepositoryRoot)/out/Cuphead_v$(Configuration)_PracticeMode_v$(Version)_macOS.zip&quot; ." WorkingDirectory="$(MacPackageDirectory)" />
+    </Target>
+
+    <!-- Dev deployment: puts the freshly built dll + pdb into the Steam game's BepInEx
+         scripts folder after every build, so a rebuild is immediately testable in game.
+         Skips when no Cuphead install is found at the expected path, and copy failures
+         (e.g. the game currently running) only warn instead of failing the build.
+         Disable with -p:DeployToCupheadGame=false; override with -p:CupheadGameDir=... -->
+    <Target Name="DeployToCupheadGame" AfterTargets="Build" Condition="'$(DeployToCupheadGame)' != 'false'">
+        <PropertyGroup>
+            <CupheadGameDir Condition="'$(CupheadGameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Cuphead</CupheadGameDir>
+            <CupheadScriptsDir>$(CupheadGameDir)\BepInEx\scripts</CupheadScriptsDir>
+        </PropertyGroup>
+
+        <ItemGroup>
+            <CupheadDeployFiles Include="$(TargetDir)Cuphead.PracticeMod.dll;$(TargetDir)Cuphead.PracticeMod.pdb" />
+        </ItemGroup>
+
+        <Message Condition="!Exists('$(CupheadGameDir)')" Importance="high" Text="Deploy skipped: no Cuphead install found at $(CupheadGameDir)" />
+        <MakeDir Condition="Exists('$(CupheadGameDir)')" Directories="$(CupheadScriptsDir)" ContinueOnError="WarnAndContinue" />
+        <Copy Condition="Exists('$(CupheadGameDir)')"
+              SourceFiles="@(CupheadDeployFiles)"
+              DestinationFolder="$(CupheadScriptsDir)"
+              SkipUnchangedFiles="true"
+              ContinueOnError="WarnAndContinue" />
+        <Message Condition="Exists('$(CupheadGameDir)')" Importance="high" Text="Deployed Cuphead.PracticeMod to $(CupheadScriptsDir)" />
+    </Target>
+</Project>

@@ -1,0 +1,14 @@
+out/
+bin/
+obj/
+/packages/
+riderModule.iml
+/_ReSharper.Caches/
+.idea/
+.vs/
+Disassembly_1.0/
+Disassembly_1.1/
+Disassembly_1.2/
+Disassembly_1.3/
+.DS_Store
+*.DotSettings.user
