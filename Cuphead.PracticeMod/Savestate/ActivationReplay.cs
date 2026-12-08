@@ -73,6 +73,11 @@ internal static class ActivationReplay {
         get { return Pending.Count; }
     }
 
+    /// <summary>Temporary diagnostic: snapshot of pending object names for the restore log.</summary>
+    internal static System.Collections.Generic.IEnumerable<GameObject> PendingNames() {
+        return new List<GameObject>(Pending);
+    }
+
     public static bool HasPending {
         get { return Pending.Count > 0; }
     }
@@ -80,6 +85,11 @@ internal static class ActivationReplay {
     [HarmonyPatch(typeof(GameObject), nameof(GameObject.SetActive))]
     [HarmonyPostfix]
     private static void AfterSetActive(GameObject __instance, bool value) {
+        if (!value) {
+            // Deactivation pauses coroutines permanently (vanilla never resumes them);
+            // mark them so the capture does not resurrect zombie tickets on a later load.
+            CoroutineTracker.MarkZombies();
+        }
         if (!value || Pending.Count == 0) {
             return;
         }

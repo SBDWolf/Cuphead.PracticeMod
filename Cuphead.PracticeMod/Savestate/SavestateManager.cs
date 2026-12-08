@@ -192,6 +192,8 @@ public class SavestateManager : PluginComponent {
     private static IEnumerator DelayedProbe(Snapshot snapshot) {
         yield return null;
         SnapshotEngine.LogDevilPlatforms("after load +1f");
+        CoroutineTracker.LogCloudMoveLive("after load +1f");
+        SnapshotEngine.LogDragonBackground("after load +1f");
         CoroutineTracker.LogTrainSpawner(snapshot, "after load +1f");
         SnapshotEngine.LogProbe("after load +1f", false);
         CoroutineTracker.LogAdvanceTest(snapshot);
@@ -201,6 +203,8 @@ public class SavestateManager : PluginComponent {
             yield return null;
         }
         SnapshotEngine.LogDevilPlatforms("after load +30f");
+        CoroutineTracker.LogCloudMoveLive("after load +30f");
+        SnapshotEngine.LogDragonBackground("after load +30f");
         CoroutineTracker.LogTrainSpawner(snapshot, "after load +30f");
         SnapshotEngine.LogProbe("after load +30f", false);
         CoroutineTracker.LogAdvanceTest(snapshot);

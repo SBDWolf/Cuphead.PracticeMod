@@ -122,8 +122,9 @@ internal static class DestroyInterceptor {
                 }
             }
         }
+        HashSet<Object> doomedSet = new HashSet<Object>(doomed, new ObjectIdComparer<Object>());
         int nulled = 0;
-        HashSet<Object> doomedSet = new HashSet<Object>(doomed);
+        List<string> details = new List<string>();
         foreach (Snapshot snapshot in RegisteredCaptures) {
             foreach (PlainNode node in snapshot.PlainNodes) {
                 UnityEngine.Object nodeUnity = node.Node as UnityEngine.Object;
@@ -145,32 +146,53 @@ internal static class DestroyInterceptor {
                     continue;
                 }
                 for (int i = 0; i < node.Fields.Length; i++) {
-                    if (!(node.Values[i] is Object unityValue) || !doomed.Contains(unityValue)) {
+                    // Read the LIVE value, not the captured one: references assigned after
+                    // the capture (lastFireMarcher-style fields updated to later-spawned
+                    // objects) must go fake-null too, matching vanilla Destroy semantics
+                    // for every holder, not just pre-capture ones.
+                    object liveValue;
+                    try {
+                        liveValue = node.Fields[i].GetValue(node.Node);
+                    } catch (System.Exception) {
+                        continue;
+                    }
+                    Object unityValue = liveValue as Object;
+                    if (unityValue == null || !doomedSet.Contains(unityValue)) {
                         continue;
                     }
                     try {
-                        if (ReferenceEquals(node.Fields[i].GetValue(node.Node), unityValue)) {
-                            node.Fields[i].SetValue(node.Node, null);
-                            nulled++;
+                        node.Fields[i].SetValue(node.Node, null);
+                        nulled++;
+                        if (details.Count < 16) {
+                            details.Add(node.Node.GetType().Name + "." + node.Fields[i].Name);
                         }
                     } catch (System.Exception) {
                     }
                 }
             }
             foreach (StaticNode staticNode in snapshot.Statics) {
-                if (staticNode.Value is Object unityValue && doomed.Contains(unityValue)) {
-                    try {
-                        if (ReferenceEquals(staticNode.Field.GetValue(null), unityValue)) {
-                            staticNode.Field.SetValue(null, null);
-                            nulled++;
-                        }
-                    } catch (System.Exception) {
+                object liveValue;
+                try {
+                    liveValue = staticNode.Field.GetValue(null);
+                } catch (System.Exception) {
+                    continue;
+                }
+                Object unityValue = liveValue as Object;
+                if (unityValue == null || !doomedSet.Contains(unityValue)) {
+                    continue;
+                }
+                try {
+                    staticNode.Field.SetValue(null, null);
+                    nulled++;
+                    if (details.Count < 16) {
+                        details.Add(staticNode.Field.DeclaringType.Name + "." + staticNode.Field.Name);
                     }
+                } catch (System.Exception) {
                 }
             }
         }
         if (nulled > 0) {
-        Plugin.Log.LogInfo($"Savestate: parked death: {doomed[0].GetType().Name} '{(doomed[0] != null ? doomed[0].name : "?")}' nulled {nulled} captured-graph references");
+            Plugin.Log.LogInfo($"Savestate: parked death: {doomed[0].GetType().Name} '{(doomed[0] != null ? doomed[0].name : "?")}' nulled {nulled} captured-graph references{(details.Count > 0 ? ": " + string.Join(", ", details.ToArray()) : "")}");
         }
     }
 
