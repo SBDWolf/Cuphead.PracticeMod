@@ -25,6 +25,9 @@ internal static class CoroutineTracker {
         public IEnumerator Enumerator;
         public Coroutine Handle;
         public long StartStamp;
+        /// <summary>Set when the owner GameObject deactivated while this coroutine lived: Unity</summary>
+        /// <summary>pauses it and never resumes it, so vanilla restarts equivalent logic fresh.</summary>
+        public bool Zombie;
     }
 
     internal static readonly List<Tracked> Coroutines = new List<Tracked>();
@@ -155,10 +158,26 @@ internal static class CoroutineTracker {
         CurrentStamp++;
     }
 
+    /// <summary>Marks tracked coroutines as zombies when their owner stops being active in
+    /// hierarchy: Unity pauses them there and never resumes them, so they must not be
+    /// captured or restarted (the game starts equivalent logic fresh on reactivation).</summary>
+    public static void MarkZombies() {
+        foreach (Tracked tracked in Coroutines) {
+            if (tracked.Zombie) {
+                continue;
+            }
+            if (tracked.Behaviour == null || !tracked.Behaviour.gameObject.activeInHierarchy) {
+                tracked.Zombie = true;
+            }
+        }
+    }
+
     public static void Prune() {
         for (int i = Coroutines.Count - 1; i >= 0; i--) {
             Tracked tracked = Coroutines[i];
-            if (tracked.Behaviour == null || tracked.Handle == null) {
+            if (tracked.Behaviour == null || tracked.Handle == null || tracked.Zombie) {
+                // Zombies have alive tickets but never run again (their owner was deactivated);
+                // dropping them here keeps the tracked list bounded as pool cycles accumulate.
                 Coroutines.RemoveAt(i);
             }
         }
@@ -201,6 +220,7 @@ internal static class CoroutineTracker {
         HashSet<object> capturedEnumerators = new HashSet<object>();
         Dictionary<string, int> ownerCounts = new Dictionary<string, int>();
         int sallyCount = 0;
+        int zombieAtCapture = 0;
         int deadAtCapture = 0;
         foreach (Tracked tracked in Coroutines) {
             if (tracked.Handle == null) {
@@ -210,6 +230,13 @@ internal static class CoroutineTracker {
                 // Our own restart wrappers: capturing them would multiply persistent wrapper
                 // tickets every load and double-drive the coroutines they wrap. Their driven
                 // records are captured in the second pass below.
+                continue;
+            }
+            if (tracked.Zombie) {
+                // A paused-forever coroutine from an earlier pool cycle on this (now active)
+                // owner: vanilla leaves it suspended and starts fresh logic, so restarting it
+                // after a load would double-drive the owner (Grim cloud platforms).
+                zombieAtCapture++;
                 continue;
             }
             if (!tracked.Behaviour.isActiveAndEnabled) {
@@ -264,6 +291,10 @@ internal static class CoroutineTracker {
             if (capturedEnumerators.Contains(drivenRecord.Enumerator)) {
                 continue;
             }
+            if (tracked.Zombie) {
+                // The wrapper itself was parked by a deactivation; its driven state cannot run.
+                continue;
+            }
             if (!drivenRecord.Behaviour.isActiveAndEnabled) {
                 continue;
             }
@@ -293,12 +324,13 @@ internal static class CoroutineTracker {
             }
         }
         if (deadAtCapture > 0 || drivenCaptured > 0) {
-            Plugin.Log.LogInfo($"Savestate: capture extras: {drivenCaptured} ticket-less driven, {deadAtCapture} finished-at-capture skipped");
+            Plugin.Log.LogInfo($"Savestate: capture extras: {drivenCaptured} ticket-less driven, {deadAtCapture} finished-at-capture skipped, {zombieAtCapture} zombies skipped");
         }
         LastDrivenCaptured = drivenCaptured;
         LastDeadAtCapture = deadAtCapture;
         LogOwnerCensus(snapshot.Coroutines.Count, ownerCounts, sallyCount);
         LogOwnerWaitCensus(snapshot.Coroutines);
+        LogCloudMoveCap(snapshot);
     }
 
     /// <summary>Reads the Current backing field of a compiler-generated iterator.</summary>
@@ -449,6 +481,7 @@ internal static class CoroutineTracker {
                     }
                     started++;
                 } catch (Exception exception) {
+                    Plugin.Log.LogError($"Savestate: restart-fail stack on {record.Behaviour.name}: {exception.StackTrace.Split('\n')[0].Trim()}");
                     Plugin.Log.LogError($"Savestate: failed to restart coroutine on {record.Behaviour.name}: {exception.Message}");
                 }
                 round.Add(record);
@@ -460,6 +493,7 @@ internal static class CoroutineTracker {
                         record.Behaviour.StartCoroutine(RestartWrapper(record, newHandleByCaptured, recordsByHandle, snapshot));
                         started++;
                     } catch (Exception exception) {
+                        Plugin.Log.LogError($"Savestate: restart-fail stack on {record.Behaviour.name}: {exception.StackTrace.Split('\n')[0].Trim()}");
                         Plugin.Log.LogError($"Savestate: failed to restart coroutine on {record.Behaviour.name}: {exception.Message}");
                     }
                 }
@@ -471,6 +505,7 @@ internal static class CoroutineTracker {
         }
         RemapStoredHandles(snapshot, newHandleByCaptured);
         Plugin.Log.LogInfo($"Savestate: coroutines: {snapshot.Coroutines.Count} captured ({LastDrivenCaptured} ticket-less driven, {LastDeadAtCapture} finished skipped), {started} restarted, {suspended} suspended (dead wait), {skippedInactive} skipped (inactive)");
+        LogCloudMoveLive("after restart");
     }
 
     /// <summary>
@@ -629,6 +664,64 @@ internal static class CoroutineTracker {
             line.Append(owners[i].Key).Append("[").Append(waits).Append("] ");
         }
         Plugin.Log.LogInfo($"Savestate: owner waits: {line}");
+    }
+
+    /// <summary>Temporary diagnostic: per-platform move_cr record counts at capture.</summary>
+    private static void LogCloudMoveCap(Snapshot snapshot) {
+        try {
+            Dictionary<int, int> counts = new Dictionary<int, int>();
+            Dictionary<int, int> others = new Dictionary<int, int>();
+            foreach (CoroutineRecord record in snapshot.Coroutines) {
+                DragonLevelCloudPlatform platform = record.Behaviour as DragonLevelCloudPlatform;
+                if (platform == null || (object)platform == null) {
+                    continue;
+                }
+                int id = platform.gameObject.GetInstanceID();
+                string typeName = record.Enumerator.GetType().Name;
+                Dictionary<int, int> target = typeName.Contains("c__Iterator0") ? counts : others;
+                int count;
+                target.TryGetValue(id, out count);
+                target[id] = count + 1;
+            }
+            foreach (KeyValuePair<int, int> pair in counts) {
+                int other;
+                others.TryGetValue(pair.Key, out other);
+                Plugin.Log.LogInfo($"Savestate-CLOUD [cap] platform id={pair.Key} moveCrRecords={pair.Value} otherRecords={other}");
+            }
+        } catch (Exception exception) {
+            Plugin.Log.LogDebug($"Savestate-CLOUD [cap] failed: {exception.Message}");
+        }
+    }
+
+    /// <summary>Temporary diagnostic: per-platform live move_cr counts after the restart pass.</summary>
+    internal static void LogCloudMoveLive(string stage) {
+        try {
+            Dictionary<int, int> moveCounts = new Dictionary<int, int>();
+            Dictionary<int, int> otherCounts = new Dictionary<int, int>();
+            foreach (Tracked tracked in Coroutines) {
+                DragonLevelCloudPlatform platform = tracked.Behaviour as DragonLevelCloudPlatform;
+                if (platform == null || (object)platform == null || (object)tracked.Handle == null || tracked.Handle == null) {
+                    continue;
+                }
+                int id = platform.gameObject.GetInstanceID();
+                string typeName = tracked.Enumerator.GetType().Name;
+                Dictionary<int, int> target = typeName.Contains("c__Iterator0") ? moveCounts : otherCounts;
+                int count;
+                target.TryGetValue(id, out count);
+                target[id] = count + 1;
+            }
+            HashSet<int> ids = new HashSet<int>(moveCounts.Keys);
+            ids.UnionWith(otherCounts.Keys);
+            foreach (int id in ids) {
+                int move;
+                moveCounts.TryGetValue(id, out move);
+                int other;
+                otherCounts.TryGetValue(id, out other);
+                Plugin.Log.LogInfo($"Savestate-CLOUD [live {stage}] platform id={id} liveMoveCr={move} liveOther={other}");
+            }
+        } catch (Exception exception) {
+            Plugin.Log.LogDebug($"Savestate-CLOUD [live] failed: {exception.Message}");
+        }
     }
     /// <summary>Temporary diagnostic: what each captured coroutine is waiting on.</summary>
     private static void LogWaitTypeCensus(List<CoroutineRecord> records) {

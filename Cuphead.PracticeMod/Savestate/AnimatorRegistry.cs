@@ -15,13 +15,22 @@ namespace BepInEx.CupheadPracticeMod.Savestate;
 /// </summary>
 [HarmonyPatch]
 internal static class AnimatorRegistry {
-    private static readonly List<TriggerRecord> Triggers = new List<TriggerRecord>();
+    private static readonly Dictionary<Animator, Dictionary<int, long>> Triggers = new Dictionary<Animator, Dictionary<int, long>>(new ObjectIdComparer<Animator>());
     private static readonly List<CrossFadeRecord> CrossFades = new List<CrossFadeRecord>();
 
     public static void Prune() {
-        for (int i = Triggers.Count - 1; i >= 0; i--) {
-            if ((object)Triggers[i].Animator == null) {
-                Triggers.RemoveAt(i);
+        List<Animator> deadAnimators = null;
+        foreach (KeyValuePair<Animator, Dictionary<int, long>> pair in Triggers) {
+            if ((object)pair.Key == null) {
+                if (deadAnimators == null) {
+                    deadAnimators = new List<Animator>();
+                }
+                deadAnimators.Add(pair.Key);
+            }
+        }
+        if (deadAnimators != null) {
+            foreach (Animator dead in deadAnimators) {
+                Triggers.Remove(dead);
             }
         }
         for (int i = CrossFades.Count - 1; i >= 0; i--) {
@@ -31,14 +40,17 @@ internal static class AnimatorRegistry {
         }
     }
 
+
     public static void Capture(Snapshot snapshot) {
         Prune();
         // A trigger set this frame or the previous one is still pending; older ones are
         // treated as consumed (triggers are normally consumed on the next animator update).
         long pendingFloor = snapshot.CaptureStamp - 1;
-        foreach (TriggerRecord trigger in Triggers) {
-            if (trigger.Stamp >= pendingFloor) {
-                snapshot.PendingTriggers.Add(trigger);
+        foreach (KeyValuePair<Animator, Dictionary<int, long>> pair in Triggers) {
+            foreach (KeyValuePair<int, long> entry in pair.Value) {
+                if (entry.Value >= pendingFloor) {
+                    snapshot.PendingTriggers.Add(new TriggerRecord(pair.Key, entry.Key, entry.Value));
+                }
             }
         }
 
@@ -89,17 +101,12 @@ internal static class AnimatorRegistry {
         if ((object)animator == null || FieldDumper.IsModType(animator.GetType())) {
             return;
         }
-        long stamp = CoroutineTracker.CurrentStamp;
-        for (int i = Triggers.Count - 1; i >= 0; i--) {
-            TriggerRecord existing = Triggers[i];
-            if (existing.Animator == animator && existing.Hash == hash) {
-                if (existing.Stamp == stamp) {
-                    return;
-                }
-                Triggers.RemoveAt(i);
-            }
+        Dictionary<int, long> byHash;
+        if (!Triggers.TryGetValue(animator, out byHash)) {
+            byHash = new Dictionary<int, long>();
+            Triggers[animator] = byHash;
         }
-        Triggers.Add(new TriggerRecord(animator, hash, stamp));
+        byHash[hash] = CoroutineTracker.CurrentStamp;
     }
 
     private static void RecordCrossFade(Animator animator, string stateName, float duration, int layer, bool fixedTime) {
@@ -127,23 +134,18 @@ internal static class AnimatorRegistry {
     [HarmonyPatch(typeof(Animator), nameof(Animator.ResetTrigger), new[] { typeof(int) })]
     [HarmonyPrefix]
     private static void TrackResetTriggerHash(Animator __instance, [HarmonyArgument(0)] int hash) {
-        for (int i = Triggers.Count - 1; i >= 0; i--) {
-            TriggerRecord existing = Triggers[i];
-            if (existing.Animator == __instance && existing.Hash == hash) {
-                Triggers.RemoveAt(i);
-            }
+        Dictionary<int, long> byHash;
+        if (Triggers.TryGetValue(__instance, out byHash)) {
+            byHash.Remove(hash);
         }
     }
 
     [HarmonyPatch(typeof(Animator), nameof(Animator.ResetTrigger), new[] { typeof(string) })]
     [HarmonyPrefix]
     private static void TrackResetTriggerName(Animator __instance, [HarmonyArgument(0)] string name) {
-        int hash = Animator.StringToHash(name);
-        for (int i = Triggers.Count - 1; i >= 0; i--) {
-            TriggerRecord existing = Triggers[i];
-            if (existing.Animator == __instance && existing.Hash == hash) {
-                Triggers.RemoveAt(i);
-            }
+        Dictionary<int, long> byHash;
+        if (Triggers.TryGetValue(__instance, out byHash)) {
+            byHash.Remove(Animator.StringToHash(name));
         }
     }
 

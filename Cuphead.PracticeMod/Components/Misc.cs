@@ -1,4 +1,4 @@
-﻿using BepInEx.CupheadPracticeMod.Components.RNG;
+using BepInEx.CupheadPracticeMod.Components.RNG;
 using System;
 using System.Collections;
 using System.Reflection;
@@ -167,8 +167,19 @@ public class Misc : PluginComponent {
         }
 
         Level level = Level.Current;
-        if (PauseManager.state != PauseManager.State.Paused &&
-            level != null &&
+        // Knockout/bravo window: Ending is true and the fade has not started yet. The vanilla
+        // end sequence (LevelEnd.win_cr) would later load the win screen over the retry and
+        // the KO animation pauses the game, which would freeze the reloaded scene - stop the
+        // end-sequence coroutines and unpause, then take the vanilla-shaped fade-to-iris path.
+        if (level != null && level.Ending && !SceneLoader.CurrentlyLoading &&
+            level.type is Level.Type.Battle or Level.Type.Platforming) {
+            StopEndingSequenceCoroutines();
+            PauseManager.Unpause();
+            PerformQuickRetry();
+            return;
+        }
+
+        if (level != null &&
             level.type is Level.Type.Battle or Level.Type.Platforming) {
             if (!SceneLoader.CurrentlyLoading) {
                 PerformQuickRetry();
@@ -194,6 +205,7 @@ public class Misc : PluginComponent {
         }
     }
 
+
     private static void PerformQuickRetry() {
         PlayerManager.SetPlayerCanSwitch(PlayerId.PlayerOne, canSwitch: false);
         PlayerManager.SetPlayerCanSwitch(PlayerId.PlayerTwo, canSwitch: false);
@@ -207,6 +219,15 @@ public class Misc : PluginComponent {
         SceneLoader.ReloadLevel();
     }
 
+    /// <summary>Stops the vanilla end-sequence coroutines (LevelEnd.win_cr/lose_cr) so they cannot
+    /// load the win screen over a queued retry or fire their callbacks into unloaded objects.</summary>
+    private static void StopEndingSequenceCoroutines() {
+        LevelEnd end = UnityEngine.Object.FindObjectOfType<LevelEnd>();
+        if ((object)end != null) {
+            end.StopAllCoroutines();
+        }
+    }
+
     private static bool TryInterruptSceneLoad() {
         if (SceneLoaderLoadingField == null || SceneLoaderDoneLoadingField == null) {
             return false;
@@ -215,6 +236,8 @@ public class Misc : PluginComponent {
         Traverse loader = Traverse.Create(SceneLoader.instance);
         quickRetryBgmVolume = loader.Field("bgmVolumeStart").GetValue<float>();
         quickRestartSfxVolume = loader.Field("sfxVolumeStart").GetValue<float>();
+        StopEndingSequenceCoroutines();
+        PauseManager.Unpause();
         restoreQuickRetryVolumes = true;
         SceneLoader.instance.StopAllCoroutines();
         SceneLoader.properties.Reset();
@@ -247,12 +270,11 @@ public class Misc : PluginComponent {
             yield return null;
         }
         quickRestartPending = false;
-        if (DicePalaceLoadOptions.IsActiveScene) {
-            PerformQuickRetry();
-            yield break;
-        }
-        LoadLastLevel();
+        // Retry through the vanilla-shaped path (fade-to-iris with the load-in delay) even
+        // when the retry was queued while a transition was still running.
+        PerformQuickRetry();
     }
+
 
     private static void LoadLastLevel() {
         if (DicePalaceLoadOptions.IsActiveScene) {

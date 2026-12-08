@@ -79,6 +79,13 @@ public class SavestateManager : PluginComponent {
             return false;
         }
         if (PlayerData.inGame && InPlayableLevel() && Level.Current.Started && !Level.Current.Ending) {
+            // A frozen or paused capture bakes its freeze into the snapshot (paused shell,
+            // zeroed CupheadTime speeds); restoring it leaves the world stuck. Only save a
+            // live, running world.
+            if (CupheadTime.IsPaused() || Time.timeScale <= 0f) {
+                Toast.Show("Cannot save while paused or frozen");
+                return false;
+            }
             pendingSave = true;
             return true;
         }
@@ -99,7 +106,9 @@ public class SavestateManager : PluginComponent {
             Toast.Show("Savestate was invalidated by a scene change");
             return false;
         }
-        if (!InPlayableLevel() || !Level.Current.Started || Level.Current.Ending) {
+        // The KO/death windows keep Ending true while the level idles before its fade, so
+        // allow loading there too, up to the moment the scene load actually begins.
+        if (!InPlayableLevel() || !Level.Current.Started || (Level.Current.Ending && SceneLoader.CurrentlyLoading)) {
             Toast.Show("Cannot load a savestate here");
             return false;
         }
@@ -107,7 +116,9 @@ public class SavestateManager : PluginComponent {
             Toast.Show("Cannot load while the scene is loading");
             return false;
         }
-        if (PauseManager.state == PauseManager.State.Paused) {
+        // The KO animation pauses the game in vanilla; PauseManager/CupheadTime state is
+        // captured, so a restore there fully unwinds the pause. User pauses stay blocked.
+        if (PauseManager.state == PauseManager.State.Paused && !Level.Current.Ending) {
             Toast.Show("Cannot load while paused");
             return false;
         }
@@ -157,6 +168,9 @@ public class SavestateManager : PluginComponent {
     }
 
     private static void DoRestore() {
+        // The KO/death sequences already wrote the save file with post-event data before
+        // this restore; remember it so the restored pre-event state can be re-persisted.
+        bool endingAtRestore = Level.Current != null && Level.Current.Ending;
         Snapshot snapshot = slots[activeSlot];
         if (snapshot == null || !snapshot.IsValidForScene(SceneManager.GetActiveScene().name)) {
             Toast.Show("Savestate is no longer valid");
@@ -165,7 +179,6 @@ public class SavestateManager : PluginComponent {
         bool restored = false;
         try {
             SnapshotEngine.Restore(snapshot);
-            HitboxRenderer.ResetDiagnostics();
             restored = true;
             Toast.Show($"Loaded Slot {activeSlot + 1}");
         } catch (Exception exception) {
@@ -174,6 +187,14 @@ public class SavestateManager : PluginComponent {
         }
         if (restored) {
             NotifyRestored();
+        }
+        if (restored && endingAtRestore) {
+            // Rewrite the save file so it matches the restored pre-KO/pre-death state.
+            try {
+                PlayerData.SaveCurrentFile();
+            } catch (Exception exception) {
+                Plugin.Log.LogError($"Savestate: save-file rewrite failed: {exception.Message}");
+            }
         }
         if (instance != null) {
             instance.StartCoroutine(DelayedProbe(snapshot));
@@ -193,9 +214,8 @@ public class SavestateManager : PluginComponent {
     private static IEnumerator DelayedProbe(Snapshot snapshot) {
         yield return null;
         SnapshotEngine.LogDevilPlatforms("after load +1f");
-        if (BepInEx.CupheadPracticeMod.Components.HitboxRenderer.DiagnosticsEnabled) {
-            DumpBirdRenderers("after load +1f");
-        }
+        CoroutineTracker.LogCloudMoveLive("after load +1f");
+        SnapshotEngine.LogDragonBackground("after load +1f");
         CoroutineTracker.LogTrainSpawner(snapshot, "after load +1f");
         SnapshotEngine.LogProbe("after load +1f", false);
         CoroutineTracker.LogAdvanceTest(snapshot);
@@ -205,9 +225,8 @@ public class SavestateManager : PluginComponent {
             yield return null;
         }
         SnapshotEngine.LogDevilPlatforms("after load +30f");
-        if (BepInEx.CupheadPracticeMod.Components.HitboxRenderer.DiagnosticsEnabled) {
-            DumpBirdRenderers("after load +30f");
-        }
+        CoroutineTracker.LogCloudMoveLive("after load +30f");
+        SnapshotEngine.LogDragonBackground("after load +30f");
         CoroutineTracker.LogTrainSpawner(snapshot, "after load +30f");
         SnapshotEngine.LogProbe("after load +30f", false);
         CoroutineTracker.LogAdvanceTest(snapshot);
@@ -215,39 +234,12 @@ public class SavestateManager : PluginComponent {
         for (int frame = 31; frame <= 150; frame++) {
             yield return null;
         }
-        if (BepInEx.CupheadPracticeMod.Components.HitboxRenderer.DiagnosticsEnabled) {
-            DumpBirdRenderers("after load +150f");
-        }
         SnapshotEngine.LogDevilPlatforms("after load +150f");
         for (int frame = 151; frame <= 400; frame++) {
             yield return null;
         }
         SnapshotEngine.LogDevilPlatforms("after load +400f");
         CoroutineTracker.LogCorStateAudit(snapshot, "after load +30f");
-    }
-
-    /// <summary>Temporary diagnostic: bird hitbox renderer state, independent of its own update loop.</summary>
-    private static void DumpBirdRenderers(string stage) {
-        try {
-            List<Component> renderers = new List<Component>();
-            foreach (GameObject root in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects()) {
-                SnapshotEngine.CollectComponentsOfType(root.transform, typeof(HitboxRenderer), renderers);
-            }
-            foreach (Component component in renderers) {
-                HitboxRenderer renderer = (HitboxRenderer)component;
-                string parentName = renderer.transform.parent != null ? renderer.transform.parent.name : "null";
-                System.Reflection.FieldInfo boxField = HarmonyLib.AccessTools.Field(typeof(HitboxRenderer), "boxColliders");
-                System.Reflection.FieldInfo lineField = HarmonyLib.AccessTools.Field(typeof(HitboxRenderer), "boxCollidersLines");
-                BoxCollider2D[] boxes = boxField != null ? (BoxCollider2D[])boxField.GetValue(renderer) : null;
-                LineRenderer[] linesArr = lineField != null ? (LineRenderer[])lineField.GetValue(renderer) : null;
-                int boxCount = renderer.gameObject.GetComponents<BoxCollider2D>().Length;
-                int allColliderCount = renderer.gameObject.GetComponents<Collider2D>().Length;
-                int childCount = renderer.transform.childCount;
-                Plugin.Log.LogInfo($"Savestate-BIRD [{stage}] '{renderer.name}' parent={parentName} compEnabled={renderer.enabled} goActive={renderer.gameObject.activeInHierarchy} goSelf={renderer.gameObject.activeSelf} boxesField={(boxes == null ? "null" : boxes.Length.ToString())} linesField={(linesArr == null ? "null" : linesArr.Length.ToString())} goBoxColliders={boxCount} goAllColliders={allColliderCount} children={childCount}");
-            }
-        } catch (Exception exception) {
-            Plugin.Log.LogInfo($"Savestate-BIRD [{stage}] dump failed: {exception.Message}");
-        }
     }
 
     private static bool AnyArmed() {
