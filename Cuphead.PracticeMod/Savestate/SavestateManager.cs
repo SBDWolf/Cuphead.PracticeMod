@@ -79,6 +79,13 @@ public class SavestateManager : PluginComponent {
             return false;
         }
         if (PlayerData.inGame && InPlayableLevel() && Level.Current.Started && !Level.Current.Ending) {
+            // A frozen or paused capture bakes its freeze into the snapshot (paused shell,
+            // zeroed CupheadTime speeds); restoring it leaves the world stuck. Only save a
+            // live, running world.
+            if (CupheadTime.IsPaused() || Time.timeScale <= 0f) {
+                Toast.Show("Cannot save while paused or frozen");
+                return false;
+            }
             pendingSave = true;
             return true;
         }
