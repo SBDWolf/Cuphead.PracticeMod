@@ -342,6 +342,18 @@ dotnet build "Cuphead.PracticeMod\Cuphead.PracticeMod.csproj" -c "1.3+" --nologo
 
 There is no comprehensive automated RNG test suite. Compilation validates API/version compatibility, but Harmony target correctness, iterator timing, RNG-stream preservation, and UI behavior require in-game testing.
 
+
+## Savestate engine principles
+
+The savestate engine (Cuphead.PracticeMod/Savestate/) snapshots the live scene and replays it on load. Its rules are system-level; boss-specific patchwork must be avoided.
+
+- **Replay Unity message semantics at their vanilla trigger points.** Awake/Start run exactly once per component instance; for components whose GameObject was inactive-in-hierarchy at capture, replay them at the object's first activation after a load (ActivationReplay.SetActive postfix), never at restore time - Awake bodies legitimately start coroutines and touch live-scene services. OnDestroy side effects run at park time (the moment the game calls Destroy), because lists like PauseManager.children rely on removal happening then.
+- **Destroyed-reference semantics:** the destroy deferral keeps objects alive for resurrection, so the engine emulates vanilla's fake-null `== null` death checks by nulling captured-graph-known reference fields/statics at park time, excluding the parked object's own fields (its later real destroy re-runs OnDestroy against them) and excluding collection contents (Pause()-style direct iteration crashes on genuine nulls but works on destroyed-but-referenced ones; vanilla removes list entries via OnDestroy, which is emulated).
+- **Unpark everything a restore rebuilds:** objects parked between capture and load must leave the parked sets when the snapshot's Identity contains them, or later captures skip their subtree entirely and their state never restores.
+- **Parked/subtree capture:** captures skip parked subtrees; anything unparked at restore is therefore recapturable again.
+- **Mod-side replacement coroutines are part of the world.** The graph walker captures compiler-generated iterator classes (Roslyn d__, mcs c__Iterator) even in mod namespaces: their hoisted locals carry live game state (spawner sides, counters, targets) and must be snapshotted, or a load resumes them with pre-load timeline values. Only plain mod classes stay excluded.
+- Unity's SendMessage does not dispatch magic-message names (Awake/Start/OnDestroy); invoke them via reflection (AccessTools.Method(...).Invoke) when replay is needed.
+- Components whose GameObject was inactive-in-hierarchy at capture carry authored defaults for Awake-derived fields (DevilLevelPlatform.baseY, LevelPlatform.players, level layers); never restore those fields over live post-Awake state - replay the Awake instead.
 ## Legacy code
 
 - [`Config/Settings.cs`](Cuphead.PracticeMod/Config/Settings.cs) and [`Config/SettingsEnums.cs`](Cuphead.PracticeMod/Config/SettingsEnums.cs) still contain non-RNG and some legacy functionality.

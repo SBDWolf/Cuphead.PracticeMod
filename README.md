@@ -38,6 +38,19 @@ Press `F7` to open the in-game RNG menu built on uGUI.
 * Profiles: **Vanilla**, **Perfect RNG (1.1+ Any%)** and an editable **Custom** profile, stored in `BepInEx/config/Cuphead.DebugMod/rng_profiles.cfg` (a missing line always means vanilla).
 * RNG controls are available for the migrated boss pages; Glumstone The Giant, Esther Winchester, Mortimer Freeze, The Howling Aces, The Moonshine Mob and Chef Saltbaker are wired for the 1.3+ build only (DLC stages).
 
+## Savestates
+Ten in-memory savestate slots, usable mid-fight in boss and Run & Gun levels. Hotkeys (rebindable in the `F1` config window, category **Savestate**):
+
+- `F8` / `F9` - decrement / increment the active slot (1-10).
+- `F10` - **Save State**: captures the full live game state (every scene object's fields and Unity-side properties, the RNG stream, all coroutine positions, audio, and the mod's own session state) at a frame boundary.
+- `F11` - **Load State**: restores the captured world in place and continues exactly from that moment: same RNG stream, same coroutine cursors, same timers, same in-flight effects.
+
+Semantics and caveats:
+
+- Savestates live in memory for the current session and are **invalidated by any scene change** (including Quick Restart and normal retry). Loading works any time while still in the captured scene, including right after dying (before retrying).
+- While a savestate is armed, the mod defers object destruction (objects park instead of dying) so the captured world can be rebuilt on load. Armed play may behave slightly differently from vanilla in edge cases (destroyed-object checks never fire); `Quick Restart` or leaving the level unarms immediately.
+- **Auto Restore On Retry** (off by default): when armed, death retry restores the savestate instead of reloading the scene.
+- Best-effort areas: in-flight animator crossfades driven from the controller asset (code-issued crossfades and pending triggers are restored), particle visuals, and `Time.frameCount`-based cosmetics.
 ## How to use
 1. [Download](https://github.com/DemoJameson/Cuphead.DebugMod/releases) the zip then unzip all files into the game folder (the folder where Cuphead.exe/Cuphead.app is located).
 2. (Windows) Run `Cuphead.exe` start the game with plugin. Run `Cuphead_Vanilla.bat` start the game without plugin.

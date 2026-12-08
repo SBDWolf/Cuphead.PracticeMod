@@ -23,12 +23,41 @@ public class HookHelper : PluginComponent {
     }
 
     private void Awake() {
-        harmony = Harmony.CreateAndPatchAll(typeof(HookHelper).Assembly);
+        harmony = new Harmony(typeof(HookHelper).Assembly.FullName);
+        PatchAllSafely();
         EnsureStageLoadPatches(typeof(WinScreenLoadOverride), AccessTools.Method(typeof(WinScreen), "Awake"));
         EnsureStageLoadPatches(typeof(DiceGateLoadOverride), AccessTools.Method(typeof(DiceGateLevel), "Start"));
         EnsureStageLoadPatches(typeof(MausoleumLoadOverride), AccessTools.Method(typeof(MausoleumLevel), "Awake"));
         EnsureStageLoadPatches(typeof(StageLoadTiming), AccessTools.Method(typeof(Level), "Start"));
         EnsureStageLoadPatches(typeof(LoopLastScene), LoopLastScene.LoadSceneTarget);
+    }
+
+    // One broken patch must not abort the whole plugin initialization: patch class by class,
+    // keep going past failures, and log exactly which class could not be patched.
+    private static void PatchAllSafely() {
+        Type[] types;
+        try {
+            types = typeof(HookHelper).Assembly.GetTypes();
+        } catch (ReflectionTypeLoadException exception) {
+            List<Type> loaded = new List<Type>();
+            foreach (Type type in exception.Types) {
+                if (type != null) {
+                    loaded.Add(type);
+                }
+            }
+            types = loaded.ToArray();
+        }
+
+        foreach (Type type in types) {
+            if (type.GetCustomAttributes(typeof(HarmonyPatch), false).Length == 0) {
+                continue;
+            }
+            try {
+                harmony.PatchAll(type);
+            } catch (Exception exception) {
+                Logger.LogError($"Failed to patch {type.FullName}: {exception.Message}");
+            }
+        }
     }
 
     private static void EnsureStageLoadPatches(Type patchClass, MethodBase target) {

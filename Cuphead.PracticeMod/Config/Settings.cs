@@ -77,6 +77,13 @@ public class Settings : PluginComponent {
     public static ConfigEntry<KeyboardShortcut> RngMenu;
     public static ConfigEntry<bool> EnablePatternForms;
 
+    public static ConfigEntry<bool> SavestateEnabled;
+    public static ConfigEntry<KeyboardShortcut> SavestateSlotDecrement;
+    public static ConfigEntry<KeyboardShortcut> SavestateSlotIncrement;
+    public static ConfigEntry<KeyboardShortcut> SaveState;
+    public static ConfigEntry<KeyboardShortcut> LoadState;
+    public static ConfigEntry<bool> AutoRestoreOnRetry;
+
     public static event Action OnKeyUpdate;
 
     public void Awake() {
@@ -155,6 +162,13 @@ public class Settings : PluginComponent {
         // BepInEx/config/Cuphead.PracticeMod/rng_profiles.cfg); the legacy entries are gone.
         RngMenu = config.Bind("Menu", "In-game Menu", new KeyboardShortcut(KeyCode.F7), --order);
         EnablePatternForms = config.Bind("Menu", "Enable Pattern Forms", false, --order, browsable: false);
+
+        SavestateEnabled = config.Bind("Savestate", "Enabled", true, --order);
+        SavestateSlotDecrement = config.Bind("Savestate", "Decrement Save State Slot", new KeyboardShortcut(KeyCode.F8), --order);
+        SavestateSlotIncrement = config.Bind("Savestate", "Increment Save State Slot", new KeyboardShortcut(KeyCode.F9), --order);
+        SaveState = config.Bind("Savestate", "Save State", new KeyboardShortcut(KeyCode.F10), --order);
+        LoadState = config.Bind("Savestate", "Load State", new KeyboardShortcut(KeyCode.F11), --order);
+        AutoRestoreOnRetry = config.Bind("Savestate", "Auto Restore On Retry", false, --order);
     }
 
     private void Update() {
