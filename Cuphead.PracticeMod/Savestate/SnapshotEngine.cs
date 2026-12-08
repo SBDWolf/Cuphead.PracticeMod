@@ -30,6 +30,8 @@ internal static class SnapshotEngine {
             WalkGameObject(root, snapshot, walker);
         }
 
+        LogDevilPlatforms("captured");
+        ActivationReplay.OnCapture(snapshot);
         CoroutineTracker.Capture(snapshot, walker);
         InvokeTracker.Capture(snapshot);
         AnimatorRegistry.Capture(snapshot);
@@ -170,6 +172,7 @@ internal static class SnapshotEngine {
             DestroyInterceptor.ClearParked();
             LogProbe("done", true);
         DestroyInterceptor.UnparkCaptured(snapshot);
+        BepInEx.CupheadPracticeMod.Components.HitboxRenderer.ReapplyAfterRestore();
             Plugin.Log.LogInfo($"Savestate: restored slot {snapshot.Slot + 1}: {snapshot.PlainNodes.Count} nodes, {snapshot.GameObjects.Count} GameObjects, {snapshot.Coroutines.Count} coroutines");
         }
     }
@@ -271,7 +274,7 @@ internal static class SnapshotEngine {
         return found;
     }
 
-    private static void CollectComponentsOfType(Transform transform, System.Type type, System.Collections.Generic.List<Component> found) {
+    internal static void CollectComponentsOfType(Transform transform, System.Type type, System.Collections.Generic.List<Component> found) {
         Component component = transform.GetComponent(type);
         if (component != null) {
             found.Add(component);
@@ -299,13 +302,25 @@ internal static class SnapshotEngine {
                     object players = playersProp3 != null ? playersProp3.GetValue(levelPlatform, null) : null;
                     levelPlatformInfo = " levelPlayers=" + (players == null ? "null" : "list");
                 }
-                Plugin.Log.LogInfo($"Savestate: devil-platform [{stage}] '{platform.name}' type={platform.type} state={platform.state} active={platform.gameObject.activeInHierarchy} y={platform.transform.position.y:F1} baseY={baseY:F1} layer={platform.gameObject.layer} colliders={colliderInfo}{levelPlatformInfo}");
+                Plugin.Log.LogInfo($"Savestate: devil-platform [{stage}] '{platform.name}' type={platform.type} state={platform.state} active={platform.gameObject.activeInHierarchy} y={platform.transform.position.y:F1} baseY={baseY:F1} layer={platform.gameObject.layer} colliderEnabled={(colliders.Length > 0 ? colliders[0].enabled.ToString() : "?")} colliders={colliderInfo}{levelPlatformInfo}");
             }
             System.Reflection.FieldInfo waitingField = HarmonyLib.AccessTools.Field(typeof(DevilLevelGiantHead), "waitingForTransform");
             foreach (DevilLevelGiantHead head in FindInactiveComponents(typeof(DevilLevelGiantHead)).OfType<DevilLevelGiantHead>()) {
                 bool waiting = waitingField != null && (bool)waitingField.GetValue(head);
                 Animator headAnimator = head.GetComponent<Animator>();
-                Plugin.Log.LogInfo($"Savestate: devil-head [{stage}] '{head.name}' active={head.gameObject.activeInHierarchy} waitingForTransform={waiting} animHash={(headAnimator != null ? headAnimator.GetCurrentAnimatorStateInfo(0).fullPathHash.ToString() : "none")}");
+                Plugin.Log.LogInfo($"Savestate: devil-head [{stage}] '{head.name}' active={head.gameObject.activeInHierarchy} state={head.state} waitingForTransform={waiting} animHash={(headAnimator != null ? headAnimator.GetCurrentAnimatorStateInfo(0).fullPathHash.ToString() : "none")}");
+            }
+            System.Reflection.FieldInfo pitField = HarmonyLib.AccessTools.Field(typeof(DevilLevel), "pit");
+            System.Reflection.FieldInfo groundField = HarmonyLib.AccessTools.Field(typeof(DevilLevel), "groundHandler");
+            System.Reflection.FieldInfo platformsField = HarmonyLib.AccessTools.Field(typeof(DevilLevel), "phase3Platforms");
+            foreach (DevilLevel level in FindInactiveComponents(typeof(DevilLevel)).OfType<DevilLevel>()) {
+                GameObject pit = pitField != null ? (GameObject)pitField.GetValue(level) : null;
+                GameObject ground = groundField != null ? (GameObject)groundField.GetValue(level) : null;
+                GameObject platforms = platformsField != null ? (GameObject)platformsField.GetValue(level) : null;
+                string pitState = pit == null ? "field-null" : (pit.activeInHierarchy ? "active" : "inactive") + (pit.GetComponentInChildren<Collider2D>(true) != null ? "+collider" : "-collider");
+                string groundState = ground == null ? "field-null" : (ground.activeInHierarchy ? "active" : "inactive");
+                string platState = platforms == null ? "field-null" : (platforms.activeInHierarchy ? "active" : "inactive");
+                Plugin.Log.LogInfo($"Savestate: devil-arena [{stage}] pit={pitState} groundHandler={groundState} phase3Platforms={platState}");
             }
         } catch (Exception exception) {
             Plugin.Log.LogDebug($"Savestate: devil-platform probe failed: {exception.Message}");
@@ -315,7 +330,7 @@ internal static class SnapshotEngine {
     /// <summary>Schedules Awake/Start replay for never-awoken components at their first activation.</summary>
     private static void ScheduleNeverAwoken(Snapshot snapshot) {
         ActivationReplay.Schedule(snapshot);
-        Plugin.Log.LogInfo($"Savestate: scheduled {ActivationReplay.PendingCount} never-awoken GameObjects for activation replay");
+            Plugin.Log.LogInfo($"Savestate: scheduled {ActivationReplay.PendingCount} activation replays (awoken during the rewound window)");
     }
 
     private static void ReapplyAnimatorStates(Snapshot snapshot) {
@@ -357,6 +372,14 @@ internal static class SnapshotEngine {
             }
             return;
         }
+        if (HasModComponentAncestor(gameObject.transform)) {
+            // Mod-created visuals (hitbox lines etc.) live under captured game objects;
+            if (BepInEx.CupheadPracticeMod.Components.HitboxRenderer.DiagnosticsEnabled) {
+                Plugin.Log.LogInfo($"Savestate: junk skip (mod ancestor): '{gameObject.name}'");
+            }
+            // they are not world state and must survive the junk cleanup.
+            return;
+        }
         if (gameObject.activeSelf) {
             gameObject.SetActive(false);
         }
@@ -365,6 +388,17 @@ internal static class SnapshotEngine {
         }
     }
 
+    /// <summary>True when the object or any ancestor carries a mod-namespace component.</summary>
+    private static bool HasModComponentAncestor(Transform transform) {
+        for (Transform current = transform; current != null; current = current.parent) {
+            foreach (Component component in current.gameObject.GetComponents<Component>()) {
+                if ((object)component != null && FieldDumper.IsModType(component.GetType())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
     /// <summary>
     /// A component whose GameObject was inactive-in-hierarchy at capture may never have run
     /// Awake (DevilLevelPlatform.baseY-style initialization). Its captured values are

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using UnityEngine;
 
@@ -62,6 +62,49 @@ public class HitboxRenderer : MonoBehaviour {
 
     private LineRenderer[] edgeCollidersLines;
 
+    /// <summary>Temporary Wally-hitbox diagnostics: flip to true to re-arm every probe below.</summary>
+    internal static bool DiagnosticsEnabled = false;
+    private static int boxDiagnoses;
+    private static int boxCatchDiagnoses;
+    private static int visDiagnoses;
+    private static int lateUpdateDiagnoses;
+    private static int setDiagnoses;
+    private static int healDiagnoses;
+
+    /// <summary>Temporary: re-arms all diagnostic budgets at each savestate restore.</summary>
+    /// <summary>
+    /// Renderers added after a capture (and their enabled flags) survive a restore
+    /// un-restored; re-assert the session-wide show state over every renderer, including
+    /// ones on inactive GameObjects that FindObjectsOfType would miss.
+    /// </summary>
+    public static void ReapplyAfterRestore() {
+        System.Collections.Generic.List<Component> renderers = new System.Collections.Generic.List<Component>();
+        foreach (GameObject root in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects()) {
+            CollectComponentsOfTypeStatic(root.transform, typeof(HitboxRenderer), renderers);
+        }
+        foreach (Component component in renderers) {
+            HitboxRenderer renderer = (HitboxRenderer)component;
+            renderer.SetEnabled(show);
+        }
+    }
+
+    private static void CollectComponentsOfTypeStatic(Transform transform, System.Type type, System.Collections.Generic.List<Component> found) {
+        Component component = transform.GetComponent(type);
+        if (component != null) {
+            found.Add(component);
+        }
+        for (int i = 0; i < transform.childCount; i++) {
+            CollectComponentsOfTypeStatic(transform.GetChild(i), type, found);
+        }
+    }
+
+    public static void ResetDiagnostics() {
+        boxDiagnoses = 0;
+        boxCatchDiagnoses = 0;
+        visDiagnoses = 0;
+        lateUpdateDiagnoses = 0;
+        setDiagnoses = 0;
+    }
     private bool active;
 
     private bool colorUpdate;
@@ -172,6 +215,10 @@ public class HitboxRenderer : MonoBehaviour {
     }
 
     private void LateUpdate() {
+        if (DiagnosticsEnabled && lateUpdateDiagnoses < 6 && name == "Sprite") {
+            lateUpdateDiagnoses++;
+            BepInEx.CupheadPracticeMod.Plugin.Log.LogInfo($"Savestate-HBX4 ['{name}' parent={transform.parent.name}] LateUpdate entered: enabled={enabled} goActive={gameObject.activeInHierarchy} show={show} frame={Time.frameCount}");
+        }
         if (!show) {
             SetEnabled(enabled: false);
             return;
@@ -195,6 +242,46 @@ public class HitboxRenderer : MonoBehaviour {
                 colorUpdate = true;
             }
 
+            if ((object)boxColliders == null || (object)circleColliders == null ||
+                (object)polygonColliders == null || (object)edgeColliders == null) {
+                // Post-restore component copies can miss their setup; rebuild arrays. A
+                // throwing Setup must not kill the frame - the next frame retries.
+                try {
+                    SetupBoxColliders();
+                    SetupCircleColliders();
+                    SetupPolygonColliders();
+                    SetupEdgeColliders();
+                } catch (System.Exception healException) {
+                    if (DiagnosticsEnabled && healDiagnoses < 4) {
+                        healDiagnoses++;
+                        BepInEx.CupheadPracticeMod.Plugin.Log.LogInfo($"Savestate-HBX6 ['{name}'] setup retry failed: {healException.Message}");
+                    }
+                }
+            }
+            if (DiagnosticsEnabled && visDiagnoses < 12 && (object)boxColliders != null && (object)boxCollidersLines != null && boxColliders.Length > 0) {
+                string reason;
+                if ((object)boxColliders[0] == null || (boxColliders[0] != null && boxColliders[0] == null)) {
+                    reason = "collider-entry-missing";
+                } else if ((object)boxCollidersLines[0] == null || (boxCollidersLines[0] != null && boxCollidersLines[0] == null)) {
+                    reason = "line-entry-missing";
+                } else if (!boxColliders[0].enabled) {
+                    reason = "collider-disabled";
+                } else if (show && (!boxCollidersLines[0].enabled || !boxCollidersLines[0].gameObject.activeInHierarchy)) {
+                    reason = "line-hidden";
+                } else {
+                    reason = null;
+                }
+                if (reason != null) {
+                    visDiagnoses++;
+                    LineRenderer firstLine = (object)boxCollidersLines[0] != null && boxCollidersLines[0] != null ? boxCollidersLines[0] : null;
+                    BepInEx.CupheadPracticeMod.Plugin.Log.LogInfo($"Savestate-HBX3 ['{name}'] {reason} show={show} active={active} compEnabled={enabled} goActive={gameObject.activeInHierarchy} colliderEnabled={(reason == "collider-entry-missing" ? "?" : boxColliders[0].enabled.ToString())} lineEnabled={(firstLine != null ? firstLine.enabled.ToString() : "?")} lineGoActive={(firstLine != null ? firstLine.gameObject.activeInHierarchy.ToString() : "?")}");
+                }
+            }
+            if (DiagnosticsEnabled && lateUpdateDiagnoses <= 7 && (object)boxColliders != null && (object)boxCollidersLines != null && boxColliders.Length > 0 &&
+                (object)boxCollidersLines[0] != null && boxCollidersLines[0] != null) {
+                LineRenderer fl = boxCollidersLines[0];
+                BepInEx.CupheadPracticeMod.Plugin.Log.LogInfo($"Savestate-HBX5 ['{name}'] line: isVisible={fl.isVisible} enabled={fl.enabled} pos={fl.gameObject.transform.position} localPos={fl.gameObject.transform.localPosition} parent={(fl.transform.parent != null ? fl.transform.parent.name : "null")} sorting={fl.sortingLayerName} width={fl.startWidth} matNull={(fl.material == null)} posCount={fl.positionCount} scale={fl.gameObject.transform.localScale}");
+            }
             UpdateBoxColliders();
             UpdateCircleColliders();
             UpdatePolygonColliders();
@@ -221,16 +308,22 @@ public class HitboxRenderer : MonoBehaviour {
             LineRenderer[] array2 = circleCollidersLines;
             circleColliders = new CircleCollider2D[components.Length];
             circleCollidersLines = new LineRenderer[components.Length];
-            for (int i = 0; i < array.Length; i++) {
-                circleColliders[i] = array[i];
-                circleCollidersLines[i] = array2[i];
+            if ((object)array2 != null) {
+                for (int i = 0; i < array.Length && i < circleColliders.Length; i++) {
+                    if ((object)array[i] != null && array[i] == null) {
+                        continue; // destroyed: the recreate pass below rebuilds it
+                    }
+                    circleColliders[i] = array[i];
+                    circleCollidersLines[i] = array2[i];
+                }
             }
         }
 
         for (int j = 0; j < components.Length; j++) {
-            if (!(circleColliders[j] != null)) {
+            if (!(circleColliders[j] != null) || (object)circleCollidersLines[j] == null || (circleCollidersLines[j] != null && circleCollidersLines[j] == null)) {
                 circleColliders[j] = components[j];
-                circleCollidersLines[j] =
+                LineRenderer reclaimed = gameObject.GetComponent<LineRenderer>();
+                circleCollidersLines[j] = reclaimed != null ? reclaimed :
                     gameObject.GetComponents<Collider2D>().Length == 1 && components.Length == 1
                         ? gameObject.AddComponent<LineRenderer>()
                         : new GameObject().AddComponent<LineRenderer>();
@@ -273,16 +366,22 @@ public class HitboxRenderer : MonoBehaviour {
             LineRenderer[] array2 = boxCollidersLines;
             boxColliders = new BoxCollider2D[components.Length];
             boxCollidersLines = new LineRenderer[components.Length];
-            for (int i = 0; i < array.Length; i++) {
-                boxColliders[i] = array[i];
-                boxCollidersLines[i] = array2[i];
+            if ((object)array2 != null) {
+                for (int i = 0; i < array.Length && i < boxColliders.Length; i++) {
+                    if ((object)array[i] != null && array[i] == null) {
+                        continue; // destroyed: the recreate pass below rebuilds it
+                    }
+                    boxColliders[i] = array[i];
+                    boxCollidersLines[i] = array2[i];
+                }
             }
         }
 
         for (int j = 0; j < components.Length; j++) {
-            if (!(boxColliders[j] != null)) {
+            if (!(boxColliders[j] != null) || (object)boxCollidersLines[j] == null || (boxCollidersLines[j] != null && boxCollidersLines[j] == null)) {
                 boxColliders[j] = components[j];
-                boxCollidersLines[j] =
+                LineRenderer reclaimed = gameObject.GetComponent<LineRenderer>();
+                boxCollidersLines[j] = reclaimed != null ? reclaimed :
                     gameObject.GetComponents<Collider2D>().Length == 1 && components.Length == 1
                         ? gameObject.AddComponent<LineRenderer>()
                         : new GameObject().AddComponent<LineRenderer>();
@@ -333,7 +432,7 @@ public class HitboxRenderer : MonoBehaviour {
         }
 
         for (int j = 0; j < components.Length; j++) {
-            if (!(polygonColliders[j] != null)) {
+            if (!(polygonColliders[j] != null) || (object)polygonCollidersLines[j] == null || (polygonCollidersLines[j] != null && polygonCollidersLines[j] == null)) {
                 polygonColliders[j] = components[j];
                 polygonCollidersLines[j] =
                     gameObject.GetComponents<Collider2D>().Length == 1 && components.Length == 1
@@ -383,7 +482,7 @@ public class HitboxRenderer : MonoBehaviour {
         }
 
         for (int j = 0; j < components.Length; j++) {
-            if (!(edgeColliders[j] != null)) {
+            if (!(edgeColliders[j] != null) || (object)edgeCollidersLines[j] == null || (edgeCollidersLines[j] != null && edgeCollidersLines[j] == null)) {
                 edgeColliders[j] = components[j];
                 edgeCollidersLines[j] =
                     gameObject.GetComponents<Collider2D>().Length == 1 && components.Length == 1
@@ -417,7 +516,41 @@ public class HitboxRenderer : MonoBehaviour {
     }
 
     private void UpdateBoxColliders() {
+        if (DiagnosticsEnabled && boxDiagnoses < 8) {
+            bool boxArrayNull = (object)boxColliders == null;
+            bool lineArrayNull = (object)boxCollidersLines == null;
+            bool lengthMismatch = !boxArrayNull && !lineArrayNull && boxColliders.Length != boxCollidersLines.Length;
+            if (boxArrayNull || lineArrayNull || lengthMismatch) {
+                boxDiagnoses++;
+                BepInEx.CupheadPracticeMod.Plugin.Log.LogInfo($"Savestate-HBX2 ['{name}'] arrays: boxColliders={(boxArrayNull ? "NULL" : boxColliders.Length.ToString())} lines={(lineArrayNull ? "NULL" : boxCollidersLines.Length.ToString())}");
+            }
+        }
+        try {
+            UpdateBoxCollidersInner();
+        } catch (System.Exception hbxCatch) {
+            if (DiagnosticsEnabled && boxCatchDiagnoses < 4) {
+                boxCatchDiagnoses++;
+                BepInEx.CupheadPracticeMod.Plugin.Log.LogError($"Savestate-HBX2 ['{name}'] caught at [{hbxCatch.StackTrace.Split('\n')[0].Trim()}]");
+                string[] stackFrames = hbxCatch.StackTrace.Split('\n');
+                int frameCount = stackFrames.Length < 4 ? stackFrames.Length : 4;
+                for (int f = 0; f < frameCount; f++) {
+                    BepInEx.CupheadPracticeMod.Plugin.Log.LogError($"Savestate-HBX2 ['{name}'] frame{f}: {stackFrames[f].Trim()}");
+                }
+            }
+        }
+    }
+
+    private void UpdateBoxCollidersInner() {
         for (int i = 0; i < boxColliders.Length; i++) {
+            bool colliderGone = (object)boxColliders[i] == null || ((object)boxColliders[i] != null && boxColliders[i] == null);
+            bool lineGone = (object)boxCollidersLines[i] == null || ((object)boxCollidersLines[i] != null && boxCollidersLines[i] == null);
+            if (colliderGone || lineGone) {
+                if (DiagnosticsEnabled && boxDiagnoses < 6) {
+                    boxDiagnoses++;
+                    BepInEx.CupheadPracticeMod.Plugin.Log.LogInfo($"Savestate-HBX ['{name}'] box[{i}]: collider={(colliderGone ? (object)boxColliders[i] == null ? "genuine-null" : "destroyed" : "alive")} line={(lineGone ? (object)boxCollidersLines[i] == null ? "genuine-null" : "destroyed" : "alive")} parentActive={gameObject.activeInHierarchy}");
+                }
+                continue;
+            }
             boxCollidersLines[i].enabled = boxColliders[i].enabled;
             if (boxCollidersLines[i].enabled) {
                 Color color = boxCollidersLines[i].startColor;
@@ -1109,26 +1242,28 @@ public class HitboxRenderer : MonoBehaviour {
     }
 
     public void SetEnabled(bool enabled) {
-        LineRenderer[] array = boxCollidersLines;
-        for (int i = 0; i < array.Length; i++) {
-            array[i].enabled = enabled;
+        if (DiagnosticsEnabled && setDiagnoses < 8) {
+            setDiagnoses++;
+            BepInEx.CupheadPracticeMod.Plugin.Log.LogInfo($"Savestate-HBX4 ['{name}'] SetEnabled({enabled}) was={this.enabled} goActive={gameObject.activeInHierarchy}");
         }
-
-        array = circleCollidersLines;
-        for (int j = 0; j < array.Length; j++) {
-            array[j].enabled = enabled;
-        }
-
-        array = edgeCollidersLines;
-        for (int k = 0; k < array.Length; k++) {
-            array[k].enabled = enabled;
-        }
-
-        array = polygonCollidersLines;
-        for (int l = 0; l < array.Length; l++) {
-            array[l].enabled = enabled;
-        }
-
+        // Post-restore arrays can hold destroyed line references; skipping them keeps the
+        // toggle and the enable passes from throwing.
+        SetLinesEnabled(boxCollidersLines, enabled);
+        SetLinesEnabled(circleCollidersLines, enabled);
+        SetLinesEnabled(edgeCollidersLines, enabled);
+        SetLinesEnabled(polygonCollidersLines, enabled);
         this.enabled = enabled;
+    }
+
+    private static void SetLinesEnabled(LineRenderer[] lines, bool enabled) {
+        if ((object)lines == null) {
+            return;
+        }
+        for (int i = 0; i < lines.Length; i++) {
+            if ((object)lines[i] == null || (lines[i] != null && lines[i] == null)) {
+                continue;
+            }
+            lines[i].enabled = enabled;
+        }
     }
 }
