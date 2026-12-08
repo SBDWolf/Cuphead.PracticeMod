@@ -33,6 +33,7 @@ internal static class SnapshotEngine {
         CoroutineTracker.Capture(snapshot, walker);
         InvokeTracker.Capture(snapshot);
         AnimatorRegistry.Capture(snapshot);
+        ActivationReplay.CaptureAwokenPreCapture(snapshot);
         FieldDumper.CaptureStatics(walker);
 
         snapshot.UnityRandomState = UnityEngine.Random.state;
@@ -315,7 +316,7 @@ internal static class SnapshotEngine {
     /// <summary>Schedules Awake/Start replay for never-awoken components at their first activation.</summary>
     private static void ScheduleNeverAwoken(Snapshot snapshot) {
         ActivationReplay.Schedule(snapshot);
-        Plugin.Log.LogInfo($"Savestate: scheduled {ActivationReplay.PendingCount} never-awoken GameObjects for activation replay");
+        Plugin.Log.LogInfo($"Savestate: scheduled {ActivationReplay.PendingCount} activation replays (awoken during the rewound window)");
     }
 
     private static void ReapplyAnimatorStates(Snapshot snapshot) {

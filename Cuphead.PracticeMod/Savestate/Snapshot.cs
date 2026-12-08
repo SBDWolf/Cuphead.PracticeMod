@@ -34,6 +34,9 @@ internal sealed class Snapshot {
     public readonly List<InvokeRecord> Invokes = new List<InvokeRecord>();
     public readonly List<TriggerRecord> PendingTriggers = new List<TriggerRecord>();
     public readonly List<CrossFadeRecord> PendingCrossFades = new List<CrossFadeRecord>();
+    /// <summary>Objects awake (Awake ran) at capture time; the restore schedules replays only for</summary>
+    /// <summary>captured inactive objects that awoke after this snapshot (during the rewound window).</summary>
+    public readonly List<GameObject> AwokenPreCapture = new List<GameObject>();
 
     /// <summary>Objects parked by the deferral before this capture; they are junk in this timeline too.</summary>
     public readonly List<GameObject> PreexistingParked = new List<GameObject>();

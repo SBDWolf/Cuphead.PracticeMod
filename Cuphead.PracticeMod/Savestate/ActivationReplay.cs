@@ -11,16 +11,54 @@ namespace BepInEx.CupheadPracticeMod.Savestate;
 /// the vanilla trigger point - the object's first activation after the restore - instead of
 /// at restore time: Awake bodies legitimately start coroutines and touch scene services that
 /// only exist once the object is live, so restore-time invocation breaks them.
+///
+/// Only objects whose captured state predates their awakening need the replay. AwokenEver
+/// (a Harmony postfix on AbstractMonoBehaviour.Awake) records every Awake; a snapshot taken
+/// at capture freezes which objects were already awake then. An object is scheduled iff it
+/// was inactive at capture, was already awake by restore, and was NOT awake at capture -
+/// i.e. its only awakening happened during the rewound window. Objects that never awoke at
+/// all get their natural Awake on their first post-restore activation, and objects that were
+/// already awake at capture (e.g. FlyingBirdLevelSmallBird, whose Start deactivates it after
+/// scene-load setup) must never replay Start: the captured state already includes it.
 /// </summary>
 [HarmonyPatch]
 internal static class ActivationReplay {
     private static readonly HashSet<GameObject> Pending = new HashSet<GameObject>(new ObjectIdComparer<GameObject>());
+    private static readonly HashSet<GameObject> AwokenEver = new HashSet<GameObject>(new ObjectIdComparer<GameObject>());
+
+    [HarmonyPatch(typeof(AbstractMonoBehaviour), "Awake")]
+    [HarmonyPostfix]
+    private static void AfterGameAwake(AbstractMonoBehaviour __instance) {
+        if ((object)__instance == null) {
+            return;
+        }
+        AwokenEver.Add(__instance.gameObject);
+    }
+
+    /// <summary>Freezes which objects were awake at capture; prune destroyed entries first.</summary>
+    public static void CaptureAwokenPreCapture(Snapshot snapshot) {
+        List<GameObject> alive = new List<GameObject>(AwokenEver.Count);
+        foreach (GameObject gameObject in AwokenEver) {
+            if ((object)gameObject != null && gameObject != null) {
+                alive.Add(gameObject);
+            }
+        }
+        AwokenEver.Clear();
+        foreach (GameObject gameObject in alive) {
+            AwokenEver.Add(gameObject);
+        }
+        snapshot.AwokenPreCapture.AddRange(AwokenEver);
+    }
 
     public static void Schedule(Snapshot snapshot) {
         Pending.Clear();
+        HashSet<GameObject> preCapture = new HashSet<GameObject>(snapshot.AwokenPreCapture, new ObjectIdComparer<GameObject>());
         foreach (GameObjectRecord goRecord in snapshot.GameObjects) {
             GameObject gameObject = goRecord.GameObject;
-            if (gameObject == null || goRecord.ActiveInHierarchy || DestroyInterceptor.IsParked(gameObject)) {
+            if (gameObject == null || goRecord.ActiveInHierarchy) {
+                continue;
+            }
+            if (preCapture.Contains(gameObject) || !AwokenEver.Contains(gameObject)) {
                 continue;
             }
             Pending.Add(gameObject);
