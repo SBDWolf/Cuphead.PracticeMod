@@ -175,7 +175,9 @@ internal static class CoroutineTracker {
     public static void Prune() {
         for (int i = Coroutines.Count - 1; i >= 0; i--) {
             Tracked tracked = Coroutines[i];
-            if (tracked.Behaviour == null || tracked.Handle == null) {
+            if (tracked.Behaviour == null || tracked.Handle == null || tracked.Zombie) {
+                // Zombies have alive tickets but never run again (their owner was deactivated);
+                // dropping them here keeps the tracked list bounded as pool cycles accumulate.
                 Coroutines.RemoveAt(i);
             }
         }

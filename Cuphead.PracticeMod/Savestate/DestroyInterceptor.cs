@@ -84,7 +84,7 @@ internal static class DestroyInterceptor {
         // real destroy, or lists like PauseManager.children keep stale entries.
         foreach (MonoBehaviour behaviour in gameObject.GetComponentsInChildren<MonoBehaviour>(true)) {
             if ((object)behaviour != null && !FieldDumper.IsModType(behaviour.GetType())) {
-                behaviour.SendMessage("OnDestroy", SendMessageOptions.DontRequireReceiver);
+                InvokeOnDestroy(behaviour);
             }
         }
         gameObject.SetActive(false);
@@ -125,49 +125,44 @@ internal static class DestroyInterceptor {
         HashSet<Object> doomedSet = new HashSet<Object>(doomed, new ObjectIdComparer<Object>());
         int nulled = 0;
         List<string> details = new List<string>();
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
         foreach (Snapshot snapshot in RegisteredCaptures) {
-            foreach (PlainNode node in snapshot.PlainNodes) {
+            if (!snapshot.UnityRefSlotsBuilt) {
+                BuildUnityRefSlots(snapshot);
+                snapshot.UnityRefSlotsBuilt = true;
+            }
+            if (snapshot.UnityRefSlots == null) {
+                continue;
+            }
+            // Only fields that can hold a Unity object are scanned, and their LIVE value is
+            // what gets checked: references assigned after the capture (lastFireMarcher-style
+            // fields updated to later-spawned objects) must go fake-null too, matching
+            // vanilla Destroy semantics for every holder, not just pre-capture ones.
+            foreach (KeyValuePair<PlainNode, System.Reflection.FieldInfo> slot in snapshot.UnityRefSlots) {
+                PlainNode node = slot.Key;
                 UnityEngine.Object nodeUnity = node.Node as UnityEngine.Object;
                 if (nodeUnity != null && doomedSet.Contains(nodeUnity)) {
                     // Keep the parked object's own internal state intact: its eventual real
                     // destroy re-runs OnDestroy against it.
                     continue;
                 }
-                if (node.Node is IEnumerator || FieldDumper.IsCompilerGeneratedIterator(node.Node.GetType())) {
-                    // Coroutine state machines get their Unity references resurrected at
-                    // load (the owner object comes back); nulling $this here would resume
-                    // the restarted coroutine with a destroyed owner and crash it.
+                object liveValue;
+                try {
+                    liveValue = slot.Value.GetValue(node.Node);
+                } catch (System.Exception) {
                     continue;
                 }
-                if (node.Fields == null) {
-                    // Collection contents are left untouched: vanilla removes entries via
-                    // OnDestroy (already emulated above), and Pause()-style direct iteration
-                    // crashes on genuine nulls but works on destroyed-but-referenced ones.
+                Object unityValue = liveValue as Object;
+                if (unityValue == null || !doomedSet.Contains(unityValue)) {
                     continue;
                 }
-                for (int i = 0; i < node.Fields.Length; i++) {
-                    // Read the LIVE value, not the captured one: references assigned after
-                    // the capture (lastFireMarcher-style fields updated to later-spawned
-                    // objects) must go fake-null too, matching vanilla Destroy semantics
-                    // for every holder, not just pre-capture ones.
-                    object liveValue;
-                    try {
-                        liveValue = node.Fields[i].GetValue(node.Node);
-                    } catch (System.Exception) {
-                        continue;
+                try {
+                    slot.Value.SetValue(node.Node, null);
+                    nulled++;
+                    if (details.Count < 16) {
+                        details.Add(node.Node.GetType().Name + "." + slot.Value.Name);
                     }
-                    Object unityValue = liveValue as Object;
-                    if (unityValue == null || !doomedSet.Contains(unityValue)) {
-                        continue;
-                    }
-                    try {
-                        node.Fields[i].SetValue(node.Node, null);
-                        nulled++;
-                        if (details.Count < 16) {
-                            details.Add(node.Node.GetType().Name + "." + node.Fields[i].Name);
-                        }
-                    } catch (System.Exception) {
-                    }
+                } catch (System.Exception) {
                 }
             }
             foreach (StaticNode staticNode in snapshot.Statics) {
@@ -191,8 +186,65 @@ internal static class DestroyInterceptor {
                 }
             }
         }
+        watch.Stop();
+        ParkTiming(watch.ElapsedMilliseconds, nulled, RegisteredCaptures.Count);
         if (nulled > 0) {
             Plugin.Log.LogInfo($"Savestate: parked death: {doomed[0].GetType().Name} '{(doomed[0] != null ? doomed[0].name : "?")}' nulled {nulled} captured-graph references{(details.Count > 0 ? ": " + string.Join(", ", details.ToArray()) : "")}");
+        }
+    }
+
+    /// <summary>Precomputes the (node, field) slots a park event can possibly touch: fields whose
+    /// captured value is a Unity object or whose declared type can hold one. Iterator nodes
+    /// are excluded outright (their Unity references get resurrected at load, never nulled).</summary>
+    private static void BuildUnityRefSlots(Snapshot snapshot) {
+        try {
+            List<KeyValuePair<PlainNode, System.Reflection.FieldInfo>> slots = new List<KeyValuePair<PlainNode, System.Reflection.FieldInfo>>();
+            foreach (PlainNode node in snapshot.PlainNodes) {
+                if (node.Fields == null || node.Node is IEnumerator || FieldDumper.IsCompilerGeneratedIterator(node.Node.GetType())) {
+                    continue;
+                }
+                for (int i = 0; i < node.Fields.Length; i++) {
+                    if (node.Values[i] is Object || typeof(Object).IsAssignableFrom(node.Fields[i].FieldType)) {
+                        slots.Add(new KeyValuePair<PlainNode, System.Reflection.FieldInfo>(node, node.Fields[i]));
+                    }
+                }
+            }
+            snapshot.UnityRefSlots = slots;
+        } catch (System.Exception) {
+            snapshot.UnityRefSlots = null;
+        }
+    }
+
+    private static int parkEventCount;
+    private static long parkEventTotalMs;
+    private static int parkEventTotalNulled;
+
+    /// <summary>Debug-level running average; invisible in the console unless Debug logging is on.</summary>
+    private static void ParkTiming(long elapsedMs, int nulled, int captureCount) {
+        parkEventCount++;
+        parkEventTotalMs += elapsedMs;
+        parkEventTotalNulled += nulled;
+        if (parkEventCount % 32 == 0) {
+            Plugin.Log.LogDebug($"Savestate: park events: {parkEventCount} avg={((double)parkEventTotalMs / parkEventCount):F2}ms total={parkEventTotalNulled} nulls captures={captureCount}");
+        }
+    }
+
+
+    /// <summary>Runs the vanilla OnDestroy body now: SendMessage does not dispatch the magic
+    /// "OnDestroy" name, and direct reflection keeps the HarmonyX miss-warning noise down for
+    /// types that have no OnDestroy.</summary>
+    private static void InvokeOnDestroy(Behaviour behaviour) {
+        System.Reflection.MethodInfo method = behaviour.GetType().GetMethod(
+            "OnDestroy",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
+            null,
+            System.Type.EmptyTypes,
+            null);
+        if (method != null) {
+            try {
+                method.Invoke(behaviour, null);
+            } catch (System.Exception) {
+            }
         }
     }
 
@@ -220,7 +272,7 @@ internal static class DestroyInterceptor {
         if (obj is Component component) {
             if (component is Behaviour behaviour && !FieldDumper.IsModType(component.GetType())) {
                 behaviour.enabled = false;
-                behaviour.SendMessage("OnDestroy", SendMessageOptions.DontRequireReceiver);
+                InvokeOnDestroy(behaviour);
                 NullCapturedReferencesFor(new List<Object> { component });
                 ParkedComponents.Add(component);
                 return false;
