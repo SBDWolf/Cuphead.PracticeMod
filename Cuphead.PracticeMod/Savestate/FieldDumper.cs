@@ -184,7 +184,8 @@ internal static class FieldDumper {
                 continue;
             }
             foreach (Type type in SafeGetTypes(assembly)) {
-                if (IsExcludedType(type)) {
+                // Generic statics (AssetLoader`1.Instance) cannot be late-bound; skip them.
+                if (IsExcludedType(type) || type.ContainsGenericParameters) {
                     continue;
                 }
                 types.Add(type);

@@ -85,7 +85,11 @@ internal static class ActivationReplay {
     }
 
     private static void InvokeMessage(MonoBehaviour behaviour, string name) {
-        System.Reflection.MethodInfo method = HarmonyLib.AccessTools.Method(behaviour.GetType(), name);
+        // Plain reflection: AccessTools.Method logs a HarmonyX warning for every miss,
+        // which is noisy for components that legitimately have no Awake/Start.
+        System.Reflection.MethodInfo method = behaviour.GetType().GetMethod(
+            name,
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         if (method != null) {
             try {
                 method.Invoke(behaviour, null);

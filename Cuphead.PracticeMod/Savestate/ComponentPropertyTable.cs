@@ -588,6 +588,14 @@ internal static class ComponentPropertyTable {
         }
 
         AnimatorControllerParameter[] parameters = animator.parameters;
+        // The restore is in-place, so live animators may still hold triggers set by the
+        // pre-restore timeline (e.g. an attack that started after the capture). Clearing
+        // them keeps the rewound world from consuming triggers its captured state predates.
+        for (int i = 0; i < parameters.Length; i++) {
+            if (parameters[i].type == AnimatorControllerParameterType.Trigger) {
+                animator.ResetTrigger(parameters[i].nameHash);
+            }
+        }
         for (int i = 0; i < parameters.Length; i++) {
             AnimatorControllerParameter parameter = parameters[i];
             switch (parameter.type) {

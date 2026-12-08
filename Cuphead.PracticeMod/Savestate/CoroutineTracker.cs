@@ -449,6 +449,7 @@ internal static class CoroutineTracker {
                     }
                     started++;
                 } catch (Exception exception) {
+                    Plugin.Log.LogError($"Savestate: restart-fail stack on {record.Behaviour.name}: {exception.StackTrace.Split('\n')[0].Trim()}");
                     Plugin.Log.LogError($"Savestate: failed to restart coroutine on {record.Behaviour.name}: {exception.Message}");
                 }
                 round.Add(record);
@@ -460,6 +461,7 @@ internal static class CoroutineTracker {
                         record.Behaviour.StartCoroutine(RestartWrapper(record, newHandleByCaptured, recordsByHandle, snapshot));
                         started++;
                     } catch (Exception exception) {
+                        Plugin.Log.LogError($"Savestate: restart-fail stack on {record.Behaviour.name}: {exception.StackTrace.Split('\n')[0].Trim()}");
                         Plugin.Log.LogError($"Savestate: failed to restart coroutine on {record.Behaviour.name}: {exception.Message}");
                     }
                 }
