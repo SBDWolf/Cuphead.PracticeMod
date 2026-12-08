@@ -81,6 +81,9 @@ internal sealed class GlobalSettingsPage {
             RelicLevels.Default, lastRelicChoice, value => lastRelicChoice = value, "Default?");
 #endif
 
+        y = AddSection(y, "Savestates");
+        y = AddToggle(y, "SavestateRerollHotdogRng", SavestateRerollHotdogRng, "Re-randomize Hotdog RNG (Funfair Fever)");
+
         y = AddSection(y, "RNG Menu");
         y = AddToggle(y, "EnablePatternForms", EnablePatternForms, "Pattern Forms", on => {
             if (onPatternFormsChanged != null) {

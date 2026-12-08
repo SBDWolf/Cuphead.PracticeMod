@@ -52,7 +52,9 @@ internal static class CoroutineTracker {
     internal static int RecentRestoreFrame = -100000;
 
     private static bool IsProbeFamily(MonoBehaviour behaviour) {
-        return behaviour is TrainLevel || behaviour is DevilLevel || behaviour is DevilLevelPlatform || behaviour is LevelPlatform;
+        return behaviour is TrainLevel || behaviour is DevilLevel || behaviour is DevilLevelPlatform ||
+               behaviour is LevelPlatform || behaviour is FlyingBlimpLevel || behaviour is FlyingBlimpLevelBlimpLady ||
+               behaviour is FlyingBlimpLevelMoonLady;
     }
 
     private static int StateOf(object enumerator) {
@@ -376,7 +378,7 @@ internal static class CoroutineTracker {
 
         Dictionary<Coroutine, CoroutineRecord> recordsByHandle = new Dictionary<Coroutine, CoroutineRecord>();
         foreach (CoroutineRecord record in snapshot.Coroutines) {
-            if (record.Behaviour != null && (object)record.Handle != null) {
+            if (record.Behaviour != null && record.Handle != null) {
                 recordsByHandle[record.Handle] = record;
             }
         }
@@ -400,6 +402,7 @@ internal static class CoroutineTracker {
             }
         }
         int started = 0;
+        int suspended = 0;
         int skippedInactive = 0;
         while (remaining.Count > 0) {
             List<CoroutineRecord> round = new List<CoroutineRecord>();
@@ -410,8 +413,23 @@ internal static class CoroutineTracker {
                     continue;
                 }
                 Coroutine capturedTarget = DeepestCoroutineWait(record);
-                if (capturedTarget != null && recordsByHandle.ContainsKey(capturedTarget) &&
-                    !newHandleByCaptured.ContainsKey(capturedTarget)) {
+                bool targetAlive = (object)capturedTarget != null && capturedTarget != null;
+                if (targetAlive) {
+                    if (!recordsByHandle.ContainsKey(capturedTarget)) {
+                        // Vanilla semantics: the waited inner was stopped (its owner died or
+                        // StopCoroutine ran), so this waiter is suspended forever. Restarting
+                        // it would run a segment with a destroyed owner and crash.
+                        suspended++;
+                        round.Add(record);
+                        continue;
+                    }
+                    if (!newHandleByCaptured.ContainsKey(capturedTarget)) {
+                        continue;
+                    }
+                } else if ((object)capturedTarget != null) {
+                    // Destroyed (fake-null) inner handle: it can never resolve again.
+                    suspended++;
+                    round.Add(record);
                     continue;
                 }
                 if (!record.Behaviour.gameObject.activeInHierarchy) {
@@ -426,7 +444,7 @@ internal static class CoroutineTracker {
                     WrapperHandles[record] = newHandle;
                     RecordsByWrapperHandle[newHandle] = record;
                     CurrentWrapperByEnumerator[record.Enumerator] = newHandle;
-                    if ((object)record.Handle != null) {
+                    if (record.Handle != null) {
                         newHandleByCaptured[record.Handle] = newHandle;
                     }
                     started++;
@@ -452,7 +470,7 @@ internal static class CoroutineTracker {
             }
         }
         RemapStoredHandles(snapshot, newHandleByCaptured);
-        Plugin.Log.LogInfo($"Savestate: coroutines: {snapshot.Coroutines.Count} captured ({LastDrivenCaptured} ticket-less driven, {LastDeadAtCapture} finished skipped), {started} restarted, {skippedInactive} skipped (inactive)");
+        Plugin.Log.LogInfo($"Savestate: coroutines: {snapshot.Coroutines.Count} captured ({LastDrivenCaptured} ticket-less driven, {LastDeadAtCapture} finished skipped), {started} restarted, {suspended} suspended (dead wait), {skippedInactive} skipped (inactive)");
     }
 
     /// <summary>
@@ -880,11 +898,23 @@ internal static class CoroutineTracker {
         unresolvedParts.Sort();
         Plugin.Log.LogInfo($"Savestate: family-cor [{stage}] registry: {wrapperCount} wrappers, {gameCount} game tickets, unresolved cor-waits: {(unresolvedParts.Count == 0 ? "none" : string.Join(", ", unresolvedParts.ToArray()))}");
     }
+    /// <summary>Counts an unresolvable pending wait for the restore summary, once per owner.</summary>
+    private static void UnresolvedWait(string ownerName) {
+        int unresolved;
+        UnresolvedWaitCounts.TryGetValue(ownerName, out unresolved);
+        UnresolvedWaitCounts[ownerName] = unresolved + 1;
+        Plugin.Log.LogInfo($"Savestate: cor-wait target unresolvable on '{ownerName}'; deferring one frame");
+    }
+
     private static object SubstitutePending(object instruction, float captureTime, float captureRealtime) {
         if (instruction == null) {
             return null;
         }
         if (instruction is WaitForSeconds) {
+            if (instruction == null) {
+                // Destroyed instruction: the wait can never fire again.
+                return null;
+            }
             float target;
             if (WaitTargets.TryGetValue(instruction, out target)) {
                 // Anchor the remaining wait to the captured moment so a reload replays the
@@ -898,6 +928,9 @@ internal static class CoroutineTracker {
             return instruction;
         }
         if (instruction is WaitForSecondsRealtime) {
+            if (instruction == null) {
+                return null;
+            }
             float target;
             if (RealtimeWaitTargets.TryGetValue(instruction, out target)) {
                 float remaining = target - captureRealtime;
@@ -929,11 +962,12 @@ internal static class CoroutineTracker {
                 // phase instead of running one segment early inside the restore.
                 yield return null;
             } else {
-                object pending;
+                object pending = null;
+                bool deferOneFrame = false;
                 Coroutine coroutineWait = deepestInstruction as Coroutine;
                 CoroutineRecord innerRecord = null;
                 bool waitInnerReal = false;
-                if (coroutineWait != null) {
+                if ((object)coroutineWait != null && coroutineWait != null) {
                     Coroutine newHandle;
                     if (newHandleByCaptured.TryGetValue(coroutineWait, out newHandle)) {
                         // The inner was captured and already restarted. Its wrapper ticket
@@ -943,21 +977,31 @@ internal static class CoroutineTracker {
                         recordsByHandle.TryGetValue(coroutineWait, out innerRecord);
                         waitInnerReal = true;
                     } else {
-                        int unresolved;
-                        string ownerName = record.Behaviour.name;
-                        UnresolvedWaitCounts.TryGetValue(ownerName, out unresolved);
-                        UnresolvedWaitCounts[ownerName] = unresolved + 1;
-                        Plugin.Log.LogInfo($"Savestate: cor-wait target not captured on '{ownerName}'; resuming immediately");
-                        pending = null;
+                        UnresolvedWait(record.Behaviour.name);
+                        // Not resolvable now: defer a frame instead of running a game
+                        // segment synchronously inside the restore phase.
+                        deferOneFrame = true;
                     }
+                } else if ((object)coroutineWait != null) {
+                    // Destroyed (fake-null) inner handle: it can never resolve again.
+                    UnresolvedWait(record.Behaviour.name);
+                    deferOneFrame = true;
                 } else {
                     pending = SubstitutePending(deepestInstruction, snapshot.CaptureTime, snapshot.CaptureRealtime);
+                    if ((object)pending != null && pending == null) {
+                        // A destroyed WaitForSeconds-family instruction can never fire.
+                        UnresolvedWait(record.Behaviour.name);
+                        pending = null;
+                        deferOneFrame = true;
+                    }
                 }
                 if (IsProbeFamily(record.Behaviour) && coroutineWait != null) {
                     Plugin.Log.LogInfo($"Savestate: cor-wait phase1 '{record.Behaviour.name}' {record.Enumerator.GetType().Name} waiting on inner wrapper");
                 }
                 if (pending != null) {
                     yield return pending;
+                } else if (deferOneFrame) {
+                    yield return null;
                 }
                 if (waitInnerReal && innerRecord != null) {
                     // Looked up AFTER the pending resolves: the inner hands off its real
@@ -989,7 +1033,16 @@ internal static class CoroutineTracker {
             object deepestNow = record.Chain[record.Chain.Count - 1].CapturedCurrent;
             Plugin.Log.LogInfo($"Savestate: handoff '{record.Behaviour.name}' {record.Enumerator.GetType().Name} start (wait was {(deepestNow == null ? "null" : deepestNow.GetType().Name)}) preState={StateOf(record.Enumerator)}");
         }
-        Coroutine handedHandle = record.Behaviour.StartCoroutine(record.Enumerator);
+        Coroutine handedHandle = null;
+        try {
+            handedHandle = record.Behaviour.StartCoroutine(record.Enumerator);
+        } catch (System.Exception handoffException) {
+            Plugin.Log.LogError($"Savestate: handoff failed on '{record.Behaviour.name}' {record.Enumerator.GetType().Name}: {handoffException.Message}");
+            for (int i = 0; i < record.Chain.Count; i++) {
+                Plugin.Log.LogInfo($"Savestate: handoff-fail chain[{i}] {record.Chain[i].Enumerator.GetType().Name} {DescribeFields(record.Chain[i].Enumerator)}");
+            }
+            throw;
+        }
         HandedHandles[record] = handedHandle;
         if (probeFamily) {
             Plugin.Log.LogInfo($"Savestate: handoff '{record.Behaviour.name}' {record.Enumerator.GetType().Name} afterState={StateOf(record.Enumerator)} handleAlive={(object)handedHandle != null}");

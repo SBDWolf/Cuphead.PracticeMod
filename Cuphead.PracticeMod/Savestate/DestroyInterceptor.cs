@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections;
 using HarmonyLib;
 using UnityEngine;
 
@@ -131,6 +132,12 @@ internal static class DestroyInterceptor {
                     // destroy re-runs OnDestroy against it.
                     continue;
                 }
+                if (node.Node is IEnumerator || FieldDumper.IsCompilerGeneratedIterator(node.Node.GetType())) {
+                    // Coroutine state machines get their Unity references resurrected at
+                    // load (the owner object comes back); nulling $this here would resume
+                    // the restarted coroutine with a destroyed owner and crash it.
+                    continue;
+                }
                 if (node.Fields == null) {
                     // Collection contents are left untouched: vanilla removes entries via
                     // OnDestroy (already emulated above), and Pause()-style direct iteration
@@ -163,7 +170,7 @@ internal static class DestroyInterceptor {
             }
         }
         if (nulled > 0) {
-            Plugin.Log.LogInfo($"Savestate: parked death: nulled {nulled} captured-graph references");
+        Plugin.Log.LogInfo($"Savestate: parked death: {doomed[0].GetType().Name} '{(doomed[0] != null ? doomed[0].name : "?")}' nulled {nulled} captured-graph references");
         }
     }
 

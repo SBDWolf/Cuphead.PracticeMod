@@ -26,6 +26,13 @@ public class SavestateManager : PluginComponent {
     private static GUIStyle armedStyle;
     private static SavestateManager instance;
 
+    /// <summary>
+    /// Raised after a savestate was restored in place, inside the same end-of-frame tick and
+    /// before anything can run against the restored world. The engine stays level-agnostic;
+    /// level-specific follow-ups (re-rolled RNG starts) subscribe here instead.
+    /// </summary>
+    internal static event Action Restored;
+
     private void Awake() {
         instance = this;
         Plugin.Log.LogInfo($"Savestate module build stamp: {System.IO.File.GetLastWriteTime(typeof(SavestateManager).Assembly.Location):yyyy-MM-dd HH:mm:ss}");
@@ -155,15 +162,29 @@ public class SavestateManager : PluginComponent {
             Toast.Show("Savestate is no longer valid");
             return;
         }
+        bool restored = false;
         try {
             SnapshotEngine.Restore(snapshot);
+            restored = true;
             Toast.Show($"Loaded Slot {activeSlot + 1}");
         } catch (Exception exception) {
             Plugin.Log.LogError($"Savestate: restore failed: {exception}");
             Toast.Show("Load State failed (see log)");
         }
+        if (restored) {
+            NotifyRestored();
+        }
         if (instance != null) {
             instance.StartCoroutine(DelayedProbe(snapshot));
+        }
+    }
+
+    /// <summary>A failing subscriber must not escape into the master loop, which owns every slot.</summary>
+    private static void NotifyRestored() {
+        try {
+            Restored?.Invoke();
+        } catch (Exception exception) {
+            Plugin.Log.LogError($"Savestate: post-restore hook failed: {exception}");
         }
     }
 

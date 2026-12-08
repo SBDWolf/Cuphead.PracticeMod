@@ -98,7 +98,7 @@ internal static class FieldDumper {
         return false;
     }
     /// <summary>Compiler-generated iterator classes (Roslyn d__, mcs c__Iterator) hold hoisted coroutine state.</summary>
-    private static bool IsCompilerGeneratedIterator(Type type) {
+    internal static bool IsCompilerGeneratedIterator(Type type) {
         return type.IsNested && type.Name != null && type.Name.Contains("<") && type.Name.Contains(">");
     }
 

@@ -354,6 +354,7 @@ The savestate engine (Cuphead.PracticeMod/Savestate/) snapshots the live scene a
 - **Mod-side replacement coroutines are part of the world.** The graph walker captures compiler-generated iterator classes (Roslyn d__, mcs c__Iterator) even in mod namespaces: their hoisted locals carry live game state (spawner sides, counters, targets) and must be snapshotted, or a load resumes them with pre-load timeline values. Only plain mod classes stay excluded.
 - Unity's SendMessage does not dispatch magic-message names (Awake/Start/OnDestroy); invoke them via reflection (AccessTools.Method(...).Invoke) when replay is needed.
 - Components whose GameObject was inactive-in-hierarchy at capture carry authored defaults for Awake-derived fields (DevilLevelPlatform.baseY, LevelPlatform.players, level layers); never restore those fields over live post-Awake state - replay the Awake instead.
+- Post-restore follow-ups subscribe to `SavestateManager.Restored`. It fires after a successful in-place restore, still inside the manager's end-of-frame tick, and the engine itself stays level-agnostic; subscriber exceptions are logged, never propagated into the master loop. Level-specific re-rolls (e.g. Funfair Fever's optional hotdog re-roll) hook there.
 ## Legacy code
 
 - [`Config/Settings.cs`](Cuphead.PracticeMod/Config/Settings.cs) and [`Config/SettingsEnums.cs`](Cuphead.PracticeMod/Config/SettingsEnums.cs) still contain non-RNG and some legacy functionality.

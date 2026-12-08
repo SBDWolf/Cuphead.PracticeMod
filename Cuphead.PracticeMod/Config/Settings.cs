@@ -83,6 +83,7 @@ public class Settings : PluginComponent {
     public static ConfigEntry<KeyboardShortcut> SaveState;
     public static ConfigEntry<KeyboardShortcut> LoadState;
     public static ConfigEntry<bool> AutoRestoreOnRetry;
+    public static ConfigEntry<bool> SavestateRerollHotdogRng;
 
     public static event Action OnKeyUpdate;
 
@@ -169,6 +170,7 @@ public class Settings : PluginComponent {
         SaveState = config.Bind("Savestate", "Save State", new KeyboardShortcut(KeyCode.F10), --order);
         LoadState = config.Bind("Savestate", "Load State", new KeyboardShortcut(KeyCode.F11), --order);
         AutoRestoreOnRetry = config.Bind("Savestate", "Auto Restore On Retry", false, --order);
+        SavestateRerollHotdogRng = config.Bind("Savestate", "Re-randomize Hotdog RNG", false, --order, browsable: false);
     }
 
     private void Update() {
