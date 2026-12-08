@@ -1,4 +1,4 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 
 namespace BepInEx.CupheadPracticeMod.Components;
 
@@ -14,25 +14,28 @@ internal static class StageLoadTiming {
         pending = null;
         active = null;
     }
-
     [HarmonyPatch(typeof(Level), "Start")]
     [HarmonyPrefix]
     private static void StartPrefix(Level __instance) {
         if (__instance == null) {
             return;
         }
+        // Vanilla LoadScene sets EndTransitionDelay to 0.6s at load time, but on fast
+        // same-scene reloads the loader icon fade can overwrite it before the level's start
+        // coroutine reads it (0.4f + EndTransitionDelay at Level.Start). Re-apply the vanilla
+        // value at the last moment so quick restarts keep their load-in delay.
+        SceneLoader.EndTransitionDelay = 0.6f;
         if (pending.HasValue && pending.Value == __instance.CurrentLevel) {
-            SceneLoader.EndTransitionDelay = 0.6f;
             active = pending;
             pending = null;
             return;
         }
         if (active.HasValue && active.Value == __instance.CurrentLevel) {
-            SceneLoader.EndTransitionDelay = 0.6f;
             return;
         }
         pending = null;
     }
+
 
     [HarmonyPatch(typeof(Level), "OnDestroy")]
     [HarmonyPrefix]

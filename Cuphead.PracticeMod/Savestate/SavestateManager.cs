@@ -99,7 +99,9 @@ public class SavestateManager : PluginComponent {
             Toast.Show("Savestate was invalidated by a scene change");
             return false;
         }
-        if (!InPlayableLevel() || !Level.Current.Started || Level.Current.Ending) {
+        // The KO/death windows keep Ending true while the level idles before its fade, so
+        // allow loading there too, up to the moment the scene load actually begins.
+        if (!InPlayableLevel() || !Level.Current.Started || (Level.Current.Ending && SceneLoader.CurrentlyLoading)) {
             Toast.Show("Cannot load a savestate here");
             return false;
         }
@@ -107,7 +109,9 @@ public class SavestateManager : PluginComponent {
             Toast.Show("Cannot load while the scene is loading");
             return false;
         }
-        if (PauseManager.state == PauseManager.State.Paused) {
+        // The KO animation pauses the game in vanilla; PauseManager/CupheadTime state is
+        // captured, so a restore there fully unwinds the pause. User pauses stay blocked.
+        if (PauseManager.state == PauseManager.State.Paused && !Level.Current.Ending) {
             Toast.Show("Cannot load while paused");
             return false;
         }
@@ -157,6 +161,9 @@ public class SavestateManager : PluginComponent {
     }
 
     private static void DoRestore() {
+        // The KO/death sequences already wrote the save file with post-event data before
+        // this restore; remember it so the restored pre-event state can be re-persisted.
+        bool endingAtRestore = Level.Current != null && Level.Current.Ending;
         Snapshot snapshot = slots[activeSlot];
         if (snapshot == null || !snapshot.IsValidForScene(SceneManager.GetActiveScene().name)) {
             Toast.Show("Savestate is no longer valid");
@@ -173,6 +180,14 @@ public class SavestateManager : PluginComponent {
         }
         if (restored) {
             NotifyRestored();
+        }
+        if (restored && endingAtRestore) {
+            // Rewrite the save file so it matches the restored pre-KO/pre-death state.
+            try {
+                PlayerData.SaveCurrentFile();
+            } catch (Exception exception) {
+                Plugin.Log.LogError($"Savestate: save-file rewrite failed: {exception.Message}");
+            }
         }
         if (instance != null) {
             instance.StartCoroutine(DelayedProbe(snapshot));
