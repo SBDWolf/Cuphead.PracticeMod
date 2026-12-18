@@ -18,48 +18,53 @@ internal static class AnimatorRegistry {
 
     public static void Prune() {
         for (int i = CrossFades.Count - 1; i >= 0; i--) {
-            if ((object)CrossFades[i].Animator == null) {
+            if (CrossFades[i].Animator == null) {
                 CrossFades.RemoveAt(i);
             }
         }
     }
 
-
     public static void Capture(Snapshot snapshot) {
         Prune();
-        // In-flight crossfades: the last one issued for a still-transitioning layer.
-        Dictionary<Animator, CrossFadeRecord> lastPerAnimator = new Dictionary<Animator, CrossFadeRecord>(new ObjectIdComparer<Animator>());
-        foreach (CrossFadeRecord crossFade in CrossFades) {
-            lastPerAnimator[crossFade.Animator] = crossFade;
-        }
-        foreach (KeyValuePair<Animator, CrossFadeRecord> pair in lastPerAnimator) {
-            Animator animator = pair.Key;
-            CrossFadeRecord record = pair.Value;
-            if (snapshot.CaptureTime - record.IssuedTime > 2f) {
+        // Match the newest request for each transitioning layer. A request
+        // for the default layer (-1) is resolved against the actual destination.
+        HashSet<KeyValuePair<int, int>> seen = new HashSet<KeyValuePair<int, int>>();
+        for (int i = CrossFades.Count - 1; i >= 0; i--) {
+            CrossFadeRecord record = CrossFades[i];
+            Animator animator = record.Animator;
+            if (!snapshot.Identity.Contains(animator) || !animator.isActiveAndEnabled) {
                 continue;
             }
-            if (record.Layer < 0 || record.Layer >= animator.layerCount || !animator.IsInTransition(record.Layer)) {
-                continue;
+            for (int layer = 0; layer < animator.layerCount; layer++) {
+                if ((record.Layer >= 0 && record.Layer != layer) || !animator.IsInTransition(layer)) {
+                    continue;
+                }
+                AnimatorStateInfo next = animator.GetNextAnimatorStateInfo(layer);
+                if (!next.IsName(record.StateName) ||
+                    !seen.Add(new KeyValuePair<int, int>(animator.GetInstanceID(), layer))) {
+                    continue;
+                }
+                // Transition progress already incorporates speed and pauses. Keep
+                // the duration in its original units (seconds or normalized time).
+                float progress = Mathf.Clamp01(animator.GetAnimatorTransitionInfo(layer).normalizedTime);
+                float remaining = record.Duration * (1f - progress);
+                if (remaining > 0f) {
+                    snapshot.PendingCrossFades.Add(new CrossFadeRecord(
+                        animator, record.StateName, remaining, layer, record.FixedTime));
+                }
             }
-            float sourceLength = animator.GetCurrentAnimatorStateInfo(record.Layer).length;
-            float elapsed = Mathf.Max(0f, snapshot.CaptureTime - record.IssuedTime);
-            float remaining = sourceLength > 0.0001f ? record.Duration - elapsed / sourceLength : 0f;
-            if (remaining < 0.01f) {
-                remaining = 0.01f;
-            }
-            snapshot.PendingCrossFades.Add(new CrossFadeRecord(
-                animator, record.StateName, remaining, record.Layer, record.FixedTime, snapshot.CaptureTime));
         }
     }
 
     public static void Restore(Snapshot snapshot) {
+        CrossFades.Clear();
         foreach (TriggerRecord trigger in snapshot.PendingTriggers) {
             if (trigger.Animator != null) {
                 trigger.Animator.SetTrigger(trigger.Hash);
             }
         }
         foreach (CrossFadeRecord crossFade in snapshot.PendingCrossFades) {
-            if ((object)crossFade.Animator == null) {
+            if (crossFade.Animator == null) {
                 continue;
             }
             if (crossFade.FixedTime) {
@@ -71,10 +76,10 @@ internal static class AnimatorRegistry {
     }
 
     private static void RecordCrossFade(Animator animator, string stateName, float duration, int layer, bool fixedTime) {
-        if ((object)animator == null || FieldDumper.IsModType(animator.GetType())) {
+        if (animator == null || string.IsNullOrEmpty(stateName)) {
             return;
         }
-        CrossFades.Add(new CrossFadeRecord(animator, stateName, duration, layer, fixedTime, Time.time));
+        CrossFades.Add(new CrossFadeRecord(animator, stateName, duration, layer, fixedTime));
         if (CrossFades.Count > 256) {
             CrossFades.RemoveRange(0, CrossFades.Count - 256);
         }
@@ -83,7 +88,7 @@ internal static class AnimatorRegistry {
     [HarmonyPatch(typeof(Animator), nameof(Animator.CrossFade), new[] { typeof(string), typeof(float) })]
     [HarmonyPrefix]
     private static void TrackCrossFade(Animator __instance, [HarmonyArgument(0)] string stateName, [HarmonyArgument(1)] float normalizedTransitionDuration) {
-        RecordCrossFade(__instance, stateName, normalizedTransitionDuration, 0, false);
+        RecordCrossFade(__instance, stateName, normalizedTransitionDuration, -1, false);
     }
 
     [HarmonyPatch(typeof(Animator), nameof(Animator.CrossFade), new[] { typeof(string), typeof(float), typeof(int) })]
@@ -101,7 +106,7 @@ internal static class AnimatorRegistry {
     [HarmonyPatch(typeof(Animator), nameof(Animator.CrossFadeInFixedTime), new[] { typeof(string), typeof(float) })]
     [HarmonyPrefix]
     private static void TrackCrossFadeInFixedTime(Animator __instance, [HarmonyArgument(0)] string stateName, [HarmonyArgument(1)] float fixedTransitionDuration) {
-        RecordCrossFade(__instance, stateName, fixedTransitionDuration, 0, true);
+        RecordCrossFade(__instance, stateName, fixedTransitionDuration, -1, true);
     }
 
     [HarmonyPatch(typeof(Animator), nameof(Animator.CrossFadeInFixedTime), new[] { typeof(string), typeof(float), typeof(int) })]

@@ -24,7 +24,6 @@ public class SavestateManager : PluginComponent {
     private static bool pendingRestore;
     private static int pruneCounter;
     private static GUIStyle armedStyle;
-    private static SavestateManager instance;
 
     /// <summary>
     /// Raised after a savestate was restored in place, inside the same end-of-frame tick and
@@ -34,8 +33,6 @@ public class SavestateManager : PluginComponent {
     internal static event Action Restored;
 
     private void Awake() {
-        instance = this;
-        Plugin.Log.LogInfo($"Savestate module build stamp: {System.IO.File.GetLastWriteTime(typeof(SavestateManager).Assembly.Location):yyyy-MM-dd HH:mm:ss}");
         Settings.OnKeyUpdate += HandleKeys;
         HookHelper.ActiveSceneChanged(OnActiveSceneChanged);
         SceneManager.sceneUnloaded += OnSceneUnloaded;
@@ -69,6 +66,9 @@ public class SavestateManager : PluginComponent {
         }
     }
 
+    internal static bool TrackGameplayTimers => Settings.SavestateEnabled != null &&
+        Settings.SavestateEnabled.Value && !SceneLoader.CurrentlyLoading && InPlayableLevel();
+
     private static bool InPlayableLevel() {
         Level level = Level.Current;
         return level != null && (level.type == Level.Type.Battle || level.type == Level.Type.Platforming);
@@ -78,7 +78,7 @@ public class SavestateManager : PluginComponent {
         if (pendingSave || pendingRestore) {
             return false;
         }
-        if (PlayerData.inGame && InPlayableLevel() && Level.Current.Started && !Level.Current.Ending) {
+        if (!SceneLoader.CurrentlyLoading && PlayerData.inGame && InPlayableLevel() && Level.Current.Started && !Level.Current.Ending) {
             // A frozen or paused capture bakes its freeze into the snapshot (paused shell,
             // zeroed CupheadTime speeds); restoring it leaves the world stuck. Only save a
             // live, running world.
@@ -129,12 +129,26 @@ public class SavestateManager : PluginComponent {
         return true;
     }
 
+    // Catch native activations after animation evaluation and before the next
+    // physics step, including objects activated late in the previous frame.
+    private void FixedUpdate() {
+        ActivationReplay.ReplayNativeActivations();
+    }
+
+    private void LateUpdate() {
+        ActivationReplay.ReplayNativeActivations();
+        // Queue due destroys before Unity flushes the frame's destroy queue.
+        try {
+            DestroyInterceptor.TickDelayed();
+        } catch (Exception exception) {
+            Plugin.Log.LogError($"Savestate: delayed destroy failed: {exception}");
+        }
+    }
+
     private static IEnumerator MasterLoop() {
         WaitForEndOfFrame wait = new WaitForEndOfFrame();
         while (true) {
             yield return wait;
-            CoroutineTracker.AdvanceFrame();
-
             if (++pruneCounter >= 60) {
                 pruneCounter = 0;
                 try {
@@ -155,7 +169,15 @@ public class SavestateManager : PluginComponent {
     }
 
     private static void DoSave() {
+        if (SceneLoader.CurrentlyLoading || !InPlayableLevel() || Level.Current.Ending ||
+            CupheadTime.IsPaused() || Time.timeScale <= 0f) {
+            Toast.Show("Cannot save while paused, ending or loading");
+            return;
+        }
         try {
+            // A late activation must not be captured as initialized while
+            // the component fields still contain their pre-Awake defaults.
+            ActivationReplay.ReplayNativeActivations();
             Snapshot snapshot = SnapshotEngine.Capture(activeSlot);
             slots[activeSlot] = snapshot;
             DestroyInterceptor.Armed = true;
@@ -172,7 +194,7 @@ public class SavestateManager : PluginComponent {
         // this restore; remember it so the restored pre-event state can be re-persisted.
         bool endingAtRestore = Level.Current != null && Level.Current.Ending;
         Snapshot snapshot = slots[activeSlot];
-        if (snapshot == null || !snapshot.IsValidForScene(SceneManager.GetActiveScene().name)) {
+        if (SceneLoader.CurrentlyLoading || snapshot == null || !snapshot.IsValidForScene(SceneManager.GetActiveScene().name)) {
             Toast.Show("Savestate is no longer valid");
             return;
         }
@@ -196,50 +218,20 @@ public class SavestateManager : PluginComponent {
                 Plugin.Log.LogError($"Savestate: save-file rewrite failed: {exception.Message}");
             }
         }
-        if (instance != null) {
-            instance.StartCoroutine(DelayedProbe(snapshot));
-        }
     }
 
-    /// <summary>A failing subscriber must not escape into the master loop, which owns every slot.</summary>
     private static void NotifyRestored() {
-        try {
-            Restored?.Invoke();
-        } catch (Exception exception) {
-            Plugin.Log.LogError($"Savestate: post-restore hook failed: {exception}");
+        Action handlers = Restored;
+        if (handlers == null) {
+            return;
         }
-    }
-
-    /// <summary>Temporary diagnostic: restored positions plus whether restarted coroutines tick.</summary>
-    private static IEnumerator DelayedProbe(Snapshot snapshot) {
-        yield return null;
-        SnapshotEngine.LogDevilPlatforms("after load +1f");
-        CoroutineTracker.LogCloudMoveLive("after load +1f");
-        SnapshotEngine.LogDragonBackground("after load +1f");
-        CoroutineTracker.LogTrainSpawner(snapshot, "after load +1f");
-        SnapshotEngine.LogProbe("after load +1f", false);
-        CoroutineTracker.LogAdvanceTest(snapshot);
-        CoroutineTracker.LogFamilyCoroutineDetail(snapshot, "after load +1f");
-        CoroutineTracker.LogCorStateAudit(snapshot, "after load +1f");
-        for (int frame = 2; frame <= 30; frame++) {
-            yield return null;
+        foreach (Action handler in handlers.GetInvocationList()) {
+            try {
+                handler();
+            } catch (Exception exception) {
+                Plugin.Log.LogError($"Savestate: post-restore hook failed: {exception}");
+            }
         }
-        SnapshotEngine.LogDevilPlatforms("after load +30f");
-        CoroutineTracker.LogCloudMoveLive("after load +30f");
-        SnapshotEngine.LogDragonBackground("after load +30f");
-        CoroutineTracker.LogTrainSpawner(snapshot, "after load +30f");
-        SnapshotEngine.LogProbe("after load +30f", false);
-        CoroutineTracker.LogAdvanceTest(snapshot);
-        CoroutineTracker.LogFamilyCoroutineDetail(snapshot, "after load +30f");
-        for (int frame = 31; frame <= 150; frame++) {
-            yield return null;
-        }
-        SnapshotEngine.LogDevilPlatforms("after load +150f");
-        for (int frame = 151; frame <= 400; frame++) {
-            yield return null;
-        }
-        SnapshotEngine.LogDevilPlatforms("after load +400f");
-        CoroutineTracker.LogCorStateAudit(snapshot, "after load +30f");
     }
 
     private static bool AnyArmed() {
@@ -262,6 +254,7 @@ public class SavestateManager : PluginComponent {
 
     private static void InvalidateAll() {
         DestroyInterceptor.ClearRegisteredCaptures();
+        CoroutineTracker.ClearRestoreHistory();
         ActivationReplay.Clear();
         for (int i = 0; i < SlotCount; i++) {
             slots[i] = null;
@@ -303,41 +296,20 @@ public class SavestateManager : PluginComponent {
         }
 
         [HarmonyPrefix]
-        private static void BeforeSceneLoad() {
+        private static bool BeforeSceneLoad(MethodBase __originalMethod) {
+            // Intercept retry before disarming. A skipped ReloadLevel never performs
+            // scene teardown and the same slot must survive subsequent deaths.
+            if (__originalMethod.Name == "ReloadLevel" && Settings.SavestateEnabled != null &&
+                Settings.SavestateEnabled.Value && Settings.AutoRestoreOnRetry.Value &&
+                slots[activeSlot] != null && slots[activeSlot].IsValidForScene(PluginComponent.CurrentSceneName) &&
+                InPlayableLevel() && !SceneLoader.CurrentlyLoading) {
+                pendingSave = false;
+                pendingRestore = true;
+                return false;
+            }
+            pendingSave = pendingRestore = false;
             DestroyInterceptor.Unarm();
-        }
-    }
-
-    /// <summary>
-    /// Optional death/retry interception: when enabled and armed, a retry restores the
-    /// savestate instead of reloading the scene. Vanilla flow skips the BGM repitch, which
-    /// the restore fixes through the audio mirror anyway.
-    /// </summary>
-    [HarmonyPatch]
-    private static class RetryInterceptor {
-        private static IEnumerable<MethodBase> TargetMethods() {
-            List<MethodBase> targets = new List<MethodBase>();
-            foreach (MethodInfo method in typeof(SceneLoader).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance)) {
-                if (method.Name == "ReloadLevel" && !method.IsAbstract) {
-                    targets.Add(method);
-                }
-            }
-            return targets;
-        }
-
-        [HarmonyPrefix]
-        private static bool Intercept() {
-            if (Settings.SavestateEnabled == null || !Settings.SavestateEnabled.Value || !Settings.AutoRestoreOnRetry.Value) {
-                return true;
-            }
-            Snapshot snapshot = slots[activeSlot];
-            if (snapshot == null || !snapshot.IsValidForScene(PluginComponent.CurrentSceneName) ||
-                !InPlayableLevel() || SceneLoader.CurrentlyLoading) {
-                return true;
-            }
-            DestroyInterceptor.Unarm();
-            pendingRestore = true;
-            return false;
+            return true;
         }
     }
 }

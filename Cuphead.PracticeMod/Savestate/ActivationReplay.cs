@@ -54,25 +54,22 @@ internal static class ActivationReplay {
         AwokenEver.Add(__instance.gameObject);
     }
 
-    /// <summary>Freezes which objects were awake at capture; prune destroyed entries first.</summary>
+    public static void Prune() {
+        AwokenEver.RemoveWhere(gameObject => gameObject == null);
+        Started.RemoveWhere(component => component == null);
+        Pending.RemoveWhere(gameObject => gameObject == null);
+        PendingAwake.RemoveWhere(gameObject => gameObject == null);
+        PendingStarts.RemoveWhere(component => component == null);
+    }
+
     public static void CaptureAwokenPreCapture(Snapshot snapshot) {
-        List<GameObject> alive = new List<GameObject>(AwokenEver.Count);
-        foreach (GameObject gameObject in AwokenEver) {
-            if ((object)gameObject != null && gameObject != null) {
-                alive.Add(gameObject);
-            }
-        }
-        AwokenEver.Clear();
-        foreach (GameObject gameObject in alive) {
-            AwokenEver.Add(gameObject);
-        }
+        Prune();
         // A second save before reactivation still predates the pending messages.
-        foreach (GameObject gameObject in alive) {
+        foreach (GameObject gameObject in AwokenEver) {
             if (!PendingAwake.Contains(gameObject)) {
                 snapshot.AwokenPreCapture.Add(gameObject);
             }
         }
-        Started.RemoveWhere(component => component == null);
         foreach (GameObjectRecord record in snapshot.GameObjects) {
             if (record.ActiveInHierarchy) {
                 continue;
@@ -116,17 +113,32 @@ internal static class ActivationReplay {
         PendingStarts.Clear();
     }
 
-    public static int PendingCount {
-        get { return Pending.Count; }
-    }
-
-    /// <summary>Temporary diagnostic: snapshot of pending object names for the restore log.</summary>
-    internal static System.Collections.Generic.IEnumerable<GameObject> PendingNames() {
-        return new List<GameObject>(Pending);
-    }
-
-    public static bool HasPending {
-        get { return Pending.Count > 0; }
+    // Animator curves and hierarchy changes can activate an object entirely
+    // inside Unity, bypassing the managed SetActive postfix. Only inspect the
+    // objects whose one-time initialization was rewound, never the whole scene.
+    public static void ReplayNativeActivations() {
+        if (Pending.Count == 0) {
+            return;
+        }
+        // Awake/Start can activate other objects and mutate Pending. Collect
+        // first, then recheck activity and claim each replay exactly once.
+        List<GameObject> active = null;
+        foreach (GameObject gameObject in Pending) {
+            if (gameObject != null && gameObject.activeInHierarchy) {
+                if (active == null) {
+                    active = new List<GameObject>();
+                }
+                active.Add(gameObject);
+            }
+        }
+        if (active == null) {
+            return;
+        }
+        foreach (GameObject gameObject in active) {
+            if (gameObject != null && gameObject.activeInHierarchy && Pending.Remove(gameObject)) {
+                ReplayActivation(gameObject);
+            }
+        }
     }
 
     [HarmonyPatch(typeof(GameObject), nameof(GameObject.SetActive))]
@@ -184,11 +196,13 @@ internal static class ActivationReplay {
         // which is noisy for components that legitimately have no Awake/Start.
         System.Reflection.MethodInfo method = behaviour.GetType().GetMethod(
             name,
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
+            null, System.Type.EmptyTypes, null);
         if (method != null) {
             try {
                 method.Invoke(behaviour, null);
-            } catch (System.Exception) {
+            } catch (System.Exception exception) {
+                Plugin.Log.LogWarning($"Savestate: replay of {behaviour.GetType().Name}.{name} failed: {exception.GetBaseException().Message}");
             }
         }
     }

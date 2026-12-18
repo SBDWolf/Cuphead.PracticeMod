@@ -15,7 +15,9 @@ internal static class InvokeTracker {
 
     public static void Prune() {
         for (int i = Pending.Count - 1; i >= 0; i--) {
-            if (Pending[i].Behaviour == null) {
+            if (Pending[i].Behaviour == null ||
+                (!Pending[i].Repeating && Pending[i].TargetTime < Time.time &&
+                 !Pending[i].Behaviour.IsInvoking(Pending[i].Method))) {
                 Pending.RemoveAt(i);
             }
         }
@@ -24,33 +26,41 @@ internal static class InvokeTracker {
     public static void Capture(Snapshot snapshot) {
         Prune();
         foreach (InvokeRecord record in Pending) {
-            // Non-repeating invokes that already fired are not part of the world anymore.
-            if (!record.Repeating && record.TargetTime <= Time.time) {
+            if (!snapshot.Identity.Contains(record.Behaviour) || !record.Behaviour.IsInvoking(record.Method)) {
                 continue;
             }
-            snapshot.Invokes.Add(record);
+            float target = record.TargetTime;
+            if (target < snapshot.CaptureTime) {
+                if (!record.Repeating || record.Period <= 0f) {
+                    continue;
+                }
+                // Keep the cadence, including after several periods have elapsed.
+                target += (Mathf.Floor((snapshot.CaptureTime - target) / record.Period) + 1f) * record.Period;
+            }
+            snapshot.Invokes.Add(new InvokeRecord(record.Behaviour, record.Method, target, record.Repeating, record.Period));
         }
     }
 
     public static void Restore(Snapshot snapshot) {
-        // Cancel every live pending invoke (the registry covers all of them), then re-issue
-        // with remaining delays anchored to the captured fire time.
-        MonoBehaviour lastCancelled = null;
-        foreach (InvokeRecord record in snapshot.Invokes) {
-            if (record.Behaviour == null || record.Behaviour == lastCancelled) {
-                continue;
+        // CancelInvoke mutates Pending through its prefix. Collect owners first,
+        // including those with only post-capture calls.
+        HashSet<MonoBehaviour> owners = new HashSet<MonoBehaviour>(new ObjectIdComparer<MonoBehaviour>());
+        foreach (InvokeRecord record in Pending) {
+            if (record.Behaviour != null && snapshot.Identity.Contains(record.Behaviour)) {
+                owners.Add(record.Behaviour);
             }
-            record.Behaviour.CancelInvoke();
-            lastCancelled = record.Behaviour;
+        }
+        foreach (MonoBehaviour owner in owners) {
+            owner.CancelInvoke();
         }
         foreach (InvokeRecord record in snapshot.Invokes) {
             if (record.Behaviour == null) {
                 continue;
             }
-            float remaining = record.TargetTime - Time.time;
+            float remaining = Mathf.Max(0f, record.TargetTime - snapshot.CaptureTime);
             if (record.Repeating) {
-                record.Behaviour.InvokeRepeating(record.Method, Mathf.Max(0f, remaining), record.Period);
-            } else if (remaining > 0f) {
+                record.Behaviour.InvokeRepeating(record.Method, remaining, record.Period);
+            } else {
                 record.Behaviour.Invoke(record.Method, remaining);
             }
         }

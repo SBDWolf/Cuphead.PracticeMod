@@ -67,7 +67,10 @@ internal static class ComponentPropertyTable {
             known = true;
             props.Add(P("velocity", body.velocity));
             props.Add(P("angularVelocity", body.angularVelocity));
-            props.Add(P("isKinematic", body.isKinematic));
+            props.Add(P("bodyType", body.bodyType));
+            props.Add(P("simulated", body.simulated));
+            props.Add(P("mass", body.mass));
+            props.Add(P("useAutoMass", body.useAutoMass));
             props.Add(P("gravityScale", body.gravityScale));
             props.Add(P("drag", body.drag));
             props.Add(P("angularDrag", body.angularDrag));
@@ -159,7 +162,7 @@ internal static class ComponentPropertyTable {
             known = true;
             props.Add(P("sortingLayerID", renderer.sortingLayerID));
             props.Add(P("sortingOrder", renderer.sortingOrder));
-            props.Add(P("materials", renderer.materials));
+            props.Add(P("materials", renderer.sharedMaterials));
         }
 
         if (!known && !warnedTypes.Contains(type)) {
@@ -285,19 +288,32 @@ internal static class ComponentPropertyTable {
                 if (!audio.isPlaying) {
                     audio.Play();
                 }
-                audio.time = time;
+                if (clip != null) {
+                    audio.time = time;
+                }
             } else {
                 if (audio.isPlaying) {
                     audio.Stop();
                 }
-                audio.time = time;
+                if (clip != null) {
+                    audio.time = time;
+                }
             }
         }
 
         if (component is Rigidbody2D body) {
             object value;
-            if (byName.TryGetValue("isKinematic", out value)) {
-                body.isKinematic = (bool)value;
+            if (byName.TryGetValue("bodyType", out value)) {
+                body.bodyType = (RigidbodyType2D)value;
+            }
+            if (byName.TryGetValue("simulated", out value)) {
+                body.simulated = (bool)value;
+            }
+            if (byName.TryGetValue("useAutoMass", out value)) {
+                body.useAutoMass = (bool)value;
+            }
+            if (!body.useAutoMass && byName.TryGetValue("mass", out value) && body.mass != (float)value) {
+                body.mass = (float)value;
             }
             if (byName.TryGetValue("position", out value)) {
                 body.position = (Vector2)value;
@@ -496,16 +512,16 @@ internal static class ComponentPropertyTable {
             }
             if (wasPlaying) {
                 if (!particles.isPlaying) {
-                    particles.Play();
+                    particles.Play(false);
                 }
                 particles.time = time;
             } else if (wasPaused) {
                 if (!particles.isPaused) {
-                    particles.Pause();
+                    particles.Pause(false);
                 }
                 particles.time = time;
             } else if (particles.isPlaying || particles.isPaused) {
-                particles.Stop();
+                particles.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
             }
         }
 
@@ -518,7 +534,7 @@ internal static class ComponentPropertyTable {
                 renderer.sortingOrder = (int)value;
             }
             if (byName.TryGetValue("materials", out value)) {
-                renderer.materials = (Material[])value;
+                renderer.sharedMaterials = (Material[])value;
             }
         }
     }
@@ -556,22 +572,22 @@ internal static class ComponentPropertyTable {
         for (int layer = 0; layer < layers; layer++) {
             props.Add(P("layerWeight" + layer, animator.GetLayerWeight(layer)));
             AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(layer);
-        if (state.fullPathHash != 0) {
-            // Mid-transition captures normalize to the destination: a plain Play() of the
-            // source cancels the in-flight transition and the animator may then re-pick a
-            // different transition than vanilla had locked in.
-            int stateHash = state.fullPathHash;
-            float stateTime = state.normalizedTime;
-            if (animator.IsInTransition(layer)) {
-                AnimatorStateInfo next = animator.GetNextAnimatorStateInfo(layer);
-                if (next.fullPathHash != 0) {
-                    stateHash = next.fullPathHash;
-                    stateTime = next.normalizedTime;
+            if (state.fullPathHash != 0) {
+                // Mid-transition captures normalize to the destination: a plain Play() of the
+                // source cancels the in-flight transition and the animator may then re-pick a
+                // different transition than vanilla had locked in.
+                int stateHash = state.fullPathHash;
+                float stateTime = state.normalizedTime;
+                if (animator.IsInTransition(layer)) {
+                    AnimatorStateInfo next = animator.GetNextAnimatorStateInfo(layer);
+                    if (next.fullPathHash != 0) {
+                        stateHash = next.fullPathHash;
+                        stateTime = next.normalizedTime;
+                    }
                 }
+                props.Add(P("layerState" + layer, stateHash));
+                props.Add(P("layerTime" + layer, stateTime));
             }
-            props.Add(P("layerState" + layer, stateHash));
-            props.Add(P("layerTime" + layer, stateTime));
-        }
         }
     }
 

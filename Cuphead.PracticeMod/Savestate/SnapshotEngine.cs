@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
-using System.Text;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -21,7 +19,6 @@ internal static class SnapshotEngine {
         GraphWalker walker = new GraphWalker(snapshot);
 
         DestroyInterceptor.Prune();
-        DestroyInterceptor.SnapshotPreexistingParked(snapshot);
 
         foreach (GameObject root in scene.GetRootGameObjects()) {
             WalkGameObject(root, snapshot, walker);
@@ -31,6 +28,7 @@ internal static class SnapshotEngine {
         }
 
         CoroutineTracker.Capture(snapshot, walker);
+        DestroyInterceptor.CaptureDelayed(snapshot);
         InvokeTracker.Capture(snapshot);
         AnimatorRegistry.Capture(snapshot);
         ActivationReplay.CaptureAwokenPreCapture(snapshot);
@@ -39,40 +37,6 @@ internal static class SnapshotEngine {
         snapshot.UnityRandomState = UnityEngine.Random.state;
         snapshot.TimeScale = Time.timeScale;
         snapshot.AudioPaused = AudioListener.pause;
-
-        Dictionary<string, int> componentTypes = new Dictionary<string, int>();
-        bool playerCaptured = false;
-        bool sallyCaptured = false;
-        foreach (GameObjectRecord goRecord in snapshot.GameObjects) {
-            foreach (ComponentRecord componentRecord in goRecord.Components) {
-                string typeName = componentRecord.Component.GetType().Name;
-                int count;
-                componentTypes.TryGetValue(typeName, out count);
-                componentTypes[typeName] = count + 1;
-                if (componentRecord.Component is AbstractPlayerController) {
-                    playerCaptured = true;
-                }
-                if (componentRecord.Component is TrainLevel || componentRecord.Component is DevilLevel ||
-                    componentRecord.Component is DevilLevelPlatform) {
-                    sallyCaptured = true;
-                }
-            }
-        }
-        List<KeyValuePair<string, int>> topTypes = new List<KeyValuePair<string, int>>(componentTypes);
-        topTypes.Sort(delegate (KeyValuePair<string, int> a, KeyValuePair<string, int> b) {
-            return b.Value - a.Value;
-        });
-        StringBuilder topLine = new StringBuilder();
-        for (int i = 0; i < topTypes.Count && i < 12; i++) {
-            if (i > 0) {
-                topLine.Append(", ");
-            }
-            topLine.Append(topTypes[i].Key).Append(" x").Append(topTypes[i].Value);
-        }
-            Plugin.Log.LogInfo($"Savestate: player captured: {playerCaptured}, diagnostic types captured: {sallyCaptured}");
-        Plugin.Log.LogInfo($"Savestate: captured components: {topLine}");
-        LogDragonBackground("captured");
-        LogProbe("captured", true);
 
         Plugin.Log.LogInfo($"Savestate: captured slot {slot + 1}: {snapshot.GameObjects.Count} GameObjects, {snapshot.PlainNodes.Count} graph nodes, {snapshot.Statics.Count} static fields");
         return snapshot;
@@ -98,7 +62,7 @@ internal static class SnapshotEngine {
         snapshot.GameObjects.Add(record);
 
         foreach (Component component in gameObject.GetComponents<Component>()) {
-            if ((object)component == null || snapshot.Identity.Contains(component)) {
+            if (component == null || DestroyInterceptor.IsParked(component) || snapshot.Identity.Contains(component)) {
                 continue;
             }
             snapshot.Identity.Add(component);
@@ -129,94 +93,88 @@ internal static class SnapshotEngine {
 
         // Activation changes while rebuilding the scene must not consume the old slot's replays.
         ActivationReplay.Clear();
-        List<GameObject> junk = new List<GameObject>(snapshot.PreexistingParked);
+        List<GameObject> junk = new List<GameObject>();
+        bool complete = true;
         try {
             // Every phase runs even if an earlier one failed: a half-applied restore is bad,
             // but skipping later phases (coroutines, junk cleanup) is what softlocks the game.
-            RunPhase("park new objects", delegate {
+            // Stopping a live iterator can dispose it and mutate its fields.
+            // Do so before writing back the captured state machines.
+            complete &= RunPhase("stop coroutines", CoroutineTracker.StopTracked);
+            complete &= RunPhase("park new objects", delegate {
                 ParkNewObjects(snapshot, junk);
             });
-            RunPhase("coroutine advance test", delegate {
-                CoroutineTracker.LogAdvanceTest(snapshot);
-            });
-            RunPhase("restore statics", delegate {
+            complete &= RunPhase("restore statics", delegate {
                 FieldDumper.RestoreStatics(snapshot);
-                PurgeDeadEventSubscribers();
+                snapshot.RngSession.Restore();
                 UnityEngine.Random.state = snapshot.UnityRandomState;
                 Time.timeScale = snapshot.TimeScale;
                 AudioListener.pause = snapshot.AudioPaused;
             });
-            RunPhase("restore fields", delegate {
+            complete &= RunPhase("restore fields", delegate {
                 FieldDumper.RestorePlainNodes(snapshot);
+                PurgeDeadEventSubscribers();
             });
-            RunPhase("restore components", delegate {
+            complete &= RunPhase("restore components", delegate {
                 RestoreComponents(snapshot);
             });
-            RunPhase("restore activation", delegate {
+            complete &= RunPhase("restore activation", delegate {
                 RestoreActivation(snapshot);
             });
-        RunPhase("re-awake never-awoken", delegate {
-            ScheduleNeverAwoken(snapshot);
-        });
-            RunPhase("restore animator states", delegate {
-                ReapplyAnimatorStates(snapshot);
+            complete &= RunPhase("schedule activation replay", delegate {
+                ActivationReplay.Schedule(snapshot);
             });
-            RunPhase("restore coroutines", delegate {
-                CoroutineTracker.Restore(snapshot);
+            complete &= RunPhase("restore playback", delegate {
+                RestorePlayback(snapshot);
             });
-            RunPhase("restore invokes", delegate {
+            complete &= RunPhase("restore invokes", delegate {
+                DestroyInterceptor.RestoreDelayed(snapshot);
                 InvokeTracker.Restore(snapshot);
             });
-            RunPhase("restore animator records", delegate {
+            complete &= RunPhase("restore animator records", delegate {
                 AnimatorRegistry.Restore(snapshot);
             });
-            RunPhase("HUD refresh", delegate {
+            complete &= RunPhase("HUD refresh", delegate {
                 NudgeHud();
             });
         } finally {
             // During the pipeline the armed deferral stays in charge, so a side-effect destroy
             // cannot really kill a captured object. Only the junk cleanup destroys for real.
             DestroyJunk(junk);
-            DestroyInterceptor.ClearParked();
-            LogProbe("done", true);
-        DestroyInterceptor.UnparkCaptured(snapshot);
-            Plugin.Log.LogInfo($"Savestate: restored slot {snapshot.Slot + 1}: {snapshot.PlainNodes.Count} nodes, {snapshot.GameObjects.Count} GameObjects, {snapshot.Coroutines.Count} coroutines");
+            DestroyInterceptor.UnparkCaptured(snapshot);
+            // Restore-time callbacks (OnEnable, animator evaluation, HUD events) may
+            // roll random values. Gameplay resumes from the saved stream.
+            UnityEngine.Random.state = snapshot.UnityRandomState;
+            snapshot.RngSession.Restore();
         }
+        // End-of-frame continuations can execute synchronously. Their RNG draws
+        // and new timers belong to resumed gameplay and must not be rolled back.
+        complete &= RunPhase("restore coroutines", delegate {
+            CoroutineTracker.Restore(snapshot);
+        });
+        if (!complete) {
+            throw new InvalidOperationException("One or more savestate phases failed. See the preceding log entries.");
+        }
+        Plugin.Log.LogInfo($"Savestate: restored slot {snapshot.Slot + 1}: {snapshot.PlainNodes.Count} nodes, {snapshot.GameObjects.Count} GameObjects, {snapshot.Coroutines.Count} coroutines");
     }
 
-    /// <summary>
-    /// Temporary diagnostic: position probes for the player and Sally at each restore stage,
-    /// to distinguish "write never applied" from "write applied then reverted by logic".
-    /// </summary>
-    internal static void LogProbe(string stage, bool detailed) {
-        try {
-            foreach (AbstractPlayerController player in UnityEngine.Object.FindObjectsOfType<AbstractPlayerController>()) {
-                Transform transform = player.transform;
-                Plugin.Log.LogInfo($"Savestate probe [{stage}]: player '{player.name}' pos={transform.position} local={transform.localPosition}");
-                if (detailed) {
-                    LogParents(stage, transform);
+    // A native object destroyed outside the deferred path must not receive pause events.
+    private static void PurgeDeadEventSubscribers() {
+#if v1_2 || v1_3
+        var listeners = CupheadTime.OnChangedEvent;
+        if (listeners == null) {
+            return;
+        }
+        Action[] actions = AccessTools.Field(listeners.GetType(), "actionList")?.GetValue(listeners) as Action[];
+        if (actions != null) {
+            for (int i = listeners.Count - 1; i >= 0; i--) {
+                Action listener = actions[i];
+                if (listener?.Target is UnityEngine.Object target && target == null) {
+                    listeners.Remove(listener);
                 }
             }
-        } catch (Exception exception) {
-            Plugin.Log.LogDebug($"Savestate: probe [{stage}] failed: {exception.Message}");
         }
-    }
-
-    private static void LogParents(string stage, Transform transform) {
-        Transform parent = transform.parent;
-        for (int depth = 0; parent != null && depth < 3; depth++) {
-            Plugin.Log.LogInfo($"  [{stage}] parent{depth}: {parent.name} world={parent.position} local={parent.localPosition} active={parent.gameObject.activeInHierarchy}");
-            parent = parent.parent;
-        }
-    }
-
-    /// <summary>
-    /// Destroy calls scheduled before the save (Destroy(obj, t)) can fire natively after it,
-    /// bypassing the deferral and killing a component while it is still subscribed to a static
-    /// event. CupheadTime.OnChangedEvent is the one such event that pausing depends on; drop
-    /// subscriptions whose target object no longer exists so the next pause cannot NRE.
-    /// </summary>
-    private static void PurgeDeadEventSubscribers() {
+#else
         FieldInfo field = AccessTools.Field(typeof(CupheadTime), "OnChangedEvent");
         if (field == null) {
             return;
@@ -233,13 +191,16 @@ internal static class SnapshotEngine {
             kept = Delegate.Combine(kept, handler);
         }
         field.SetValue(null, kept);
+#endif
     }
 
-    private static void RunPhase(string name, Action phase) {
+    private static bool RunPhase(string name, Action phase) {
         try {
             phase();
+            return true;
         } catch (Exception exception) {
             Plugin.Log.LogError($"Savestate: restore phase '{name}' failed: {exception}");
+            return false;
         }
     }
 
@@ -251,7 +212,11 @@ internal static class SnapshotEngine {
                     continue;
                 }
                 try {
-                    UnityEngine.Object.Destroy(gameObject);
+                    // A later slot may still own this object or a descendant. Keep
+                    // the inactive subtree until no registered slot needs it.
+                    if (!ContainsRetainedObject(gameObject.transform)) {
+                        UnityEngine.Object.Destroy(gameObject);
+                    }
                 } catch (Exception exception) {
                     Plugin.Log.LogWarning($"Savestate: junk cleanup failed for {gameObject.name}: {exception.Message}");
                 }
@@ -261,135 +226,35 @@ internal static class SnapshotEngine {
         }
     }
 
-    /// <summary>
-    /// Unity re-initialises animator playback when a parked object is re-activated, which
-    /// wipes the state written during the components phase; re-apply it afterwards.
-    /// </summary>
-    /// <summary>
-    /// Components whose GameObject was inactive-in-hierarchy at capture already ran Awake in
-    /// the pre-load timeline, so Unity will never run it again even though the load rewinds
-    /// the world to a moment where vanilla would have run it at first activation. Re-send it
-    /// so Awake-derived state (DevilLevelPlatform.baseY-style) is re-derived from the
-    /// restored transforms instead of staying authored defaults or stale live values.
-    /// </summary>
-    /// <summary>Temporary diagnostic: live Devil phase-2 platform state at probe stages.</summary>
-    private static System.Collections.Generic.List<Component> FindInactiveComponents(System.Type type) {
-        System.Collections.Generic.List<Component> found = new System.Collections.Generic.List<Component>();
-        foreach (GameObject root in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects()) {
-            CollectComponentsOfType(root.transform, type, found);
+    private static bool ContainsRetainedObject(Transform root) {
+        if (DestroyInterceptor.IsRetained(root.gameObject)) {
+            return true;
         }
-        return found;
+        for (int i = 0; i < root.childCount; i++) {
+            if (ContainsRetainedObject(root.GetChild(i))) {
+                return true;
+            }
+        }
+        return false;
     }
 
-    private static void CollectComponentsOfType(Transform transform, System.Type type, System.Collections.Generic.List<Component> found) {
-        Component component = transform.GetComponent(type);
-        if (component != null) {
-            found.Add(component);
-        }
-        for (int i = 0; i < transform.childCount; i++) {
-            CollectComponentsOfType(transform.GetChild(i), type, found);
-        }
-    }
-
-    internal static void LogDevilPlatforms(string stage) {
-        try {
-            System.Reflection.FieldInfo baseYField = HarmonyLib.AccessTools.Field(typeof(DevilLevelPlatform), "baseY");
-            foreach (DevilLevelPlatform platform in FindInactiveComponents(typeof(DevilLevelPlatform)).OfType<DevilLevelPlatform>()) {
-                BoxCollider2D collider = platform.GetComponent<BoxCollider2D>();
-                float baseY = baseYField != null ? (float)baseYField.GetValue(platform) : float.NaN;
-                Collider2D[] colliders = platform.GetComponentsInChildren<Collider2D>(true);
-                string colliderInfo = "none";
-                if (colliders.Length > 0) {
-                    colliderInfo = string.Join(",", System.Linq.Enumerable.Select(colliders, delegate(Collider2D c) { return c.GetType().Name + (c.enabled ? "" : "!"); }).ToArray());
-                }
-                LevelPlatform levelPlatform = platform.GetComponent<LevelPlatform>();
-                string levelPlatformInfo = "";
-                if (levelPlatform != null) {
-                    System.Reflection.PropertyInfo playersProp3 = HarmonyLib.AccessTools.Property(typeof(LevelPlatform), "players");
-                    object players = playersProp3 != null ? playersProp3.GetValue(levelPlatform, null) : null;
-                    levelPlatformInfo = " levelPlayers=" + (players == null ? "null" : "list");
-                }
-                Plugin.Log.LogInfo($"Savestate: devil-platform [{stage}] '{platform.name}' type={platform.type} state={platform.state} active={platform.gameObject.activeInHierarchy} y={platform.transform.position.y:F1} baseY={baseY:F1} layer={platform.gameObject.layer} colliders={colliderInfo}{levelPlatformInfo}");
-            }
-            System.Reflection.FieldInfo waitingField = HarmonyLib.AccessTools.Field(typeof(DevilLevelGiantHead), "waitingForTransform");
-            foreach (DevilLevelGiantHead head in FindInactiveComponents(typeof(DevilLevelGiantHead)).OfType<DevilLevelGiantHead>()) {
-                bool waiting = waitingField != null && (bool)waitingField.GetValue(head);
-                Animator headAnimator = head.GetComponent<Animator>();
-                Plugin.Log.LogInfo($"Savestate: devil-head [{stage}] '{head.name}' active={head.gameObject.activeInHierarchy} waitingForTransform={waiting} animHash={(headAnimator != null ? headAnimator.GetCurrentAnimatorStateInfo(0).fullPathHash.ToString() : "none")}");
-            }
-        } catch (Exception exception) {
-            Plugin.Log.LogDebug($"Savestate: devil-platform probe failed: {exception.Message}");
-        }
-    }
-
-    /// <summary>Schedules Awake/Start replay for never-awoken components at their first activation.</summary>
-    /// <summary>Temporary diagnostic: Grim background/camera color state for capture-vs-restore comparison.</summary>
-    internal static void LogDragonBackground(string stage) {
-        try {
-            DragonLevelBackgroundChange[] changes = UnityEngine.Object.FindObjectsOfType<DragonLevelBackgroundChange>();
-            foreach (DragonLevelBackgroundChange change in changes) {
-                if ((object)change == null) {
-                    continue;
-                }
-                SpriteRenderer currentRoot = change.GetComponent<SpriteRenderer>();
-                System.Reflection.FieldInfo currentField = HarmonyLib.AccessTools.Field(typeof(DragonLevelBackgroundChange), "currentClones");
-                System.Reflection.FieldInfo replacementField = HarmonyLib.AccessTools.Field(typeof(DragonLevelBackgroundChange), "replacementClones");
-                SpriteRenderer[] currentClones = currentField != null ? currentField.GetValue(change) as SpriteRenderer[] : null;
-                SpriteRenderer[] replacementClones = replacementField != null ? replacementField.GetValue(change) as SpriteRenderer[] : null;
-                string currentInfo = "none";
-                if (currentClones != null && currentClones.Length > 0) {
-                    SpriteRenderer first = currentClones[0];
-                    currentInfo = $"[{currentClones.Length}] c0={first.color} en={first.enabled}";
-                }
-                string replacementInfo = "none";
-                if (replacementClones != null && replacementClones.Length > 0) {
-                    SpriteRenderer first = replacementClones[0];
-                    replacementInfo = $"[{replacementClones.Length}] c0={first.color} en={first.enabled}";
-                }
-                string rootInfo = currentRoot != null ? $"root={currentRoot.color} en={currentRoot.enabled}" : "root=none";
-                Plugin.Log.LogInfo($"Savestate: devil-bg [{stage}] '{change.name}' {rootInfo} current={currentInfo} replacement={replacementInfo}");
-            }
-            Camera camera = Camera.main;
-            if (camera != null) {
-                Plugin.Log.LogInfo($"Savestate: devil-bg [{stage}] camera={camera.backgroundColor} ambient={RenderSettings.ambientLight}");
-            }
-        } catch (Exception exception) {
-            Plugin.Log.LogDebug($"Savestate: devil-bg probe failed: {exception.Message}");
-        }
-    }
-
-    private static void ScheduleNeverAwoken(Snapshot snapshot) {
-        ActivationReplay.Schedule(snapshot);
-        StringBuilder names = new StringBuilder();
-        int nameCount = 0;
-        foreach (GameObject pending in ActivationReplay.PendingNames()) {
-            if (nameCount >= 8) {
-                names.Append(", ...");
-                break;
-            }
-            if (nameCount > 0) {
-                names.Append(", ");
-            }
-            names.Append('[').Append(pending.name).Append(']');
-            nameCount++;
-        }
-        Plugin.Log.LogInfo($"Savestate: scheduled {ActivationReplay.PendingCount} activation replays: {names}");
-    }
-
-    private static void ReapplyAnimatorStates(Snapshot snapshot) {
+    // Reactivation resets animator playback, so apply the state again afterwards.
+    private static void RestorePlayback(Snapshot snapshot) {
         foreach (GameObjectRecord goRecord in snapshot.GameObjects) {
             GameObject gameObject = goRecord.GameObject;
-            if (gameObject == null || !gameObject.activeInHierarchy) {
+            if (gameObject == null) {
                 continue;
             }
             foreach (ComponentRecord componentRecord in goRecord.Components) {
-                if ((object)componentRecord.Component == null || !(componentRecord.Component is Animator)) {
+                if (componentRecord.Component == null ||
+                    (componentRecord.Component is Animator && !gameObject.activeInHierarchy) ||
+                    !(componentRecord.Component is Animator || componentRecord.Component is AudioSource || componentRecord.Component is ParticleSystem)) {
                     continue;
                 }
                 try {
                     ComponentPropertyTable.Restore(componentRecord.Component, componentRecord.Props);
                 } catch (Exception exception) {
-                    Plugin.Log.LogWarning($"Savestate: animator re-apply failed on {gameObject.name}: {exception.Message}");
+                    Plugin.Log.LogWarning($"Savestate: playback restore failed on {gameObject.name}: {exception.Message}");
                 }
             }
         }
@@ -409,28 +274,24 @@ internal static class SnapshotEngine {
             return;
         }
         if (snapshot.Identity.Contains(gameObject)) {
+            // Components can be added to an existing host after capture. Disable
+            // those separately, without taking the entire captured object down.
+            foreach (Component component in gameObject.GetComponents<Component>()) {
+                if (component != null && !snapshot.Identity.Contains(component) &&
+                    !FieldDumper.IsModType(component.GetType())) {
+                    DestroyInterceptor.HideForRestore(component);
+                }
+            }
             Transform transform = gameObject.transform;
-            for (int i = 0; i < transform.childCount; i++) {
+            for (int i = transform.childCount - 1; i >= 0; i--) {
                 ParkNewRecursive(transform.GetChild(i).gameObject, snapshot, junk);
             }
             return;
         }
-        if (gameObject.activeSelf) {
-            gameObject.SetActive(false);
-        }
+        DestroyInterceptor.HideForRestore(gameObject);
         if (!junk.Contains(gameObject)) {
             junk.Add(gameObject);
         }
-    }
-
-    /// <summary>
-    /// A component whose GameObject was inactive-in-hierarchy at capture may never have run
-    /// Awake (DevilLevelPlatform.baseY-style initialization). Its captured values are
-    /// authored defaults that would clobber live post-Awake state on reload, so skip writing
-    /// them; parked objects are exempt because a load must resurrect their captured state.
-    /// </summary>
-    private static bool NeverAwokenAtCapture(GameObjectRecord goRecord) {
-        return !goRecord.ActiveInHierarchy && !DestroyInterceptor.IsParked(goRecord.GameObject);
     }
 
     private static void RestoreComponents(Snapshot snapshot) {
@@ -452,7 +313,7 @@ internal static class SnapshotEngine {
                     gameObject.isStatic = goRecord.IsStatic;
                 }
                 foreach (ComponentRecord componentRecord in goRecord.Components) {
-                    if ((object)componentRecord.Component == null) {
+                    if (componentRecord.Component == null) {
                         continue;
                     }
                     if (componentRecord.Enabled == false) {
@@ -470,7 +331,8 @@ internal static class SnapshotEngine {
                 continue;
             }
             foreach (ComponentRecord componentRecord in goRecord.Components) {
-                if ((object)componentRecord.Component == null) {
+                if (componentRecord.Component == null || componentRecord.Component is AudioSource ||
+                    componentRecord.Component is ParticleSystem) {
                     continue;
                 }
                 try {
@@ -501,7 +363,15 @@ internal static class SnapshotEngine {
     }
 
     private static void RestoreActivation(Snapshot snapshot) {
-        // GameObjects list is in depth-first order, so parents are processed first.
+        // Deactivate descendants first. Enabling a parent with a stale active
+        // child can run that child's Awake before its intended first activation.
+        for (int i = snapshot.GameObjects.Count - 1; i >= 0; i--) {
+            GameObjectRecord record = snapshot.GameObjects[i];
+            if (!record.ActiveSelf && record.GameObject != null && record.GameObject.activeSelf) {
+                record.GameObject.SetActive(false);
+            }
+        }
+        // Activate in parent-first order.
         foreach (GameObjectRecord goRecord in snapshot.GameObjects) {
             GameObject gameObject = goRecord.GameObject;
             if (gameObject == null) {
@@ -562,7 +432,7 @@ internal static class SnapshotEngine {
 
     /// <summary>Sets the enabled flag on Behaviour, Renderer, or Collider components (SpriteRenderers</summary>
     /// <summary>are not Behaviours, and the Grim background cross-fade relies on renderer flags restoring).</summary>
-    private static void SetComponentEnabled(Component component, bool value) {
+    internal static void SetComponentEnabled(Component component, bool value) {
         Behaviour behaviour = component as Behaviour;
         if (behaviour != null) {
             behaviour.enabled = value;
@@ -580,6 +450,7 @@ internal static class SnapshotEngine {
     }
 
     public static void Prune() {
+        ActivationReplay.Prune();
         CoroutineTracker.Prune();
         DestroyInterceptor.Prune();
         InvokeTracker.Prune();

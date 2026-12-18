@@ -21,13 +21,16 @@ internal sealed class Snapshot {
     public readonly List<PlainNode> PlainNodes = new List<PlainNode>();
     public readonly List<StaticNode> Statics = new List<StaticNode>();
 
+    public readonly Rng.RngState.SessionSnapshot RngSession = new Rng.RngState.SessionSnapshot();
     public Random.State UnityRandomState;
     public float TimeScale = 1f;
     public bool AudioPaused;
     public float CaptureTime;
-    public float CaptureRealtime;
     /// <summary>Live coroutines at capture time, in start order.</summary>
     public readonly List<CoroutineRecord> Coroutines = new List<CoroutineRecord>();
+    // Game fields may still hold the wrapper ticket after it handed off to a live coroutine.
+    public readonly Dictionary<Coroutine, Coroutine> CoroutineAliases = new Dictionary<Coroutine, Coroutine>();
+    public readonly Dictionary<Object, float> DestroyDelays = new Dictionary<Object, float>(new ObjectIdComparer<Object>());
     public readonly List<InvokeRecord> Invokes = new List<InvokeRecord>();
     public readonly List<TriggerRecord> PendingTriggers = new List<TriggerRecord>();
     public readonly List<CrossFadeRecord> PendingCrossFades = new List<CrossFadeRecord>();
@@ -39,9 +42,6 @@ internal sealed class Snapshot {
     /// live reference nulling scans only these instead of every field of every node.</summary>
     public List<KeyValuePair<PlainNode, System.Reflection.FieldInfo>> UnityRefSlots;
     public bool UnityRefSlotsBuilt;
-
-    /// <summary>Objects parked by the deferral before this capture; they are junk in this timeline too.</summary>
-    public readonly List<GameObject> PreexistingParked = new List<GameObject>();
 
     public Snapshot(string sceneName, int slot) {
         SceneName = sceneName;
@@ -55,7 +55,7 @@ internal sealed class Snapshot {
 
 internal sealed class GameObjectRecord {
     public readonly GameObject GameObject;
-        public bool ActiveInHierarchy;
+    public bool ActiveInHierarchy;
     public bool ActiveSelf;
     public string Tag;
     public int Layer;
@@ -89,6 +89,7 @@ internal sealed class PlainNode {
     public readonly FieldInfo[] Fields;
     /// <summary>Null for array nodes, whose Values are the captured elements.</summary>
     public readonly object[] Values;
+    public System.Array ShapedArray;
 
     public PlainNode(object node, FieldInfo[] fields, object[] values) {
         Node = node;
@@ -112,16 +113,15 @@ internal sealed class CoroutineRecord {
     public readonly IEnumerator Enumerator;
     /// <summary>The engine ticket handle; fake-null once the coroutine completed since capture.</summary>
     public readonly Coroutine Handle;
-    /// <summary>Monotonic start stamp; entries above the capture stamp were started after the capture.</summary>
-    public readonly long StartStamp;
+    public string MethodName;
+    public float? RemainingWait;
     /// <summary>Pending-yield chain: (enumerator level, captured Current value), outermost first.</summary>
     public readonly List<ChainLevel> Chain = new List<ChainLevel>();
 
-    public CoroutineRecord(MonoBehaviour behaviour, IEnumerator enumerator, Coroutine handle, long startStamp) {
+    public CoroutineRecord(MonoBehaviour behaviour, IEnumerator enumerator, Coroutine handle) {
         Behaviour = behaviour;
         Enumerator = enumerator;
         Handle = handle;
-        StartStamp = startStamp;
     }
 }
 
@@ -167,15 +167,13 @@ internal sealed class CrossFadeRecord {
     public readonly float Duration;
     public readonly int Layer;
     public readonly bool FixedTime;
-    public readonly float IssuedTime;
 
-    public CrossFadeRecord(Animator animator, string stateName, float duration, int layer, bool fixedTime, float issuedTime) {
+    public CrossFadeRecord(Animator animator, string stateName, float duration, int layer, bool fixedTime) {
         Animator = animator;
         StateName = stateName;
         Duration = duration;
         Layer = layer;
         FixedTime = fixedTime;
-        IssuedTime = issuedTime;
     }
 }
 

@@ -21,8 +21,37 @@ internal static class RngState {
     /// <summary>Stages whose form has already been drawn this fight (including "no form").</summary>
     private static readonly HashSet<string> DrawnStages = new HashSet<string>(StringComparer.Ordinal);
 
+    // A profile edit invalidates old plans. Restoring an earlier fight frame must
+    // never bring a previous profile's form or event cursor into the new session.
+    private static int sessionGeneration;
+
+    internal sealed class SessionSnapshot {
+        private readonly int generation = sessionGeneration;
+        private readonly Dictionary<string, int> counters = new Dictionary<string, int>(SequenceCounters);
+        // Drawn forms are immutable fight-local copies of the editable profile.
+        private readonly Dictionary<string, RngForm> forms = new Dictionary<string, RngForm>(DrawnForms);
+        private readonly string[] stages = new List<string>(DrawnStages).ToArray();
+
+        internal void Restore() {
+            if (generation != sessionGeneration) {
+                return;
+            }
+            SequenceCounters.Clear();
+            foreach (var pair in counters) {
+                SequenceCounters.Add(pair.Key, pair.Value);
+            }
+            DrawnForms.Clear();
+            foreach (var pair in forms) {
+                DrawnForms.Add(pair.Key, pair.Value);
+            }
+            DrawnStages.Clear();
+            DrawnStages.UnionWith(stages);
+        }
+    }
+
     /// <summary>Per-fight state (e.g. sequence prefixes) is dropped on level load or profile change.</summary>
     public static void ResetSession() {
+        sessionGeneration++;
         SequenceCounters.Clear();
         DrawnForms.Clear();
         DrawnStages.Clear();

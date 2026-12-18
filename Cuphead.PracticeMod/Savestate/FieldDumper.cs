@@ -5,7 +5,6 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using UnityEngine;
 using BepInEx.CupheadPracticeMod.Components;
-using BepInEx.CupheadPracticeMod.Rng;
 
 namespace BepInEx.CupheadPracticeMod.Savestate;
 
@@ -31,7 +30,6 @@ internal static class FieldDumper {
     private static readonly Dictionary<Type, FieldInfo[]> StaticFieldsCache = new Dictionary<Type, FieldInfo[]>();
     private static Type[] staticFieldTypes;
     internal static bool WarnedNodeCap;
-    internal static bool WarnedMultiDimArray;
 
     /// <summary>
     /// Namespaces whose object state is never part of a savestate (input, text meshing,
@@ -192,7 +190,6 @@ internal static class FieldDumper {
             }
         }
         // Explicit mod-side session state.
-        types.Add(typeof(RngState));
         types.Add(typeof(DebugInfo));
 
         staticFieldTypes = types.ToArray();
@@ -202,8 +199,8 @@ internal static class FieldDumper {
     private static IEnumerable<Type> SafeGetTypes(Assembly assembly) {
         try {
             return assembly.GetTypes();
-        } catch (ReflectionTypeLoadException) {
-            return new Type[0];
+        } catch (ReflectionTypeLoadException exception) {
+            return Array.FindAll(exception.Types, type => type != null);
         }
     }
 
@@ -216,7 +213,7 @@ internal static class FieldDumper {
                 try {
                     value = field.GetValue(null);
                 } catch (Exception) {
-                    value = null;
+                    continue;
                 }
                 walker.DiscoverValue(value);
                 snapshot.Statics.Add(new StaticNode(field, value));
@@ -237,20 +234,12 @@ internal static class FieldDumper {
     public static void RestorePlainNodes(Snapshot snapshot) {
         // Struct values are self-contained boxes and references are identity-stable, so any
         // write order is correct; reverse keeps nested data landing after its parents.
-        int playerNodes = 0;
-        int motorNodes = 0;
-        int sallyNodes = 0;
         for (int i = snapshot.PlainNodes.Count - 1; i >= 0; i--) {
             PlainNode node = snapshot.PlainNodes[i];
-            if (node.Node is AbstractPlayerController) {
-                playerNodes++;
-            } else if (node.Node is LevelPlayerMotor) {
-                motorNodes++;
-            } else if (node.Node is DevilLevelPlatform) {
-                sallyNodes++;
-            }
             try {
-                if (node.Fields == null) {
+                if (node.ShapedArray != null) {
+                    Array.Copy(node.ShapedArray, (Array)node.Node, node.ShapedArray.Length);
+                } else if (node.Fields == null) {
                     Array array = (Array)node.Node;
                     for (int index = 0; index < node.Values.Length; index++) {
                         array.SetValue(node.Values[index], index);
@@ -268,7 +257,6 @@ internal static class FieldDumper {
                 Plugin.Log.LogWarning($"Savestate: failed to restore node {node.Node?.GetType().Name}: {exception.Message}");
             }
         }
-        Plugin.Log.LogInfo($"Savestate: field nodes written: player {playerNodes}, motor {motorNodes}, platform {sallyNodes}");
     }
 }
 
@@ -321,13 +309,16 @@ internal sealed class GraphWalker {
 
         PlainNode record;
         if (node is Array array) {
-            if (array.Rank != 1) {
-                if (!FieldDumper.WarnedMultiDimArray) {
-                    FieldDumper.WarnedMultiDimArray = true;
-                    Plugin.Log.LogWarning("Savestate: multi-dimensional arrays are not snapshotted");
+            // Preserve shape and element type for rectangular arrays. Array.Copy
+            // restores the flattened contents into the original instance.
+            if (array.Rank != 1 || array.GetLowerBound(0) != 0) {
+                visited[node] = record = new PlainNode(array, null, null);
+                record.ShapedArray = (Array)array.Clone();
+                Snapshot.PlainNodes.Add(record);
+                foreach (object element in record.ShapedArray) {
+                    DiscoverValue(element);
                 }
-                visited[node] = null;
-                return null;
+                return record;
             }
             object[] values = new object[array.Length];
             visited[node] = record = new PlainNode(array, null, values);
