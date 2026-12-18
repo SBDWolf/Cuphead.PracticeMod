@@ -26,9 +26,6 @@ internal sealed class Snapshot {
     public bool AudioPaused;
     public float CaptureTime;
     public float CaptureRealtime;
-    /// <summary>Master-tick stamp at capture; live coroutines started later are killed on restore.</summary>
-    public long CaptureStamp;
-
     /// <summary>Live coroutines at capture time, in start order.</summary>
     public readonly List<CoroutineRecord> Coroutines = new List<CoroutineRecord>();
     public readonly List<InvokeRecord> Invokes = new List<InvokeRecord>();
@@ -37,6 +34,7 @@ internal sealed class Snapshot {
     /// <summary>Objects awake (Awake ran) at capture time; the restore schedules replays only for</summary>
     /// <summary>captured inactive objects that awoke after this snapshot (during the rewound window).</summary>
     public readonly List<GameObject> AwokenPreCapture = new List<GameObject>();
+    public readonly List<MonoBehaviour> UnstartedCollisionChildren = new List<MonoBehaviour>();
     /// <summary>Lazily built (node, field) slots whose captured value is a Unity object; the park-time
     /// live reference nulling scans only these instead of every field of every node.</summary>
     public List<KeyValuePair<PlainNode, System.Reflection.FieldInfo>> UnityRefSlots;
@@ -156,12 +154,10 @@ internal sealed class InvokeRecord {
 internal sealed class TriggerRecord {
     public readonly Animator Animator;
     public readonly int Hash;
-    public readonly long Stamp;
 
-    public TriggerRecord(Animator animator, int hash, long stamp) {
+    public TriggerRecord(Animator animator, int hash) {
         Animator = animator;
         Hash = hash;
-        Stamp = stamp;
     }
 }
 

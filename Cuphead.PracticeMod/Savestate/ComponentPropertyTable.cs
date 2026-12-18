@@ -13,7 +13,7 @@ namespace BepInEx.CupheadPracticeMod.Savestate;
 internal static class ComponentPropertyTable {
     private static readonly HashSet<System.Type> warnedTypes = new HashSet<System.Type>();
 
-    public static void Capture(Component component, List<KeyValuePair<string, object>> props) {
+    public static void Capture(Component component, List<KeyValuePair<string, object>> props, List<TriggerRecord> pendingTriggers) {
         System.Type type = component.GetType();
         bool known = false;
 
@@ -48,7 +48,7 @@ internal static class ComponentPropertyTable {
 
         if (component is Animator animator) {
             known = true;
-            CaptureAnimator(animator, props);
+            CaptureAnimator(animator, props, pendingTriggers);
         }
 
         if (component is AudioSource audio) {
@@ -523,7 +523,7 @@ internal static class ComponentPropertyTable {
         }
     }
 
-    private static void CaptureAnimator(Animator animator, List<KeyValuePair<string, object>> props) {
+    private static void CaptureAnimator(Animator animator, List<KeyValuePair<string, object>> props, List<TriggerRecord> pendingTriggers) {
         props.Add(P("speed", animator.speed));
         props.Add(P("updateMode", animator.updateMode));
         props.Add(P("cullingMode", animator.cullingMode));
@@ -541,6 +541,13 @@ internal static class ComponentPropertyTable {
                     break;
                 case AnimatorControllerParameterType.Bool:
                     props.Add(P("paramB" + parameter.nameHash, animator.GetBool(parameter.nameHash)));
+                    break;
+                case AnimatorControllerParameterType.Trigger:
+                    // Triggers stay set until consumed, even across a long exit-time wait.
+                    // Replay only the latched bits after both restore-time Update(0) passes.
+                    if (animator.GetBool(parameter.nameHash)) {
+                        pendingTriggers.Add(new TriggerRecord(animator, parameter.nameHash));
+                    }
                     break;
             }
         }

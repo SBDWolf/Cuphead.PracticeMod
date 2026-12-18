@@ -112,7 +112,7 @@ internal static class SnapshotEngine {
             } else if (component is Collider collider) {
                 componentRecord.Enabled = collider.enabled;
             }
-            ComponentPropertyTable.Capture(component, componentRecord.Props);
+            ComponentPropertyTable.Capture(component, componentRecord.Props, snapshot.PendingTriggers);
             record.Components.Add(componentRecord);
         }
 
@@ -127,6 +127,8 @@ internal static class SnapshotEngine {
             throw new InvalidOperationException("Savestate belongs to another scene");
         }
 
+        // Activation changes while rebuilding the scene must not consume the old slot's replays.
+        ActivationReplay.Clear();
         List<GameObject> junk = new List<GameObject>(snapshot.PreexistingParked);
         try {
             // Every phase runs even if an earlier one failed: a half-applied restore is bad,
@@ -371,7 +373,7 @@ internal static class SnapshotEngine {
             names.Append('[').Append(pending.name).Append(']');
             nameCount++;
         }
-        Plugin.Log.LogInfo($"Savestate: scheduled {ActivationReplay.PendingCount} activation replays (awoken during the rewound window): {names}");
+        Plugin.Log.LogInfo($"Savestate: scheduled {ActivationReplay.PendingCount} activation replays: {names}");
     }
 
     private static void ReapplyAnimatorStates(Snapshot snapshot) {

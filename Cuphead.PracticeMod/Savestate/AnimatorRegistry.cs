@@ -5,9 +5,8 @@ using UnityEngine;
 namespace BepInEx.CupheadPracticeMod.Savestate;
 
 /// <summary>
-/// Records animator state that Unity keeps internal: pending SetTrigger calls and in-flight
-/// CrossFades. Both are re-issued on restore. Controller-asset-driven transitions remain an
-/// accepted approximation (the restored state snaps to the destination when conditions hold).
+/// Tracks in-flight crossfades and replays them alongside the pending triggers read
+/// from the animator at capture. Controller-driven transitions snap to the destination.
 /// Injected arguments bind by index via HarmonyArgument: Unity renamed these parameters
 /// between 5.6 (transitionDuration/normalizedTime/fixedTime) and 2017.4
 /// (normalizedTransitionDuration/normalizedTimeOffset/fixedTransitionDuration), so name
@@ -15,24 +14,9 @@ namespace BepInEx.CupheadPracticeMod.Savestate;
 /// </summary>
 [HarmonyPatch]
 internal static class AnimatorRegistry {
-    private static readonly Dictionary<Animator, Dictionary<int, long>> Triggers = new Dictionary<Animator, Dictionary<int, long>>(new ObjectIdComparer<Animator>());
     private static readonly List<CrossFadeRecord> CrossFades = new List<CrossFadeRecord>();
 
     public static void Prune() {
-        List<Animator> deadAnimators = null;
-        foreach (KeyValuePair<Animator, Dictionary<int, long>> pair in Triggers) {
-            if ((object)pair.Key == null) {
-                if (deadAnimators == null) {
-                    deadAnimators = new List<Animator>();
-                }
-                deadAnimators.Add(pair.Key);
-            }
-        }
-        if (deadAnimators != null) {
-            foreach (Animator dead in deadAnimators) {
-                Triggers.Remove(dead);
-            }
-        }
         for (int i = CrossFades.Count - 1; i >= 0; i--) {
             if ((object)CrossFades[i].Animator == null) {
                 CrossFades.RemoveAt(i);
@@ -43,17 +27,6 @@ internal static class AnimatorRegistry {
 
     public static void Capture(Snapshot snapshot) {
         Prune();
-        // A trigger set this frame or the previous one is still pending; older ones are
-        // treated as consumed (triggers are normally consumed on the next animator update).
-        long pendingFloor = snapshot.CaptureStamp - 1;
-        foreach (KeyValuePair<Animator, Dictionary<int, long>> pair in Triggers) {
-            foreach (KeyValuePair<int, long> entry in pair.Value) {
-                if (entry.Value >= pendingFloor) {
-                    snapshot.PendingTriggers.Add(new TriggerRecord(pair.Key, entry.Key, entry.Value));
-                }
-            }
-        }
-
         // In-flight crossfades: the last one issued for a still-transitioning layer.
         Dictionary<Animator, CrossFadeRecord> lastPerAnimator = new Dictionary<Animator, CrossFadeRecord>(new ObjectIdComparer<Animator>());
         foreach (CrossFadeRecord crossFade in CrossFades) {
@@ -81,7 +54,7 @@ internal static class AnimatorRegistry {
 
     public static void Restore(Snapshot snapshot) {
         foreach (TriggerRecord trigger in snapshot.PendingTriggers) {
-            if ((object)trigger.Animator != null) {
+            if (trigger.Animator != null) {
                 trigger.Animator.SetTrigger(trigger.Hash);
             }
         }
@@ -97,18 +70,6 @@ internal static class AnimatorRegistry {
         }
     }
 
-    private static void RecordTrigger(Animator animator, int hash) {
-        if ((object)animator == null || FieldDumper.IsModType(animator.GetType())) {
-            return;
-        }
-        Dictionary<int, long> byHash;
-        if (!Triggers.TryGetValue(animator, out byHash)) {
-            byHash = new Dictionary<int, long>();
-            Triggers[animator] = byHash;
-        }
-        byHash[hash] = CoroutineTracker.CurrentStamp;
-    }
-
     private static void RecordCrossFade(Animator animator, string stateName, float duration, int layer, bool fixedTime) {
         if ((object)animator == null || FieldDumper.IsModType(animator.GetType())) {
             return;
@@ -116,36 +77,6 @@ internal static class AnimatorRegistry {
         CrossFades.Add(new CrossFadeRecord(animator, stateName, duration, layer, fixedTime, Time.time));
         if (CrossFades.Count > 256) {
             CrossFades.RemoveRange(0, CrossFades.Count - 256);
-        }
-    }
-
-    [HarmonyPatch(typeof(Animator), nameof(Animator.SetTrigger), new[] { typeof(int) })]
-    [HarmonyPrefix]
-    private static void TrackSetTriggerHash(Animator __instance, [HarmonyArgument(0)] int hash) {
-        RecordTrigger(__instance, hash);
-    }
-
-    [HarmonyPatch(typeof(Animator), nameof(Animator.SetTrigger), new[] { typeof(string) })]
-    [HarmonyPrefix]
-    private static void TrackSetTriggerName(Animator __instance, [HarmonyArgument(0)] string name) {
-        RecordTrigger(__instance, Animator.StringToHash(name));
-    }
-
-    [HarmonyPatch(typeof(Animator), nameof(Animator.ResetTrigger), new[] { typeof(int) })]
-    [HarmonyPrefix]
-    private static void TrackResetTriggerHash(Animator __instance, [HarmonyArgument(0)] int hash) {
-        Dictionary<int, long> byHash;
-        if (Triggers.TryGetValue(__instance, out byHash)) {
-            byHash.Remove(hash);
-        }
-    }
-
-    [HarmonyPatch(typeof(Animator), nameof(Animator.ResetTrigger), new[] { typeof(string) })]
-    [HarmonyPrefix]
-    private static void TrackResetTriggerName(Animator __instance, [HarmonyArgument(0)] string name) {
-        Dictionary<int, long> byHash;
-        if (Triggers.TryGetValue(__instance, out byHash)) {
-            byHash.Remove(Animator.StringToHash(name));
         }
     }
 

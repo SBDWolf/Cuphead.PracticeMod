@@ -204,7 +204,6 @@ internal static class CoroutineTracker {
     }
 
     public static void Capture(Snapshot snapshot, GraphWalker walker) {
-        snapshot.CaptureStamp = CurrentStamp;
         snapshot.CaptureTime = Time.time;
         snapshot.CaptureRealtime = Time.realtimeSinceStartup;
         Prune();

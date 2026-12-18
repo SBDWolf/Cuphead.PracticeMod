@@ -18,13 +18,32 @@ namespace BepInEx.CupheadPracticeMod.Savestate;
 /// was inactive at capture, was already awake by restore, and was NOT awake at capture -
 /// i.e. its only awakening happened during the rewound window. Objects that never awoke at
 /// all get their natural Awake on their first post-restore activation, and objects that were
-/// already awake at capture (e.g. FlyingBirdLevelSmallBird, whose Start deactivates it after
-/// scene-load setup) must never replay Start: the captured state already includes it.
+/// already started at capture must never replay Start. Collision children can be hidden
+/// between Awake and Start, so track their tag setup and parent registration separately.
 /// </summary>
 [HarmonyPatch]
 internal static class ActivationReplay {
     private static readonly HashSet<GameObject> Pending = new HashSet<GameObject>(new ObjectIdComparer<GameObject>());
     private static readonly HashSet<GameObject> AwokenEver = new HashSet<GameObject>(new ObjectIdComparer<GameObject>());
+    private static readonly HashSet<MonoBehaviour> Started = new HashSet<MonoBehaviour>(new ObjectIdComparer<MonoBehaviour>());
+    private static readonly HashSet<MonoBehaviour> PendingStarts = new HashSet<MonoBehaviour>(new ObjectIdComparer<MonoBehaviour>());
+    private static readonly HashSet<GameObject> PendingAwake = new HashSet<GameObject>(new ObjectIdComparer<GameObject>());
+
+    [HarmonyPatch(typeof(DamageReceiverChild), "Start")]
+    [HarmonyPostfix]
+    private static void AfterReceiverStart(DamageReceiverChild __instance) {
+        Started.Add(__instance);
+    }
+
+    [HarmonyPatch(typeof(CollisionChild), "Start")]
+    [HarmonyPostfix]
+    private static void AfterCollisionStart(CollisionChild __instance) {
+        Started.Add(__instance);
+    }
+
+    private static bool TracksStart(MonoBehaviour behaviour) {
+        return behaviour.GetType() == typeof(DamageReceiverChild) || behaviour.GetType() == typeof(CollisionChild);
+    }
 
     [HarmonyPatch(typeof(AbstractMonoBehaviour), "Awake")]
     [HarmonyPostfix]
@@ -47,11 +66,29 @@ internal static class ActivationReplay {
         foreach (GameObject gameObject in alive) {
             AwokenEver.Add(gameObject);
         }
-        snapshot.AwokenPreCapture.AddRange(AwokenEver);
+        // A second save before reactivation still predates the pending messages.
+        foreach (GameObject gameObject in alive) {
+            if (!PendingAwake.Contains(gameObject)) {
+                snapshot.AwokenPreCapture.Add(gameObject);
+            }
+        }
+        Started.RemoveWhere(component => component == null);
+        foreach (GameObjectRecord record in snapshot.GameObjects) {
+            if (record.ActiveInHierarchy) {
+                continue;
+            }
+            foreach (ComponentRecord component in record.Components) {
+                MonoBehaviour behaviour = component.Component as MonoBehaviour;
+                if (behaviour != null && TracksStart(behaviour) &&
+                    (!Started.Contains(behaviour) || PendingStarts.Contains(behaviour))) {
+                    snapshot.UnstartedCollisionChildren.Add(behaviour);
+                }
+            }
+        }
     }
 
     public static void Schedule(Snapshot snapshot) {
-        Pending.Clear();
+        Clear();
         HashSet<GameObject> preCapture = new HashSet<GameObject>(snapshot.AwokenPreCapture, new ObjectIdComparer<GameObject>());
         foreach (GameObjectRecord goRecord in snapshot.GameObjects) {
             GameObject gameObject = goRecord.GameObject;
@@ -61,12 +98,22 @@ internal static class ActivationReplay {
             if (preCapture.Contains(gameObject) || !AwokenEver.Contains(gameObject)) {
                 continue;
             }
+            PendingAwake.Add(gameObject);
             Pending.Add(gameObject);
+        }
+        foreach (MonoBehaviour behaviour in snapshot.UnstartedCollisionChildren) {
+            // Unity still owns the first Start if it never ran in the discarded timeline.
+            if (behaviour != null && Started.Contains(behaviour)) {
+                PendingStarts.Add(behaviour);
+                Pending.Add(behaviour.gameObject);
+            }
         }
     }
 
     public static void Clear() {
         Pending.Clear();
+        PendingAwake.Clear();
+        PendingStarts.Clear();
     }
 
     public static int PendingCount {
@@ -93,22 +140,25 @@ internal static class ActivationReplay {
         if (!value || Pending.Count == 0) {
             return;
         }
-        if (Pending.Contains(__instance)) {
-            ReplayActivation(__instance);
+        ReplaySubtree(__instance);
+    }
+
+    private static void ReplaySubtree(GameObject gameObject) {
+        if (Pending.Count == 0 || !gameObject.activeInHierarchy) {
             return;
         }
-        // Activating a parent implicitly activates flagged children with activeSelf true.
-        Transform transform = __instance.transform;
+        if (Pending.Remove(gameObject)) {
+            ReplayActivation(gameObject);
+        }
+        // Intermediate transforms need not have any scripts of their own.
+        Transform transform = gameObject.transform;
         for (int i = 0; i < transform.childCount; i++) {
-            GameObject child = transform.GetChild(i).gameObject;
-            if (child.activeInHierarchy && Pending.Contains(child)) {
-                ReplayActivation(child);
-            }
+            ReplaySubtree(transform.GetChild(i).gameObject);
         }
     }
 
     private static void ReplayActivation(GameObject gameObject) {
-        Pending.Remove(gameObject);
+        bool replayAwake = PendingAwake.Remove(gameObject);
         MonoBehaviour[] behaviours = gameObject.GetComponents<MonoBehaviour>();
         List<MonoBehaviour> gameBehaviours = new List<MonoBehaviour>();
         foreach (MonoBehaviour behaviour in behaviours) {
@@ -117,17 +167,14 @@ internal static class ActivationReplay {
             }
         }
         // Vanilla ordering: every Awake, then every Start.
-        foreach (MonoBehaviour behaviour in gameBehaviours) {
-            InvokeMessage(behaviour, "Awake");
+        if (replayAwake) {
+            foreach (MonoBehaviour behaviour in gameBehaviours) {
+                InvokeMessage(behaviour, "Awake");
+            }
         }
         foreach (MonoBehaviour behaviour in gameBehaviours) {
-            InvokeMessage(behaviour, "Start");
-        }
-        Transform transform = gameObject.transform;
-        for (int i = 0; i < transform.childCount; i++) {
-            GameObject child = transform.GetChild(i).gameObject;
-            if (child.activeInHierarchy && Pending.Contains(child)) {
-                ReplayActivation(child);
+            if (TracksStart(behaviour) ? PendingStarts.Remove(behaviour) : replayAwake) {
+                InvokeMessage(behaviour, "Start");
             }
         }
     }
