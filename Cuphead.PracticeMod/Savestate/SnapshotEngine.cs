@@ -127,6 +127,9 @@ internal static class SnapshotEngine {
             complete &= RunPhase("restore playback", delegate {
                 RestorePlayback(snapshot);
             });
+            complete &= RunPhase("restore sprite visuals", delegate {
+                RestoreSpriteVisuals(snapshot);
+            });
             complete &= RunPhase("restore invokes", delegate {
                 DestroyInterceptor.RestoreDelayed(snapshot);
                 InvokeTracker.Restore(snapshot);
@@ -238,7 +241,27 @@ internal static class SnapshotEngine {
         return false;
     }
 
-    // Reactivation resets animator playback, so apply the state again afterwards.
+    // A parent animator can write sprites on any descendant during sampling.
+    // Restore the actual end-of-frame values last, including null (blank frames).
+    private static void RestoreSpriteVisuals(Snapshot snapshot) {
+        foreach (GameObjectRecord go in snapshot.GameObjects) {
+            foreach (ComponentRecord record in go.Components) {
+                if (!(record.Component is SpriteRenderer sprite) || sprite == null) {
+                    continue;
+                }
+                try {
+                    ComponentPropertyTable.Restore(sprite, record.Props);
+                    if (record.Enabled.HasValue) {
+                        sprite.enabled = record.Enabled.Value;
+                    }
+                } catch (Exception exception) {
+                    Plugin.Log.LogWarning($"Savestate: sprite restore failed on {sprite.name}: {exception.Message}");
+                }
+            }
+        }
+    }
+
+    // Reactivation resets animator playback. Seek only after the hierarchy is live.
     private static void RestorePlayback(Snapshot snapshot) {
         foreach (GameObjectRecord goRecord in snapshot.GameObjects) {
             GameObject gameObject = goRecord.GameObject;
@@ -247,12 +270,12 @@ internal static class SnapshotEngine {
             }
             foreach (ComponentRecord componentRecord in goRecord.Components) {
                 if (componentRecord.Component == null ||
-                    (componentRecord.Component is Animator && !gameObject.activeInHierarchy) ||
+                    (componentRecord.Component is Animator animator && !animator.isActiveAndEnabled) ||
                     !(componentRecord.Component is Animator || componentRecord.Component is AudioSource || componentRecord.Component is ParticleSystem)) {
                     continue;
                 }
                 try {
-                    ComponentPropertyTable.Restore(componentRecord.Component, componentRecord.Props);
+                    ComponentPropertyTable.Restore(componentRecord.Component, componentRecord.Props, playback: true);
                 } catch (Exception exception) {
                     Plugin.Log.LogWarning($"Savestate: playback restore failed on {gameObject.name}: {exception.Message}");
                 }
@@ -303,7 +326,9 @@ internal static class SnapshotEngine {
                 continue;
             }
             try {
-                if (gameObject.tag != goRecord.Tag) {
+                string liveTag = gameObject.tag;
+                if (liveTag != goRecord.Tag) {
+                    ActivationReplay.ObserveReceiverTag(goRecord, liveTag);
                     gameObject.tag = goRecord.Tag;
                 }
                 if (gameObject.layer != goRecord.Layer) {
@@ -343,6 +368,9 @@ internal static class SnapshotEngine {
             }
         }
 
+        // Seed sprite defaults only for animators about to be re-enabled.
+        AnimatorRegistry.PrepareSpriteDefaults(snapshot);
+
         // Phase C: components that must end enabled come back up after every property write,
         // so OnEnable side effects see fully restored state.
         foreach (GameObjectRecord goRecord in snapshot.GameObjects) {
@@ -363,15 +391,23 @@ internal static class SnapshotEngine {
     }
 
     private static void RestoreActivation(Snapshot snapshot) {
-        // Deactivate descendants first. Enabling a parent with a stale active
-        // child can run that child's Awake before its intended first activation.
+        // Walk children first. An animator binding on reactivation can use its
+        // children's current activeSelf flags as defaults for unkeyed states.
+        // Stage both on and off flags while the parent is still dormant, so a
+        // later animation's hidden parts don't become the restored defaults.
         for (int i = snapshot.GameObjects.Count - 1; i >= 0; i--) {
             GameObjectRecord record = snapshot.GameObjects[i];
-            if (!record.ActiveSelf && record.GameObject != null && record.GameObject.activeSelf) {
-                record.GameObject.SetActive(false);
+            GameObject gameObject = record.GameObject;
+            if (gameObject == null || gameObject.activeSelf == record.ActiveSelf) {
+                continue;
+            }
+            Transform parent = gameObject.transform.parent;
+            if (!record.ActiveSelf || (parent != null && !parent.gameObject.activeInHierarchy)) {
+                gameObject.SetActive(record.ActiveSelf);
             }
         }
-        // Activate in parent-first order.
+        // Only wake live branches once their descendants are ready. Recheck
+        // child flags in case a parent's OnEnable changed them.
         foreach (GameObjectRecord goRecord in snapshot.GameObjects) {
             GameObject gameObject = goRecord.GameObject;
             if (gameObject == null) {

@@ -35,12 +35,14 @@ public class SavestateManager : PluginComponent {
     private void Awake() {
         Settings.OnKeyUpdate += HandleKeys;
         HookHelper.ActiveSceneChanged(OnActiveSceneChanged);
+        SceneManager.sceneLoaded += AnimatorRegistry.RememberSceneSprites;
         SceneManager.sceneUnloaded += OnSceneUnloaded;
         StartCoroutine(MasterLoop());
     }
 
     private void OnDestroy() {
         Settings.OnKeyUpdate -= HandleKeys;
+        SceneManager.sceneLoaded -= AnimatorRegistry.RememberSceneSprites;
         SceneManager.sceneUnloaded -= OnSceneUnloaded;
     }
 
@@ -249,6 +251,7 @@ public class SavestateManager : PluginComponent {
     }
 
     private static void OnSceneUnloaded(Scene scene) {
+        AnimatorRegistry.ForgetSceneSprites(scene);
         InvalidateAll();
     }
 

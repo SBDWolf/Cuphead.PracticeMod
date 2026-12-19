@@ -18,8 +18,9 @@ namespace BepInEx.CupheadPracticeMod.Savestate;
 /// was inactive at capture, was already awake by restore, and was NOT awake at capture -
 /// i.e. its only awakening happened during the rewound window. Objects that never awoke at
 /// all get their natural Awake on their first post-restore activation, and objects that were
-/// already started at capture must never replay Start. Collision children can be hidden
-/// between Awake and Start, so track their tag setup and parent registration separately.
+/// already started at capture must never replay Start. An animation can activate
+/// collision children after Unity's Start pass. Track their tag setup and parent
+/// registration separately even when the object is already active at capture.
 /// </summary>
 [HarmonyPatch]
 internal static class ActivationReplay {
@@ -71,15 +72,27 @@ internal static class ActivationReplay {
             }
         }
         foreach (GameObjectRecord record in snapshot.GameObjects) {
-            if (record.ActiveInHierarchy) {
-                continue;
-            }
             foreach (ComponentRecord component in record.Components) {
                 MonoBehaviour behaviour = component.Component as MonoBehaviour;
                 if (behaviour != null && TracksStart(behaviour) &&
                     (!Started.Contains(behaviour) || PendingStarts.Contains(behaviour))) {
                     snapshot.UnstartedCollisionChildren.Add(behaviour);
                 }
+            }
+        }
+    }
+
+    // DamageReceiverChild.Start copies the receiver's tag. If Unity ran it
+    // without the Start postfix observing it, the live tag is the last
+    // evidence of that initialization before the restore writes Untagged.
+    public static void ObserveReceiverTag(GameObjectRecord record, string liveTag) {
+        if (record.Tag != "Untagged" || liveTag == record.Tag) {
+            return;
+        }
+        foreach (ComponentRecord component in record.Components) {
+            if (component.Component is DamageReceiverChild child && child != null &&
+                child.Receiver != null && liveTag == child.Receiver.tag) {
+                Started.Add(child);
             }
         }
     }
@@ -117,7 +130,7 @@ internal static class ActivationReplay {
     // inside Unity, bypassing the managed SetActive postfix. Only inspect the
     // objects whose one-time initialization was rewound, never the whole scene.
     public static void ReplayNativeActivations() {
-        if (Pending.Count == 0) {
+        if (Pending.Count == 0 && PendingStarts.Count == 0) {
             return;
         }
         // Awake/Start can activate other objects and mutate Pending. Collect
@@ -131,12 +144,28 @@ internal static class ActivationReplay {
                 active.Add(gameObject);
             }
         }
-        if (active == null) {
-            return;
+        if (active != null) {
+            foreach (GameObject gameObject in active) {
+                if (gameObject != null && gameObject.activeInHierarchy && Pending.Remove(gameObject)) {
+                    ReplayActivation(gameObject);
+                }
+            }
         }
-        foreach (GameObject gameObject in active) {
-            if (gameObject != null && gameObject.activeInHierarchy && Pending.Remove(gameObject)) {
-                ReplayActivation(gameObject);
+
+        // A disabled child can become enabled without a second SetActive.
+        // Its Start is still due even though the GameObject replay is done.
+        List<MonoBehaviour> ready = null;
+        foreach (MonoBehaviour behaviour in PendingStarts) {
+            if (behaviour != null && behaviour.isActiveAndEnabled && !Pending.Contains(behaviour.gameObject)) {
+                if (ready == null) {
+                    ready = new List<MonoBehaviour>();
+                }
+                ready.Add(behaviour);
+            }
+        }
+        if (ready != null) {
+            foreach (MonoBehaviour behaviour in ready) {
+                ReplayChildStart(behaviour);
             }
         }
     }
@@ -185,9 +214,17 @@ internal static class ActivationReplay {
             }
         }
         foreach (MonoBehaviour behaviour in gameBehaviours) {
-            if (TracksStart(behaviour) ? PendingStarts.Remove(behaviour) : replayAwake) {
+            if (TracksStart(behaviour)) {
+                ReplayChildStart(behaviour);
+            } else if (replayAwake) {
                 InvokeMessage(behaviour, "Start");
             }
+        }
+    }
+
+    private static void ReplayChildStart(MonoBehaviour behaviour) {
+        if (behaviour != null && behaviour.isActiveAndEnabled && PendingStarts.Remove(behaviour)) {
+            InvokeMessage(behaviour, "Start");
         }
     }
 

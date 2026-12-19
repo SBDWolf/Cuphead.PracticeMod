@@ -171,7 +171,7 @@ internal static class ComponentPropertyTable {
         }
     }
 
-    public static void Restore(Component component, List<KeyValuePair<string, object>> props) {
+    public static void Restore(Component component, List<KeyValuePair<string, object>> props, bool playback = false) {
         Dictionary<string, object> byName = new Dictionary<string, object>();
         foreach (KeyValuePair<string, object> pair in props) {
             byName[pair.Key] = pair.Value;
@@ -249,7 +249,7 @@ internal static class ComponentPropertyTable {
         }
 
         if (component is Animator animator) {
-            RestoreAnimator(animator, byName);
+            RestoreAnimator(animator, byName, playback);
         }
 
         if (component is AudioSource audio) {
@@ -560,7 +560,7 @@ internal static class ComponentPropertyTable {
                     break;
                 case AnimatorControllerParameterType.Trigger:
                     // Triggers stay set until consumed, even across a long exit-time wait.
-                    // Replay only the latched bits after both restore-time Update(0) passes.
+                    // Replay only the latched bits after the restore-time Update(0) pass.
                     if (animator.GetBool(parameter.nameHash)) {
                         pendingTriggers.Add(new TriggerRecord(animator, parameter.nameHash));
                     }
@@ -591,7 +591,7 @@ internal static class ComponentPropertyTable {
         }
     }
 
-    private static void RestoreAnimator(Animator animator, Dictionary<string, object> byName) {
+    private static void RestoreAnimator(Animator animator, Dictionary<string, object> byName, bool playback) {
         object value;
         object controllerValue;
         if (byName.TryGetValue("controller", out controllerValue)) {
@@ -608,6 +608,12 @@ internal static class ComponentPropertyTable {
         }
         if (byName.TryGetValue("cullingMode", out value)) {
             animator.cullingMode = (AnimatorCullingMode)value;
+        }
+
+        // Configure the controller before activation. Seeking here can evaluate a
+        // half-restored hierarchy and activation would discard that playback anyway.
+        if (!playback || !animator.isActiveAndEnabled || animator.runtimeAnimatorController == null) {
+            return;
         }
 
         AnimatorControllerParameter[] parameters = animator.parameters;
@@ -646,23 +652,36 @@ internal static class ComponentPropertyTable {
             }
         }
 
+        // A layer muted since capture must contribute when we seek its state.
         int layers = animator.layerCount;
         for (int layer = 0; layer < layers; layer++) {
-            object hashValue;
-            object timeValue;
-            if (byName.TryGetValue("layerState" + layer, out hashValue) &&
-                byName.TryGetValue("layerTime" + layer, out timeValue)) {
-                animator.Play((int)hashValue, layer, (float)timeValue);
-            }
             object weightValue;
             if (byName.TryGetValue("layerWeight" + layer, out weightValue)) {
                 animator.SetLayerWeight(layer, (float)weightValue);
             }
         }
 
-        // Apply the state switch now so the restored frame renders the restored animation;
-        // pending triggers and crossfades are re-issued after this by the engine.
-        animator.Update(0f);
+        // Synchronized layers share the source state machine. A full path
+        // includes the layer name, so independent layers can both play "Idle".
+        HashSet<int> played = new HashSet<int>();
+        for (int layer = 0; layer < layers; layer++) {
+            object hashValue;
+            object timeValue;
+            if (byName.TryGetValue("layerState" + layer, out hashValue) &&
+                byName.TryGetValue("layerTime" + layer, out timeValue) &&
+                played.Add((int)hashValue)) {
+                animator.Play((int)hashValue, layer, (float)timeValue);
+            }
+        }
+
+        // Sampling a saved frame must not dispatch its animation events again.
+        bool fireEvents = animator.fireEvents;
+        try {
+            animator.fireEvents = false;
+            animator.Update(0f);
+        } finally {
+            animator.fireEvents = fireEvents;
+        }
         for (int layer = 0; layer < layers; layer++) {
             object hashValue;
             if (byName.TryGetValue("layerState" + layer, out hashValue)) {

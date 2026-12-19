@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace BepInEx.CupheadPracticeMod.Savestate;
 
@@ -15,6 +16,61 @@ namespace BepInEx.CupheadPracticeMod.Savestate;
 [HarmonyPatch]
 internal static class AnimatorRegistry {
     private static readonly List<CrossFadeRecord> CrossFades = new List<CrossFadeRecord>();
+
+    // Unity can bind a newly enabled controller against the sprites currently
+    // on its renderers. An attack frame is a bad default when a later state
+    // stops animating that renderer. Remember scene values before the first tick.
+    private static readonly Dictionary<int, Dictionary<SpriteRenderer, Sprite>> SceneSprites =
+        new Dictionary<int, Dictionary<SpriteRenderer, Sprite>>();
+
+    public static void RememberSceneSprites(Scene scene, LoadSceneMode mode) {
+        GameObject[] roots = scene.GetRootGameObjects();
+        bool hasLevel = false;
+        foreach (GameObject root in roots) {
+            if (root.GetComponentInChildren<Level>(true) != null) {
+                hasLevel = true;
+                break;
+            }
+        }
+        if (!hasLevel) {
+            return;
+        }
+        Dictionary<SpriteRenderer, Sprite> sprites = new Dictionary<SpriteRenderer, Sprite>();
+        foreach (GameObject root in roots) {
+            foreach (SpriteRenderer renderer in root.GetComponentsInChildren<SpriteRenderer>(true)) {
+                sprites[renderer] = renderer.sprite;
+            }
+        }
+        SceneSprites[scene.handle] = sprites;
+    }
+
+    public static void ForgetSceneSprites(Scene scene) {
+        SceneSprites.Remove(scene.handle);
+    }
+
+    public static void PrepareSpriteDefaults(Snapshot snapshot) {
+        Dictionary<SpriteRenderer, Sprite> sprites;
+        if (!SceneSprites.TryGetValue(SceneManager.GetActiveScene().handle, out sprites)) {
+            return;
+        }
+        foreach (GameObjectRecord go in snapshot.GameObjects) {
+            if (!go.ActiveInHierarchy) {
+                continue;
+            }
+            foreach (ComponentRecord record in go.Components) {
+                if (!(record.Component is Animator animator) || animator == null ||
+                    record.Enabled != true || animator.isActiveAndEnabled) {
+                    continue;
+                }
+                foreach (SpriteRenderer renderer in animator.GetComponentsInChildren<SpriteRenderer>(true)) {
+                    Sprite initial;
+                    if (snapshot.Identity.Contains(renderer) && sprites.TryGetValue(renderer, out initial)) {
+                        renderer.sprite = initial;
+                    }
+                }
+            }
+        }
+    }
 
     public static void Prune() {
         for (int i = CrossFades.Count - 1; i >= 0; i--) {
