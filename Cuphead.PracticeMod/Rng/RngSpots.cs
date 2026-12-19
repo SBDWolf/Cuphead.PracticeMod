@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
 using UnityEngine;
+using BlimpPhase = LevelProperties.FlyingBlimp.States;
 
 namespace BepInEx.CupheadPracticeMod.Rng;
 
@@ -911,21 +912,30 @@ internal static class RngSpots {
     };
 
     public static readonly RngSpot[] FlyingBlimp = {
+        BlimpMinionSpot(0, BlimpPhase.Main, "First Blimp"),
+        BlimpMinionSpot(1, BlimpPhase.Taurus, "Taurus"),
+        BlimpMinionSpot(1, BlimpPhase.Gemini, "Gemini"),
         new RngSpot(
             FlyingBlimpGeneric1PatternStart, "Second Blimp", "Overall Pattern", RngShape.StartPool, true, true,
             mode => FlyingBlimpGenericOptions(mode, 0),
             "Which attack this blimp phase's fixed cycle begins with; it then repeats the cycle in order."
         ),
+        BlimpMinionSpot(2, BlimpPhase.Generic, "Second Blimp"),
+        BlimpMinionSpot(3, BlimpPhase.Gemini, "Gemini"),
+        BlimpMinionSpot(3, BlimpPhase.Sagittarius, "Sagittarius"),
+        new RngSpot(
+            FlyingBlimpConstellation, "Constellation", "Constellation", RngShape.Choice, false, false,
+            mode => Fixed("Sagittarius", "Gemini"),
+            null
+        ) { OnlyFor = Level.Mode.Normal },
+        BlimpMinionSpot(3, BlimpPhase.SagOrGem, "Constellation"),
         new RngSpot(
             FlyingBlimpGeneric2PatternStart, "Third Blimp", "Overall Pattern", RngShape.StartPool, true, true,
             mode => FlyingBlimpGenericOptions(mode, 1),
             null
         ),
-        new RngSpot(
-            FlyingBlimpConstellation, "Constellation", "Constellation", RngShape.Choice, false, false,
-            mode => Fixed("Sagittarius", "Gemini"),
-            null
-            ) { OnlyFor = Level.Mode.Normal },
+        BlimpMinionSpot(4, BlimpPhase.Generic, "Third Blimp"),
+        BlimpMinionSpot(5, BlimpPhase.Moon, "Moon"),
         new RngSpot(
             FlyingBlimpMoonStarPositions, "Moon", "Star Positions", RngShape.Choice, true, false,
             mode => FlyingBlimpStarPatternOptions(mode, true),
@@ -2646,6 +2656,31 @@ internal static class RngSpots {
     // blimp phases (the "second" and "third" blimp) whose fixed cycles
     // come from LevelProperties.FlyingBlimp.GetMode(mode).
     // ------------------------------------------------------------------
+
+    // Both Generic phases have the same state name. Use the actual state slot as well
+    // so skipped phases and the different constellation orders cannot shift a pin.
+    internal static string BlimpMinionId(int slot, BlimpPhase phase) =>
+        "FlyingBlimp/" + phase + slot + "/MinionPosition";
+
+    private static RngSpot BlimpMinionSpot(int slot, BlimpPhase phase, string group) {
+        string Pattern(Level.Mode mode) {
+            var states = FlyingBlimpStatesFor(mode);
+            if (slot >= states.Length || states[slot].stateName != phase) return null;
+            var enemy = states[slot].enemy;
+            return enemy.active && enemy.spawnString.Length == 1 ? enemy.spawnString[0] : null;
+        }
+
+        return new RngSpot(BlimpMinionId(slot, phase), group, "Minion Spawn Position", RngShape.StartPool, true, false,
+            mode => {
+                string pattern = Pattern(mode);
+                if (string.IsNullOrEmpty(pattern)) return new RngOption[0];
+                string[] entries = pattern.Split(',');
+                for (int i = 0; i < entries.Length; i++) entries[i] = entries[i].Trim().Replace("-", " + ");
+                return NamedOptions(entries);
+            },
+            "First minion height in this phase's cycle. Smaller numbers are higher on screen. Heights joined by + spawn together."
+        ) { Available = mode => !string.IsNullOrEmpty(Pattern(mode)) };
+    }
 
     private static readonly Dictionary<Level.Mode, LevelProperties.FlyingBlimp.State[]> FlyingBlimpStatesCache = new Dictionary<Level.Mode, LevelProperties.FlyingBlimp.State[]>();
 

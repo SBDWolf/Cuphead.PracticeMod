@@ -13,6 +13,31 @@ internal class FlyingBlimpPatternSelector : PluginComponent {
 
     private static Level.Mode Mode => Level.ScoringData.difficulty;
 
+    private static readonly System.Reflection.FieldInfo StatesField =
+        RngSpots.FindField(typeof(LevelProperties.FlyingBlimp), "states");
+
+    // spawnEnemy_cr starts a fresh cycle on each state change. Its only integer
+    // Range call picks the first comma-separated entry, before any pairs are split.
+    [HarmonyPatch(typeof(FlyingBlimpLevelBlimpLady), "spawnEnemy_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void MinionPositionManipulator(ILContext il) {
+        ILCursor cursor = new(il);
+        cursor.GotoNext(MoveType.After, i => i.OpCode == OpCodes.Call &&
+            i.Operand.ToString().Contains("UnityEngine.Random::Range(System.Int32,System.Int32)"));
+        cursor.EmitDelegate<Func<int, int>>(MinionPosition);
+    }
+
+    private static int MinionPosition(int rolled) {
+        FlyingBlimpLevel level = Level.Current as FlyingBlimpLevel;
+        if (level == null || level.properties == null) return rolled;
+        var current = level.properties.CurrentState;
+        var states = (LevelProperties.FlyingBlimp.State[])StatesField.GetValue(level.properties);
+        int slot = Array.IndexOf(states, current);
+        if (slot < 0 || current.enemy.spawnString.Length != 1) return rolled;
+        int count = current.enemy.spawnString[0].Split(',').Length;
+        return RngState.Index(RngSpots.BlimpMinionId(slot, current.stateName), Mode, rolled, count, false);
+    }
+
     // Sets the leading attack of both Generic blimp phases. Each phase's cycle start is
     // decided once per fight when the level's State objects are constructed, and
     // NextPattern only walks the index forward from there - nothing re-rolls it when a
@@ -22,8 +47,7 @@ internal class FlyingBlimpPatternSelector : PluginComponent {
     [HarmonyPatch(typeof(FlyingBlimpLevel), nameof(FlyingBlimpLevel.PartialInit))]
     [HarmonyPostfix]
     private static void PhasePatternManipulator(FlyingBlimpLevel __instance) {
-        LevelProperties.FlyingBlimp.State[] states = (LevelProperties.FlyingBlimp.State[])RngSpots.FindField(
-            typeof(LevelProperties.FlyingBlimp), "states").GetValue(__instance.properties);
+        var states = (LevelProperties.FlyingBlimp.State[])StatesField.GetValue(__instance.properties);
         if (states == null) {
             return;
         }
