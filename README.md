@@ -42,6 +42,7 @@ Press `F7` to open the in-game RNG menu built on uGUI.
 * Profiles: **Vanilla**, **Perfect RNG (1.1+ Any%)** and an editable **Custom** profile, stored in `BepInEx/config/Cuphead.DebugMod/rng_profiles.cfg` (a missing line always means vanilla).
 * **The Root Pack → Carrot Position** sets how far from center each homing carrot spawns. Plan steps advance once per carrot across rounds. Sides alternate automatically. Use **Carrots Per Round** to make the round boundaries predictable.
 * **Hilda Berg → Minion Spawn Position** picks the first height in each phase's repeating sequence. Smaller numbers are closer to the top. A pair such as **50 + 250** spawns together. Horizontal stopping positions stay random.
+* **Djimmi the Great → Phase 4 → Puppet Shot Pattern** picks the first row in the puppet's firing cycle. For example, **3, 5** means three shots, an extra pause, then five shots. Identical rows can lead to different patterns on the next attack.
 * RNG controls are available for the migrated boss pages; Glumstone The Giant, Esther Winchester, Mortimer Freeze, The Howling Aces, The Moonshine Mob and Chef Saltbaker are wired for the 1.3+ build only (DLC stages).
 
 ## Savestates

@@ -470,6 +470,7 @@ internal static class RngSpots {
     public const string FlyingGenieGemPinkStart = "FlyingGenie/Main/GemPinkStart";
     public const string FlyingGenieSphinxPinkStart = "FlyingGenie/Main/SphinxPinkStart";
     public const string FlyingGenieObeliskPatternStart = "FlyingGenie/Obelisk/PatternStart";
+    public const string FlyingGeniePuppetShotPattern = "FlyingGenie/Marionette/ShotPattern";
 
     // Beppi The Clown (the bumper car rolls its delay and drift starts once per fight;
     // the duck cycles are rolled once per fight and walked; the horse re-rolls its side
@@ -1250,6 +1251,11 @@ internal static class RngSpots {
             FlyingGenieObeliskPatternStart, "Phase 2", "Obelisk Pattern", RngShape.StartPool, true, false,
             mode => FlyingGenieObeliskOptions(mode),
             "Where the obelisk cycle begins. Each option shows which genie heads rise on the first pillar (a dash means both rise together); the cycle then walks the entries in order, wrapping into the next row when one runs out."
+        ),
+        new RngSpot(
+            FlyingGeniePuppetShotPattern, "Phase 4", "Puppet Shot Pattern", RngShape.StartPool, true, false,
+            FlyingGeniePuppetShotOptions,
+            "Each number is a burst of shots before an extra pause. After each attack, the puppet advances to the next row."
         )
     };
 
@@ -3246,6 +3252,20 @@ internal static class RngSpots {
 
         FlyingGenieStatesCache[mode] = states;
         return states;
+    }
+
+    private static RngOption[] FlyingGeniePuppetShotOptions(Level.Mode mode) {
+        foreach (var state in FlyingGenieStatesFor(mode)) {
+            if (state.stateName != LevelProperties.FlyingGenie.States.Marionette) continue;
+            // Equal bursts at different cycle positions can lead to different subsequent attacks.
+            string[] rows = state.bullets.shotCount;
+            string[] labels = new string[rows.Length];
+            for (int i = 0; i < rows.Length; i++) {
+                labels[i] = string.Join(", ", rows[i].Split(','));
+            }
+            return NamedOptions(labels);
+        }
+        return new RngOption[0];
     }
 
     /// <summary>One option per entry of a parry cycle ("Parry" / "Regular").</summary>

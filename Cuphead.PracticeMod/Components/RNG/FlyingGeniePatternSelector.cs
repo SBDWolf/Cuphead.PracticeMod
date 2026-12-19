@@ -42,6 +42,22 @@ internal class FlyingGeniePatternSelector {
             RngSpots.FlyingGenieSphinxPinkStart, Mode, __instance.sphinxPinkIndex, __instance.sphinxPinkPattern.Length, false);
     }
 
+    // shoot_cr reads the rolled row immediately, then advances it after each attack.
+    // Leave the burst pauses, pink bullet counter and subsequent rows to the game.
+    [HarmonyPatch(typeof(FlyingGenieLevelGenieTransform), "shoot_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void PuppetShotManipulator(ILContext il) {
+        ILCursor cursor = new(il);
+        cursor.GotoNext(MoveType.After, i => i.OpCode == OpCodes.Call &&
+            i.Operand.ToString().Contains("UnityEngine.Random::Range(System.Int32,System.Int32)"));
+        cursor.EmitDelegate<Func<int, int>>(rolled => {
+            FlyingGenieLevel level = Level.Current as FlyingGenieLevel;
+            if (level == null || level.properties == null) return rolled;
+            int count = level.properties.CurrentState.bullets.shotCount.Length;
+            return RngState.Index(RngSpots.FlyingGeniePuppetShotPattern, Mode, rolled, count, false);
+        });
+    }
+
     // The obelisk phase rolls its start once: a row in obeliskGeniePos and a position
     // inside it (3x9 in all versions and difficulties - verified). The flat 27-entry
     // spot resolves to row = combo / 9 and position = combo % 9; both stores pass the
