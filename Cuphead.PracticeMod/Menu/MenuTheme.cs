@@ -29,6 +29,10 @@ internal static class MenuTheme {
     public static readonly Color DisabledButtonBg = new Color(0.18f, 0.18f, 0.22f);
     public static readonly Color GlobalsButtonBg = new Color(0.16f, 0.28f, 0.36f);
     public static readonly Color GlobalsButtonSelectedBg = new Color(0.20f, 0.45f, 0.58f);
+    // Controls page: backgrounds of the shortcut buttons and legend.
+    public static readonly Color BindDuplicateBg = new Color(0.61f, 0.18f, 0.21f);
+    public static readonly Color BindUnassignedBg = new Color(0.15f, 0.33f, 0.54f);
+    public static readonly Color BindListeningBg = new Color(0.44f, 0.33f, 0.07f);
     public static readonly Color CaretColor = new Color(0.95f, 0.95f, 1.00f);
     public static readonly float CaretWidth = 2f;
     public static readonly float CaretBlinkInterval = 0.5f;
@@ -65,6 +69,10 @@ internal static class MenuTheme {
     public static readonly float RowHeight = 46f;
     public static readonly float SectionHeight = 38f;
     public static readonly float Padding = 10f;
+    public static readonly float BindRowGap = 2f;
+    public static readonly float BindActionWidth = 100f;
+    public static readonly float BindButtonMaxWidth = 440f;
+    public static readonly float BindLegendWidth = 130f;
     public static readonly float ControlSize = 34f;
     public static readonly float CheckSize = 28f;   // checkbox squares
     public static readonly float SliderWidth = 640f;   // float value sliders

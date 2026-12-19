@@ -37,6 +37,7 @@ internal sealed class RngPage {
     private enum PageKind {
         Globals,
         Equipment,
+        Controls,
         Stage
     }
 
@@ -101,6 +102,8 @@ internal sealed class RngPage {
     }
 
     public bool ShowingGlobals => currentPage == PageKind.Globals;
+    public ControlsPage Controls { get; private set; }
+    public bool ShowingControls => currentPage == PageKind.Controls;
     public bool ShowingEquipment => currentPage == PageKind.Equipment;
 
     /// <summary>Switches the page to another stage. Returns false when it was already shown.</summary>
@@ -128,6 +131,16 @@ internal sealed class RngPage {
             return false;
         }
         currentPage = PageKind.Equipment;
+        Refresh();
+        return true;
+    }
+
+    public bool SelectControls() {
+        if (ShowingControls) {
+            return false;
+        }
+        currentPage = PageKind.Controls;
+        content.anchoredPosition = Vector2.zero;
         Refresh();
         return true;
     }
@@ -176,10 +189,10 @@ internal sealed class RngPage {
     }
 
     private void UpdateProfileHeader() {
-        if (currentPage == PageKind.Globals) {
-            profileLabel.text = "Globals";
+        if (ShowingGlobals || ShowingControls) {
+            profileLabel.text = ShowingControls ? "Controls" : "Globals";
             copyButton.gameObject.SetActive(false);
-            footerStatus.text = "Global settings - changes save automatically";
+            footerStatus.text = ShowingControls ? "Menu shortcut editable in F1" : "Global settings - changes save automatically";
             canvasGroup.interactable = true;
             canvasGroup.alpha = 1f;
             return;
@@ -290,6 +303,7 @@ internal sealed class RngPage {
     private void RebuildContent() {
         float scrollY = content.anchoredPosition.y;
 
+        Controls = null;
         // a page rebuild destroys the hovered control; drop its tooltip with it
         UiTooltip.Hide();
 
@@ -298,6 +312,13 @@ internal sealed class RngPage {
         }
 
         float y = 0f;
+        if (ShowingControls) {
+            Controls = new ControlsPage(content, ContentWidth);
+            y = Controls.Build();
+            content.sizeDelta = new Vector2(0f, y + MenuTheme.Padding);
+            content.anchoredPosition = new Vector2(0f, scrollY);
+            return;
+        }
         if (currentPage == PageKind.Globals) {
             GlobalSettingsPage globals = new GlobalSettingsPage(content, ContentWidth, on => {
                 RngState.ResetSession();
@@ -452,6 +473,10 @@ internal sealed class RngPage {
         }
 
         GameObject row = Ui.Row(tabs, "Tabs", MenuTheme.WindowBg, 0f, MenuTheme.DifficultyTabsHeight - Gap);
+        if (ShowingControls) {
+            ControlsPage.BuildHeader(row);
+            return;
+        }
         if (currentPage == PageKind.Globals) {
             Ui.RowLabel(row, "Globals", MenuTheme.FontSizeLabel, MenuTheme.Text,
                 MenuTheme.Padding, MenuTheme.Padding);

@@ -444,6 +444,12 @@ public class Misc : PluginComponent {
         DebugInfo.RecordSpriteSwap();
     }
 
+    [HarmonyPatch(typeof(WeaponBouncer), "fireEx")]
+    [HarmonyPostfix]
+    public static void OnLobberEXFired(AbstractProjectile __result) {
+        DebugInfo.RecordLobberShot(__result);
+    }
+
     [HarmonyPatch(typeof(WeaponBouncerProjectile), nameof(WeaponBouncerProjectile.Die))]
     [HarmonyILManipulator]
     public static void OnLobberEXExplosion(ILContext il) {
@@ -452,6 +458,7 @@ public class Misc : PluginComponent {
         cursor.GotoNext(MoveType.After, i => i.MatchCallvirt<WeaponArcProjectileExplosion>("Create") ||
                                              i.MatchCall<WeaponArcProjectileExplosion>("Create"));
         cursor.Emit(OpCodes.Dup);
+        cursor.Emit(OpCodes.Ldarg_0);
         cursor.Emit(OpCodes.Call, AccessTools.Method(typeof(DebugInfo), nameof(DebugInfo.RecordLobberExplosion)));
     }
 

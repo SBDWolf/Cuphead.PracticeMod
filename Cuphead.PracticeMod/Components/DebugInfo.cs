@@ -23,11 +23,14 @@ public class DebugInfo : PluginComponent {
     public static int onWinScreenStarFrame;
     public static int winScreenStarSkipFrameOffset;
     public static int[] winScreenStarSkipFrameList;
-    private static Collider2D explosionCollider;
-    private static int lastBlastTick = -1;
+    private const int QuadPairTicks = 60;
     private static int quadTick;
     private static int swapTick = -1;
-    private static int explosionTick = -1;
+    private static int shotNumber;
+    private static Dictionary<int, int> lobberShots = new();
+    // Value types keep the two independent measurements in DebugInfo's savestate statics.
+    private static QuadBlast firstBlast;
+    private static QuadBlast secondBlast;
     public static float levelRealTime;
     public static float levelInGameTime;
     public static float levelRealTimeKingDice;
@@ -51,8 +54,10 @@ public class DebugInfo : PluginComponent {
         HookHelper.ActiveSceneChanged(RefPercentage);
         HookHelper.ActiveSceneChanged(() => {
             quadTick = 0;
-            swapTick = explosionTick = lastBlastTick = -1;
-            explosionCollider = null;
+            swapTick = -1;
+            shotNumber = 0;
+            lobberShots.Clear();
+            firstBlast = secondBlast = default;
         });
     }
 
@@ -172,7 +177,23 @@ public class DebugInfo : PluginComponent {
 
             if (guiPanelState == 2) {
                 GUISetDefElements();
-                GUILayout.BeginArea(GameAreaRect(10f, 52f, 300f, 600f));
+                string ex1 = null, ex2 = null;
+                Rect panel = GameAreaRect(10f, 52f, 300f, 600f);
+                if (Settings.QuadEXOffset.Value && swapTick >= 0) {
+                    // A shot fired upward can land after the downward shot.
+                    bool reversed = secondBlast.Present && secondBlast.Shot < firstBlast.Shot;
+                    ex1 = (reversed ? secondBlast : firstBlast).Label(1);
+                    ex2 = (reversed ? firstBlast : secondBlast).Label(2);
+                    // Leave room for the full miss text without widening the normal HUD.
+                    float padding = GUI.skin.box.padding.horizontal + GUI.skin.label.margin.horizontal;
+                    if (ex1 != null) {
+                        panel.width = Mathf.Max(panel.width, GUI.skin.label.CalcSize(new GUIContent(ex1)).x + padding);
+                    }
+                    if (ex2 != null) {
+                        panel.width = Mathf.Max(panel.width, GUI.skin.label.CalcSize(new GUIContent(ex2)).x + padding);
+                    }
+                }
+                GUILayout.BeginArea(panel);
                 GUILayout.BeginVertical("box");
                 GUILayout.Label("[LEVEL DATA]");
                 if (Settings.RTATime.Value) {
@@ -289,9 +310,11 @@ public class DebugInfo : PluginComponent {
                     GUILayout.Label("Jump frames: " + GameInfoHelper.jumpFrames);
                 }
 
-                if (Settings.QuadEXOffset.Value && swapTick >= 0 && lastBlastTick > explosionTick && explosionCollider == null &&
-                    (CurrentSceneName == "scene_level_slime" || CurrentSceneName == "scene_level_mouse")) {
-                    GUILayout.Label(QuadFeedback());
+                if (ex1 != null) {
+                    GUILayout.Label(ex1);
+                }
+                if (ex2 != null) {
+                    GUILayout.Label(ex2);
                 }
                 GUILayout.EndVertical();
                 GUILayout.FlexibleSpace();
@@ -338,40 +361,111 @@ public class DebugInfo : PluginComponent {
     // Collision callbacks run after FixedUpdate. Update can run between the
     // explosion and the swap animation event even when no physics step passed.
     private void FixedUpdate() {
-        if (PauseManager.state == PauseManager.State.Paused) {
+        if (!QuadStage || PauseManager.state == PauseManager.State.Paused) {
             return;
         }
         quadTick++;
-        if (explosionCollider != null) {
-            // The animation disables this collider between physics passes.
-            // Count only passes in which the explosion could hit a target.
-            if (explosionCollider.enabled && explosionCollider.gameObject.activeInHierarchy) {
-                lastBlastTick = quadTick;
+        firstBlast.Sample();
+        secondBlast.Sample();
+    }
+
+    private static bool QuadStage =>
+        CurrentSceneName == "scene_level_slime" || CurrentSceneName == "scene_level_mouse";
+
+    internal static void RecordLobberShot(AbstractProjectile projectile) {
+        if (QuadStage && projectile != null) {
+            lobberShots[projectile.GetInstanceID()] = ++shotNumber;
+        }
+    }
+
+    internal static void RecordSpriteSwap() {
+        if (swapTick >= 0) {
+            return;
+        }
+        swapTick = quadTick;
+        // Drop ordinary EXs from earlier in phase one.
+        while (firstBlast.Present && swapTick - firstBlast.Start > QuadPairTicks) {
+            firstBlast = secondBlast;
+            secondBlast = default;
+        }
+    }
+
+    internal static void RecordLobberExplosion(WeaponArcProjectileExplosion explosion, WeaponBouncerProjectile projectile) {
+        if (!QuadStage) {
+            return;
+        }
+        int id = projectile.GetInstanceID();
+        // Multiple contacts can produce explosions from the same EX. Deduplicate
+        // before consuming the firing order or rotating either timing slot.
+        if (firstBlast.ProjectileId == id || secondBlast.ProjectileId == id) {
+            return;
+        }
+        if (!lobberShots.TryGetValue(id, out int shot)) {
+            shot = ++shotNumber;
+        }
+        lobberShots.Remove(id);
+
+        // Until the swap, keep the two most recent impacts. Afterwards the
+        // first attempt starts a single, inclusive 60-tick pairing window.
+        if (swapTick >= 0) {
+            int anchor = firstBlast.Present ? firstBlast.Start : swapTick;
+            if (secondBlast.Present || quadTick - anchor > QuadPairTicks) {
+                return;
+            }
+        } else if (secondBlast.Present) {
+            firstBlast = secondBlast;
+            secondBlast = default;
+        }
+
+        QuadBlast blast = new QuadBlast {
+            ProjectileId = id,
+            Shot = shot,
+            Start = quadTick,
+            Collider = explosion.GetComponent<Collider2D>()
+        };
+        if (firstBlast.Present) {
+            secondBlast = blast;
+        } else {
+            firstBlast = blast;
+        }
+    }
+
+    private struct QuadBlast {
+        public int ProjectileId;
+        public int Shot;
+        public int Start;
+        public Collider2D Collider;
+        private int lastTick;
+
+        public bool Present => Shot != 0;
+
+        public void Sample() {
+            if (Collider == null) {
+                return;
+            }
+            if (Collider.enabled && Collider.gameObject.activeInHierarchy) {
+                lastTick = quadTick;
             } else {
-                explosionCollider = null;
+                Collider = null;
             }
         }
-    }
 
-    internal static void RecordSpriteSwap() => swapTick = quadTick;
-
-    internal static void RecordLobberExplosion(WeaponArcProjectileExplosion explosion) {
-        explosionTick = quadTick;
-        lastBlastTick = -1;
-        explosionCollider = explosion.GetComponent<Collider2D>();
-    }
-
-    private static string QuadFeedback() {
-        // The old target needs a pass before the swap, the new one a pass
-        // afterwards. Seven active ticks normally give six valid gaps.
-        int window = lastBlastTick - explosionTick - 1;
-        int ticksBeforeSwap = swapTick - explosionTick;
-        if (ticksBeforeSwap >= 1 && ticksBeforeSwap <= window) {
-            return $"HIT on frame {window + 1 - ticksBeforeSwap} out of {window}";
+        public string Label(int number) {
+            return Collider == null && lastTick > Start ? $"EX{number}  {Feedback()}" : null;
         }
-        bool early = ticksBeforeSwap > window;
-        int distance = early ? ticksBeforeSwap - window : 1 - ticksBeforeSwap;
-        return (early ? "EARLY" : "LATE") + " by " + distance + (distance == 1 ? " frame" : " frames");
+
+        private string Feedback() {
+            // Both targets need a physics pass. Seven active ticks normally
+            // give six valid gaps, but animation timing can change this.
+            int window = lastTick - Start - 1;
+            int gap = swapTick - Start;
+            if (gap >= 1 && gap <= window) {
+                return $"HIT on frame {window + 1 - gap}/{window}";
+            }
+            string timing = gap > window ? "EARLY" : "LATE";
+            int distance = gap > window ? gap - window : 1 - gap;
+            return $"{timing} by {distance} (size {window})";
+        }
     }
 
     private void Update() {

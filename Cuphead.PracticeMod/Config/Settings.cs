@@ -91,47 +91,47 @@ public class Settings : PluginComponent {
         ConfigFile config = Plugin.Instance.Config;
         int order = 0;
 
-        Hitboxes = config.Bind("Hitbox", "Hitboxes", new KeyboardShortcut(KeyCode.H, KeyCode.LeftControl), --order);
-        PlatformHitboxes = config.Bind("Hitbox", "Platform Hitboxes", new KeyboardShortcut(KeyCode.P, KeyCode.LeftControl), --order);
-        HighlightingHitboxes = config.Bind("Hitbox", "Highlighting Hitboxes", new KeyboardShortcut(KeyCode.B, KeyCode.LeftControl), --order);
+        Hitboxes = config.Bind("Hitbox", "Hitboxes", new KeyboardShortcut(KeyCode.H, KeyCode.LeftControl), --order, browsable: false);
+        PlatformHitboxes = config.Bind("Hitbox", "Platform Hitboxes", new KeyboardShortcut(KeyCode.P, KeyCode.LeftControl), --order, browsable: false);
+        HighlightingHitboxes = config.Bind("Hitbox", "Highlighting Hitboxes", new KeyboardShortcut(KeyCode.B, KeyCode.LeftControl), --order, browsable: false);
 
         MuteInBackground = config.Bind("Misc", "Mute In Background", false, --order, browsable: false);
         RunInBackground = config.Bind("Misc", "Run In Background", false, --order, browsable: false);
         IgnoreInputWhenLoseFocus = config.Bind("Misc", "Ignore Input When Lose Focus", false, --order, browsable: false);
         PauseGameWhileMenuOpen = config.Bind("General", "Pause Game While Menu Is Open", true, --order, browsable: false);
         SkipTitleScreen = config.Bind("Misc", "Skip Title Screen", true, --order, browsable: false);
-        QuickRestart = config.Bind("Misc", "Quick Restart", new KeyboardShortcut(KeyCode.R), --order);
-        LevelSelector = config.Bind("Misc", "Level Selector", new KeyboardShortcut(KeyCode.BackQuote), --order);
-        Gain5ExCards = config.Bind("Misc", "Gain 5 Ex Cards", new KeyboardShortcut(KeyCode.Alpha1), --order);
-        Gain1ExCard = config.Bind("Misc", "Gain 1 Ex Card", new KeyboardShortcut(KeyCode.Alpha2), --order);
-        ClearCharmsSupers = config.Bind("Misc", "Clear CHARMS and SUPERS", new KeyboardShortcut(KeyCode.Alpha3), --order);
-        X10Damage = config.Bind("Misc", "Toggle Damage Multiplier", new KeyboardShortcut(KeyCode.Alpha4), --order);
+        QuickRestart = config.Bind("Misc", "Quick Restart", new KeyboardShortcut(KeyCode.R), --order, browsable: false);
+        LevelSelector = config.Bind("Misc", "Level Selector", new KeyboardShortcut(KeyCode.BackQuote), --order, browsable: false);
+        Gain5ExCards = config.Bind("Misc", "Gain 5 Ex Cards", new KeyboardShortcut(KeyCode.Alpha1), --order, browsable: false);
+        Gain1ExCard = config.Bind("Misc", "Gain 1 Ex Card", new KeyboardShortcut(KeyCode.Alpha2), --order, browsable: false);
+        ClearCharmsSupers = config.Bind("Misc", "Clear CHARMS and SUPERS", new KeyboardShortcut(KeyCode.Alpha3), --order, browsable: false);
+        X10Damage = config.Bind("Misc", "Toggle Damage Multiplier", new KeyboardShortcut(KeyCode.Alpha4), --order, browsable: false);
         DamageMultiplier = config.Bind("Misc", "Damage Multiplier", 10f, --order, browsable: false);
-        NoDamage = config.Bind("Misc", "No Damage", new KeyboardShortcut(KeyCode.Alpha6), --order);
+        NoDamage = config.Bind("Misc", "No Damage", new KeyboardShortcut(KeyCode.Alpha6), --order, browsable: false);
         ConfigEntry<KeyboardShortcut> legacyInvincibilityOneFight = config.Bind("Misc", "Invincibility One Fight", new KeyboardShortcut(KeyCode.Alpha5), --order, browsable: false);
-        Invincibility = config.Bind("Misc", "Invincibility", legacyInvincibilityOneFight.Value, --order);
-        ToggleFrameCounter = config.Bind("Misc", "Toggle FrameCounter", new KeyboardShortcut(KeyCode.F4), --order);
-        SwapBetweenFrameLimit = config.Bind("Misc", "Swap Between Frame Limit", new KeyboardShortcut(KeyCode.F5), --order);
-        FastForward = config.Bind("Misc", "Fast Forward", new KeyboardShortcut(KeyCode.F6), --order);
+        Invincibility = config.Bind("Misc", "Invincibility", legacyInvincibilityOneFight.Value, --order, browsable: false);
+        ToggleFrameCounter = config.Bind("Misc", "Toggle FrameCounter", new KeyboardShortcut(KeyCode.F4), --order, browsable: false);
+        SwapBetweenFrameLimit = config.Bind("Misc", "Swap Between Frame Limit", new KeyboardShortcut(KeyCode.F5), --order, browsable: false);
+        FastForward = config.Bind("Misc", "Fast Forward", new KeyboardShortcut(KeyCode.F6), --order, browsable: false);
         FastForwardToggle = config.Bind("Misc", "Toggle Fast Forward?", false, --order, browsable: false);
         FastForwardSpeed = config.Bind("Misc", "Fast Forward Speed (0-100, decimals allowed)", 5.0f, --order, browsable: false);
         GuaranteeLobberExCrit = config.Bind("Misc", "Lobber EX Crit", LobberCritSettings.Random, --order, browsable: false);
 
-        ToggleBetweenPanels = config.Bind("Panel", "Toggle Between Panels", new KeyboardShortcut(KeyCode.F2), --order);
+        ToggleBetweenPanels = config.Bind("Panel", "Toggle Between Panels", new KeyboardShortcut(KeyCode.F2), --order, browsable: false);
 
-        CameraZoomIn = config.Bind("Camera", "Camera Zoom In", new KeyboardShortcut(KeyCode.PageUp, KeyCode.LeftControl), --order);
-        CameraZoomOut = config.Bind("Camera", "Camera Zoom Out", new KeyboardShortcut(KeyCode.PageDown, KeyCode.LeftControl), --order);
-        CameraZoomReset = config.Bind("Camera", "Camera Zoom Reset", new KeyboardShortcut(KeyCode.End, KeyCode.LeftControl), --order);
+        CameraZoomIn = config.Bind("Camera", "Camera Zoom In", new KeyboardShortcut(KeyCode.PageUp, KeyCode.LeftControl), --order, browsable: false);
+        CameraZoomOut = config.Bind("Camera", "Camera Zoom Out", new KeyboardShortcut(KeyCode.PageDown, KeyCode.LeftControl), --order, browsable: false);
+        CameraZoomReset = config.Bind("Camera", "Camera Zoom Reset", new KeyboardShortcut(KeyCode.End, KeyCode.LeftControl), --order, browsable: false);
 
         AllowRecollectCoins = config.Bind("Coin", "Allow Recollect Coins", true, --order, browsable: false);
-        ReduceCurrency = config.Bind("Coin", "Reduce Coin", new KeyboardShortcut(KeyCode.Alpha5), --order);
-        AddCurrency = config.Bind("Coin", "Add Coin", new KeyboardShortcut(KeyCode.Alpha6), --order);
+        ReduceCurrency = config.Bind("Coin", "Reduce Coin", new KeyboardShortcut(KeyCode.Alpha7), --order, browsable: false);
+        AddCurrency = config.Bind("Coin", "Add Coin", new KeyboardShortcut(KeyCode.Alpha8), --order, browsable: false);
 
-        DecreaseSpeed = config.Bind("Game Speed", "Decrease Game Speed", new KeyboardShortcut(KeyCode.Minus), --order);
-        IncreaseSpeed = config.Bind("Game Speed", "Increase Game Speed", new KeyboardShortcut(KeyCode.Plus), --order);
-        ResetSpeed = config.Bind("Game Speed", "Reset Game Speed", new KeyboardShortcut(KeyCode.Alpha0), --order);
-        PauseResume = config.Bind("Game Speed", "Pause or Resume", new KeyboardShortcut(KeyCode.RightBracket), --order);
-        FrameAdvance = config.Bind("Game Speed", "Frame Advance", new KeyboardShortcut(KeyCode.LeftBracket), --order);
+        DecreaseSpeed = config.Bind("Game Speed", "Decrease Game Speed", new KeyboardShortcut(KeyCode.Minus), --order, browsable: false);
+        IncreaseSpeed = config.Bind("Game Speed", "Increase Game Speed", new KeyboardShortcut(KeyCode.Plus), --order, browsable: false);
+        ResetSpeed = config.Bind("Game Speed", "Reset Game Speed", new KeyboardShortcut(KeyCode.Alpha0), --order, browsable: false);
+        PauseResume = config.Bind("Game Speed", "Pause or Resume", new KeyboardShortcut(KeyCode.RightBracket), --order, browsable: false);
+        FrameAdvance = config.Bind("Game Speed", "Frame Advance", new KeyboardShortcut(KeyCode.LeftBracket), --order, browsable: false);
 
         RTATime = config.Bind("InfoHUD", "RTA Time", true, --order, browsable: false);
         IGTTime = config.Bind("InfoHUD", "IGT Time", true, --order, browsable: false);
@@ -165,10 +165,10 @@ public class Settings : PluginComponent {
         EnablePatternForms = config.Bind("Menu", "Enable Pattern Forms", false, --order, browsable: false);
 
         SavestateEnabled = config.Bind("Savestate", "Enabled", true, --order);
-        SavestateSlotDecrement = config.Bind("Savestate", "Decrement Save State Slot", new KeyboardShortcut(KeyCode.F8), --order);
-        SavestateSlotIncrement = config.Bind("Savestate", "Increment Save State Slot", new KeyboardShortcut(KeyCode.F9), --order);
-        SaveState = config.Bind("Savestate", "Save State", new KeyboardShortcut(KeyCode.F10), --order);
-        LoadState = config.Bind("Savestate", "Load State", new KeyboardShortcut(KeyCode.F11), --order);
+        SavestateSlotDecrement = config.Bind("Savestate", "Decrement Save State Slot", new KeyboardShortcut(KeyCode.F8), --order, browsable: false);
+        SavestateSlotIncrement = config.Bind("Savestate", "Increment Save State Slot", new KeyboardShortcut(KeyCode.F9), --order, browsable: false);
+        SaveState = config.Bind("Savestate", "Save State", new KeyboardShortcut(KeyCode.F10), --order, browsable: false);
+        LoadState = config.Bind("Savestate", "Load State", new KeyboardShortcut(KeyCode.F11), --order, browsable: false);
         AutoRestoreOnRetry = config.Bind("Savestate", "Auto Restore On Retry", false, --order);
         SavestateRerollHotdogRng = config.Bind("Savestate", "Re-randomize Hotdog RNG", false, --order, browsable: false);
     }

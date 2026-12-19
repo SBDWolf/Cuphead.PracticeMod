@@ -40,6 +40,7 @@ public class DebugMenuRoot : PluginComponent {
     private readonly List<BossTab> bossTabs = new List<BossTab>();
     private BossTab globalsTab;
     private BossTab equipmentTab;
+    private BossTab controlsTab;
     private RectTransform sidebarViewportRect;
     private RectTransform sidebarListRect;
     private RectTransform sidebarTrackRect;
@@ -104,6 +105,7 @@ public class DebugMenuRoot : PluginComponent {
             Time.timeScale = timeScaleBeforeMenu;
             menuPausedTimeScale = false;
         }
+        page?.Controls?.Cancel();
         UiTextEdit.Cancel();
         UiPasteBox.Cancel();
         UiTooltip.Hide();
@@ -116,6 +118,12 @@ public class DebugMenuRoot : PluginComponent {
     }
 
     private void Update() {
+        // While listening, even the menu shortcut belongs to the binding editor.
+        if (open && page.Controls != null && page.Controls.Listening) {
+            ApplyMenuTimeScale();
+            page.Controls.Tick();
+            return;
+        }
         if (Settings.RngMenu.IsDownEx()) {
             if (open) {
                 Close();
@@ -359,7 +367,8 @@ public class DebugMenuRoot : PluginComponent {
         float navStep = MenuTheme.RowHeight + 4f;
         globalsTab = BuildUtilityButton(sidebar, "Globals", "Globals", navTop, SelectGlobals);
         equipmentTab = BuildUtilityButton(sidebar, "Equipment", "Equipment", navTop + navStep, SelectEquipment);
-        float rngHeaderY = navTop + navStep * 2f;
+        controlsTab = BuildUtilityButton(sidebar, "Controls", "Controls", navTop + navStep * 2f, SelectControls);
+        float rngHeaderY = navTop + navStep * 3f;
         GameObject sectionTitle = Ui.Create("SectionTitle", sidebar.transform);
         Ui.Band(sectionTitle, rngHeaderY, 38f);
         Ui.Panel(sectionTitle, MenuTheme.SectionBg);
@@ -617,6 +626,18 @@ public class DebugMenuRoot : PluginComponent {
         }
     }
 
+    private void SelectControls() {
+        if (page != null && page.SelectControls()) {
+            HighlightStage();
+        }
+    }
+
+    private void OnApplicationFocus(bool focused) {
+        if (!focused) {
+            page?.Controls?.Cancel();
+        }
+    }
+
     private static void PrepareDirectStageLoad() {
         PlayerData.inGame = true;
         PlayerManager.SetPlayerCanJoin(PlayerId.PlayerOne, true, false);
@@ -717,17 +738,25 @@ public class DebugMenuRoot : PluginComponent {
         }
         bool globals = page.ShowingGlobals;
         bool equipment = page.ShowingEquipment;
-        bool stage = !globals && !equipment;
+        bool controls = page.ShowingControls;
+        bool stage = !globals && !equipment && !controls;
         SetProfileControlsVisible(stage);
-        titleLabel.text = globals
-            ? "Cuphead PracticeMod - Globals"
-            : (equipment ? "Cuphead PracticeMod - Equipment" : "Cuphead PracticeMod - Stages");
-        footerHint.text = globals
-            ? "F7 close - global settings save automatically to the BepInEx config"
-            : (equipment
-                ? "Equipment changes apply to the selected player and save to the current save file"
-                : "F7 close - edits save to BepInEx/config/Cuphead.PracticeMod/rng_profiles.cfg");
+        titleLabel.text = "Cuphead PracticeMod - " +
+            (globals ? "Globals" : equipment ? "Equipment" : controls ? "Controls" : "Stages");
+        if (controls) {
+            footerHint.text = "Click a bind, hold the keys or controller buttons together, then release to save. Esc cancels.";
+        } else if (globals) {
+            footerHint.text = "F7 close - global settings save automatically to the BepInEx config";
+        } else if (equipment) {
+            footerHint.text = "Equipment changes apply to the selected player and save to the current save file";
+        } else {
+            footerHint.text = "F7 close - edits save to BepInEx/config/Cuphead.PracticeMod/rng_profiles.cfg";
+        }
 
+        if (controlsTab != null) {
+            controlsTab.Highlight.enabled = controls;
+            controlsTab.Label.color = controls ? MenuTheme.WindowBg : MenuTheme.Text;
+        }
         if (globalsTab != null) {
             globalsTab.Highlight.enabled = globals;
             globalsTab.Label.color = globals ? MenuTheme.WindowBg : MenuTheme.Text;

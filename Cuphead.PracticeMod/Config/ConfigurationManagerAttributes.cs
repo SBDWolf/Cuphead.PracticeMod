@@ -2,6 +2,7 @@
 using System.Linq;
 using BepInEx;
 using BepInEx.Configuration;
+using UnityEngine;
 
 /// <summary>
 /// Class that specifies how a setting should be displayed inside the ConfigurationManager settings window.
@@ -124,27 +125,47 @@ internal static class ConfigExtensions {
     }
 
     public static bool IsDownEx(this ConfigEntry<KeyboardShortcut> configEntry) {
-        // ReSharper disable once UseMethodAny.2
-        if (configEntry.Value.Modifiers.Count() == 0) {
-            return UnityInput.Current.GetKeyDown(configEntry.Value.MainKey);
-        } else {
-            return configEntry.Value.IsDown();
+        KeyboardShortcut binding = configEntry.Value;
+        if (binding.MainKey == KeyCode.None) {
+            return false;
         }
+        if (!binding.Modifiers.Any()) {
+            return UnityInput.Current.GetKeyDown(binding.MainKey);
+        }
+        if (binding.MainKey < KeyCode.JoystickButton0) {
+            return binding.IsDown();
+        }
+        // Unity also reports numbered joystick aliases. BepInEx sees those
+        // as extra keys, so check the requested buttons directly, in any order.
+        var input = UnityInput.Current;
+        return input.GetKey(binding.MainKey) && binding.Modifiers.All(input.GetKey) &&
+            (input.GetKeyDown(binding.MainKey) || binding.Modifiers.Any(input.GetKeyDown));
     }
 
     public static bool IsUpEx(this ConfigEntry<KeyboardShortcut> configEntry) {
-        if (configEntry.Value.Modifiers.Count() == 0) {
-            return UnityInput.Current.GetKeyUp(configEntry.Value.MainKey);
-        } else {
-            return configEntry.Value.IsUp();
+        KeyboardShortcut binding = configEntry.Value;
+        if (binding.MainKey == KeyCode.None) {
+            return false;
         }
+        var input = UnityInput.Current;
+        if (!binding.Modifiers.Any()) {
+            return input.GetKeyUp(binding.MainKey);
+        }
+        // End a hold (e.g. Fast Forward) when any part of the chord is released.
+        return (input.GetKeyUp(binding.MainKey) || binding.Modifiers.Any(input.GetKeyUp)) &&
+            (input.GetKey(binding.MainKey) || input.GetKeyUp(binding.MainKey)) &&
+            binding.Modifiers.All(key => input.GetKey(key) || input.GetKeyUp(key));
     }
 
     public static bool IsHeldEx(this ConfigEntry<KeyboardShortcut> configEntry) {
-        if (configEntry.Value.Modifiers.Count() == 0) {
-            return UnityInput.Current.GetKey(configEntry.Value.MainKey);
-        } else {
-            return configEntry.Value.IsPressed();
+        KeyboardShortcut binding = configEntry.Value;
+        if (binding.MainKey == KeyCode.None) {
+            return false;
         }
+        if (binding.MainKey < KeyCode.JoystickButton0 && binding.Modifiers.Any()) {
+            return binding.IsPressed();
+        }
+        var input = UnityInput.Current;
+        return input.GetKey(binding.MainKey) && binding.Modifiers.All(input.GetKey);
     }
 }
