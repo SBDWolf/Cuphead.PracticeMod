@@ -183,6 +183,15 @@ internal sealed class RngPage {
         Refresh();
     }
 
+    public void SetPatternForms(bool enabled) {
+        Settings.EnablePatternForms.Value = enabled;
+        RngState.ResetSession();
+        if (!enabled) {
+            CollapseForms("");
+        }
+        Refresh();
+    }
+
     public void CopyToCustom() {
         RngProfiles.CopyBuiltInToCustom();
         Refresh();
@@ -320,13 +329,7 @@ internal sealed class RngPage {
             return;
         }
         if (currentPage == PageKind.Globals) {
-            GlobalSettingsPage globals = new GlobalSettingsPage(content, ContentWidth, on => {
-                RngState.ResetSession();
-                if (!on) {
-                    CollapseForms("");
-                }
-                Refresh();
-            });
+            GlobalSettingsPage globals = new GlobalSettingsPage(content, ContentWidth);
             y = globals.Build();
             content.sizeDelta = new Vector2(0f, y + 12f);
             content.anchoredPosition = new Vector2(0f, Mathf.Clamp(scrollY, 0f, Mathf.Max(0f, content.sizeDelta.y)));

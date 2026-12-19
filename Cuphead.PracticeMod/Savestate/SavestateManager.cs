@@ -47,10 +47,6 @@ public class SavestateManager : PluginComponent {
     }
 
     private static void HandleKeys() {
-        if (Settings.SavestateEnabled == null || !Settings.SavestateEnabled.Value) {
-            return;
-        }
-
         if (Settings.SavestateSlotDecrement.IsDownEx()) {
             activeSlot = (activeSlot + SlotCount - 1) % SlotCount;
             Toast.Show($"Save Slot {activeSlot + 1}");
@@ -68,8 +64,7 @@ public class SavestateManager : PluginComponent {
         }
     }
 
-    internal static bool TrackGameplayTimers => Settings.SavestateEnabled != null &&
-        Settings.SavestateEnabled.Value && !SceneLoader.CurrentlyLoading && InPlayableLevel();
+    internal static bool TrackGameplayTimers => !SceneLoader.CurrentlyLoading && InPlayableLevel();
 
     private static bool InPlayableLevel() {
         Level level = Level.Current;
@@ -299,20 +294,9 @@ public class SavestateManager : PluginComponent {
         }
 
         [HarmonyPrefix]
-        private static bool BeforeSceneLoad(MethodBase __originalMethod) {
-            // Intercept retry before disarming. A skipped ReloadLevel never performs
-            // scene teardown and the same slot must survive subsequent deaths.
-            if (__originalMethod.Name == "ReloadLevel" && Settings.SavestateEnabled != null &&
-                Settings.SavestateEnabled.Value && Settings.AutoRestoreOnRetry.Value &&
-                slots[activeSlot] != null && slots[activeSlot].IsValidForScene(PluginComponent.CurrentSceneName) &&
-                InPlayableLevel() && !SceneLoader.CurrentlyLoading) {
-                pendingSave = false;
-                pendingRestore = true;
-                return false;
-            }
+        private static void BeforeSceneLoad() {
             pendingSave = pendingRestore = false;
             DestroyInterceptor.Unarm();
-            return true;
         }
     }
 }

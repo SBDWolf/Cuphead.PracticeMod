@@ -19,17 +19,15 @@ internal sealed class GlobalSettingsPage {
 
     private readonly RectTransform content;
     private readonly float contentWidth;
-    private readonly Action<bool> onPatternFormsChanged;
     private int rowIndex;
     private static LobberCritSettings lastLobberChoice = LobberCritSettings.Always;
 #if v1_3
     private static RelicLevels lastRelicChoice = RelicLevels.BrokenRelic;
 #endif
 
-    public GlobalSettingsPage(RectTransform content, float contentWidth, Action<bool> onPatternFormsChanged) {
+    public GlobalSettingsPage(RectTransform content, float contentWidth) {
         this.content = content;
         this.contentWidth = contentWidth;
-        this.onPatternFormsChanged = onPatternFormsChanged;
     }
 
     public float Build() {
@@ -84,13 +82,6 @@ internal sealed class GlobalSettingsPage {
         y = AddSection(y, "Savestates");
         y = AddToggle(y, "SavestateRerollHotdogRng", SavestateRerollHotdogRng, "Re-randomize Hotdog RNG (Funfair Fever)");
 
-        y = AddSection(y, "RNG Menu");
-        y = AddToggle(y, "EnablePatternForms", EnablePatternForms, "Pattern Forms", on => {
-            if (onPatternFormsChanged != null) {
-                onPatternFormsChanged(on);
-            }
-        });
-
         return y;
     }
 
@@ -106,14 +97,9 @@ internal sealed class GlobalSettingsPage {
             y, MenuTheme.RowHeight);
     }
 
-    private float AddToggle(float y, string id, ConfigEntry<bool> setting, string label, Action<bool> afterChange = null) {
+    private float AddToggle(float y, string id, ConfigEntry<bool> setting, string label) {
         GameObject row = AddRow(y, id);
-        Ui.AddCheckboxRow(row, id, label, setting.Value, on => {
-            setting.Value = on;
-            if (afterChange != null) {
-                afterChange(on);
-            }
-        });
+        Ui.AddCheckboxRow(row, id, label, setting.Value, on => setting.Value = on);
         return y + MenuTheme.RowHeight + 2f;
     }
 

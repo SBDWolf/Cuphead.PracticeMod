@@ -60,6 +60,7 @@ internal static class MenuTheme {
     public static readonly float WindowWidthFraction = 0.73f;
     public static readonly float WindowHeightFraction = 0.92f;
     public static readonly float ReferenceHeight = 1080f;
+    public static readonly float PatternFormsWidth = 210f;
     public static readonly float HeaderHeight = 60f;
     public static readonly float DifficultyTabsHeight = 58f;
     public static readonly float FooterHeight = 40f;

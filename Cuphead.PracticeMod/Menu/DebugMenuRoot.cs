@@ -26,9 +26,7 @@ public class DebugMenuRoot : PluginComponent {
     private Text profileLabel;
     private Text footerStatus;
     private Text footerHint;
-    private GameObject profilePrev;
-    private GameObject profileNext;
-    private GameObject profileGo;
+    private GameObject profileControls;
     private Button copyToCustomButton;
     private bool open;
     private bool menuPausedTimeScale;
@@ -279,12 +277,18 @@ public class DebugMenuRoot : PluginComponent {
         titleRect.anchorMin = new Vector2(0f, 0.5f);
         titleRect.anchorMax = new Vector2(1f, 0.5f);
         titleRect.pivot = new Vector2(0f, 0.5f);
-        titleRect.offsetMin = new Vector2(MenuTheme.Padding, 0f);
-        titleRect.offsetMax = new Vector2(-530f, 0f);
+        titleRect.offsetMin = new Vector2(MenuTheme.Padding, -MenuTheme.HeaderHeight / 2f);
+        titleRect.offsetMax = new Vector2(-530f - MenuTheme.PatternFormsWidth, MenuTheme.HeaderHeight / 2f);
         titleLabel = Ui.Label(title, "Cuphead PracticeMod - Stages", MenuTheme.FontSizeTitle, MenuTheme.Accent, TextAnchor.MiddleLeft);
 
-        GameObject prev = Ui.Create("ProfilePrev", header.transform);
-        profilePrev = prev;
+        titleLabel.resizeTextForBestFit = true;
+        titleLabel.resizeTextMinSize = MenuTheme.FontSizeSmall;
+        titleLabel.resizeTextMaxSize = MenuTheme.FontSizeTitle;
+
+        profileControls = Ui.Create("ProfileControls", header.transform);
+        Ui.Stretch(profileControls);
+        Transform profiles = profileControls.transform;
+        GameObject prev = Ui.Create("ProfilePrev", profiles);
         RectTransform prevRect = Ui.Rect(prev);
         prevRect.anchorMin = new Vector2(1f, 0.5f);
         prevRect.anchorMax = new Vector2(1f, 0.5f);
@@ -294,8 +298,7 @@ public class DebugMenuRoot : PluginComponent {
         Ui.MakeButton(prev, () => page.CycleProfile(-1), MenuTheme.ButtonBg);
         BuildHeaderArrow(prev.transform, UiIcons.TriangleLeft);
 
-        GameObject next = Ui.Create("ProfileNext", header.transform);
-        profileNext = next;
+        GameObject next = Ui.Create("ProfileNext", profiles);
         RectTransform nextRect = Ui.Rect(next);
         nextRect.anchorMin = new Vector2(1f, 0.5f);
         nextRect.anchorMax = new Vector2(1f, 0.5f);
@@ -305,8 +308,7 @@ public class DebugMenuRoot : PluginComponent {
         Ui.MakeButton(next, () => page.CycleProfile(1), MenuTheme.ButtonBg);
         BuildHeaderArrow(next.transform, UiIcons.TriangleRight);
 
-        GameObject profileGo = Ui.Create("ProfileLabel", header.transform);
-        this.profileGo = profileGo;
+        GameObject profileGo = Ui.Create("ProfileLabel", profiles);
         RectTransform profileRect = Ui.Rect(profileGo);
         profileRect.anchorMin = new Vector2(1f, 0.5f);
         profileRect.anchorMax = new Vector2(1f, 0.5f);
@@ -315,12 +317,15 @@ public class DebugMenuRoot : PluginComponent {
         profileRect.sizeDelta = new Vector2(190f, MenuTheme.ControlSize);
         profileLabel = Ui.Label(profileGo, "", MenuTheme.FontSizeLabel, MenuTheme.Text, TextAnchor.MiddleCenter);
 
-        copyToCustomButton = Ui.TextButton(header.transform, "CopyToCustom", "Copy to Custom", 170f, MenuTheme.ControlSize, () => page.CopyToCustom(), MenuTheme.FontSizeSmall).GetComponent<Button>();
-        RectTransform copyRect = Ui.Rect(copyToCustomButton.gameObject);
-        copyRect.anchorMin = new Vector2(1f, 0.5f);
-        copyRect.anchorMax = new Vector2(1f, 0.5f);
-        copyRect.pivot = new Vector2(1f, 0.5f);
-        copyRect.anchoredPosition = new Vector2(-344f, 0f);
+        float formsRight = 300f + MenuTheme.ControlSize + MenuTheme.Padding;
+        GameObject forms = Ui.Create("PatternForms", profiles);
+        Ui.Rect(forms).sizeDelta = new Vector2(MenuTheme.PatternFormsWidth, MenuTheme.ControlSize);
+        Ui.PlaceRight(forms, formsRight);
+        Ui.AddCheckboxRow(forms, "EnablePatternForms", "Pattern Forms", Settings.EnablePatternForms.Value,
+            on => page.SetPatternForms(on));
+
+        copyToCustomButton = Ui.TextButton(profiles, "CopyToCustom", "Copy to Custom", 170f, MenuTheme.ControlSize, () => page.CopyToCustom(), MenuTheme.FontSizeSmall).GetComponent<Button>();
+        Ui.PlaceRight(copyToCustomButton.gameObject, formsRight + MenuTheme.PatternFormsWidth);
         copyToCustomButton.gameObject.SetActive(false);
 
         GameObject close = Ui.Create("Close", header.transform);
@@ -740,7 +745,7 @@ public class DebugMenuRoot : PluginComponent {
         bool equipment = page.ShowingEquipment;
         bool controls = page.ShowingControls;
         bool stage = !globals && !equipment && !controls;
-        SetProfileControlsVisible(stage);
+        profileControls.SetActive(stage);
         titleLabel.text = "Cuphead PracticeMod - " +
             (globals ? "Globals" : equipment ? "Equipment" : controls ? "Controls" : "Stages");
         if (controls) {
@@ -787,18 +792,6 @@ public class DebugMenuRoot : PluginComponent {
             }
             sidebarScrollY = Mathf.Clamp(sidebarScrollY, 0f, maxScroll);
             ApplySidebarScroll();
-        }
-    }
-
-    private void SetProfileControlsVisible(bool visible) {
-        if (profilePrev != null) {
-            profilePrev.SetActive(visible);
-        }
-        if (profileNext != null) {
-            profileNext.SetActive(visible);
-        }
-        if (profileGo != null) {
-            profileGo.SetActive(visible);
         }
     }
 

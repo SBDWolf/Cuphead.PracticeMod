@@ -31,6 +31,6 @@ Use F8 and F9 to select a slot, F10 to save, and F11 to load with the default bi
 ## RNG, retry, and scene changes
 
 - Configure a per-event plan with three distinct steps. Save between steps, consume the rest, then load repeatedly. The next step should match the saved position. Switch profiles and load again. The old profile's plan should stay inactive.
-- Enable **Auto Restore On Retry**. Save, die, retry, and repeat without saving again. After the second retry, confirm that enemies can still be defeated and restored. Turn the option back off.
+- Save mid-level, die and select Retry. Verify the level restarts from the beginning and the slot is empty. Repeat with pause-menu Retry and Quick Restart.
 - Pause and unpause after a load. Check that movement, hitboxes, and attacks resume. Leave the level, enter it again, and verify that the previous slots have been invalidated.
 - Check `BepInEx/LogOutput.log` for exceptions, failed restore phases, missing references, and coroutine restart errors.
