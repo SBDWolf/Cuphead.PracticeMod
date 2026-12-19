@@ -55,6 +55,13 @@ internal sealed class ControlsPage {
         Ui.Label(text, label, MenuTheme.FontSizeSmall, MenuTheme.Text, TextAnchor.MiddleCenter);
     }
 
+    private SearchIndex index;
+    private string section;
+
+    internal static void IndexSettings(SearchIndex index) {
+        new ControlsPage(null, 0f) { index = index }.Build();
+    }
+
     public float Build() {
         Section("Practice");
         Add("Quick Restart", Settings.QuickRestart);
@@ -92,17 +99,24 @@ internal sealed class ControlsPage {
         Add("Zoom In", Settings.CameraZoomIn);
         Add("Zoom Out", Settings.CameraZoomOut);
         Add("Reset Zoom", Settings.CameraZoomReset);
-        Refresh();
+        if (index == null) Refresh();
         return y;
     }
 
     private void Section(string title) {
+        section = title;
+        if (index != null) return;
         GameObject row = Ui.Row(content, title, MenuTheme.SectionBg, y, MenuTheme.SectionHeight);
         Ui.RowLabel(row, title, MenuTheme.FontSizeLabel, MenuTheme.WindowBg, MenuTheme.Padding, MenuTheme.Padding);
         y += MenuTheme.SectionHeight + MenuTheme.BindRowGap;
     }
 
     private void Add(string label, ConfigEntry<KeyboardShortcut> entry) {
+        if (index != null) {
+            index.Utility("Controls", section, label, label,
+                entry.Value.MainKey == KeyCode.None ? "Unbound" : Format(Keys(entry.Value)));
+            return;
+        }
         GameObject row = Ui.Row(content, label, rows.Count % 2 == 0 ? MenuTheme.RowBg : MenuTheme.RowBgAlt,
             y, MenuTheme.RowHeight);
         y += MenuTheme.RowHeight + MenuTheme.BindRowGap;

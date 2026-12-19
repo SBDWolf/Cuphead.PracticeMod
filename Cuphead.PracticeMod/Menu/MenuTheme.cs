@@ -60,6 +60,15 @@ internal static class MenuTheme {
     public static readonly float WindowWidthFraction = 0.73f;
     public static readonly float WindowHeightFraction = 0.92f;
     public static readonly float ReferenceHeight = 1080f;
+    public static readonly float SearchWidth = 300f;
+    public static readonly float SearchRowHeight = 62f;
+    public static readonly float SearchModeWidth = 86f;
+    public static readonly float SearchLoadWidth = 114f;
+    public static readonly float SearchHighlightSeconds = 2.5f;
+    public static readonly Color SearchHighlight = Accent;
+    public static readonly Color SearchField = WindowBg;
+    public static readonly Color SearchSelected = GlobalsButtonSelectedBg;
+
     public static readonly float PatternFormsWidth = 210f;
     public static readonly float HeaderHeight = 60f;
     public static readonly float DifficultyTabsHeight = 58f;

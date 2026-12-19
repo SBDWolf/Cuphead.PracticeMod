@@ -22,6 +22,8 @@ public class DebugMenuRoot : PluginComponent {
     private RectTransform windowRect;
     private Rect lastPaintedRect;
     private RngPage page;
+    private MenuSearch search;
+    private float searchRight;
     private Text titleLabel;
     private Text profileLabel;
     private Text footerStatus;
@@ -93,6 +95,7 @@ public class DebugMenuRoot : PluginComponent {
         UpdateCanvasScale();
         root.SetActive(true);
         page.Refresh();
+        search.Reset(true);
         open = true;
         ApplyMenuTimeScale();
     }
@@ -103,6 +106,7 @@ public class DebugMenuRoot : PluginComponent {
             Time.timeScale = timeScaleBeforeMenu;
             menuPausedTimeScale = false;
         }
+        search?.Reset(false);
         page?.Controls?.Cancel();
         UiTextEdit.Cancel();
         UiPasteBox.Cancel();
@@ -130,7 +134,11 @@ public class DebugMenuRoot : PluginComponent {
             }
             return;
         }
-        if (open && Input.GetKeyDown(KeyCode.Escape)) {
+        if (open && search.Tick()) {
+            ApplyMenuTimeScale();
+            return;
+        }
+        if (open && Input.GetKeyDown(KeyCode.Escape) && !UiTextEdit.IsEditing && !UiPasteBox.IsEditing) {
             Close();
             return;
         }
@@ -204,6 +212,12 @@ public class DebugMenuRoot : PluginComponent {
         // time, so the page has to rebuild for the new content width
         if (page != null) {
             page.ContentWidth = windowRect.sizeDelta.x - MenuTheme.SidebarWidth;
+            float width = Mathf.Clamp(windowRect.sizeDelta.x - searchRight - 400f, 190f, MenuTheme.SearchWidth);
+            search.Layout(width);
+            float copyRight = searchRight + width + MenuTheme.Padding;
+            Ui.PlaceRight(copyToCustomButton.gameObject, copyRight);
+            titleLabel.rectTransform.offsetMax = new Vector2(-copyRight - 180f, MenuTheme.HeaderHeight / 2f);
+            titleLabel.enabled = titleLabel.rectTransform.rect.width >= 160f;
             if (open) {
                 page.Refresh();
             }
@@ -325,7 +339,7 @@ public class DebugMenuRoot : PluginComponent {
             on => page.SetPatternForms(on));
 
         copyToCustomButton = Ui.TextButton(profiles, "CopyToCustom", "Copy to Custom", 170f, MenuTheme.ControlSize, () => page.CopyToCustom(), MenuTheme.FontSizeSmall).GetComponent<Button>();
-        Ui.PlaceRight(copyToCustomButton.gameObject, formsRight + MenuTheme.PatternFormsWidth);
+        searchRight = formsRight + MenuTheme.PatternFormsWidth + MenuTheme.Padding;
         copyToCustomButton.gameObject.SetActive(false);
 
         GameObject close = Ui.Create("Close", header.transform);
@@ -614,24 +628,28 @@ public class DebugMenuRoot : PluginComponent {
     }
 
     private void SelectStage(string stageId) {
+        search?.Reset(false);
         if (page != null && page.SelectStage(stageId)) {
             HighlightStage();
         }
     }
 
     private void SelectGlobals() {
+        search?.Reset(false);
         if (page != null && page.SelectGlobals()) {
             HighlightStage();
         }
     }
 
     private void SelectEquipment() {
+        search?.Reset(false);
         if (page != null && page.SelectEquipment()) {
             HighlightStage();
         }
     }
 
     private void SelectControls() {
+        search?.Reset(false);
         if (page != null && page.SelectControls()) {
             HighlightStage();
         }
@@ -639,7 +657,8 @@ public class DebugMenuRoot : PluginComponent {
 
     private void OnApplicationFocus(bool focused) {
         if (!focused) {
-            page?.Controls?.Cancel();
+            search?.Reset(false);
+        page?.Controls?.Cancel();
         }
     }
 
@@ -865,5 +884,19 @@ public class DebugMenuRoot : PluginComponent {
         scrollRectComponent.content = contentRect;
 
         page = new RngPage(contentRect, tabsRect, profileLabel, footerStatus, copyToCustomButton, LoadStage);
+        search = new MenuSearch(window, profileControls.transform.parent, searchRight, tabs, scroll, page, OnSearchJump);
+    }
+
+    private void OnSearchJump() {
+        if (!page.ShowingGlobals && !page.ShowingEquipment && !page.ShowingControls) {
+            foreach (StageGroup group in StageCatalog.Groups) {
+                foreach (StageDefinition stage in group.Stages) {
+                    if (stage.Id == page.SelectedStage && collapsedStageGroups.Remove(group.Label)) {
+                        RebuildSidebarStages(sidebarListRect.gameObject);
+                    }
+                }
+            }
+        }
+        HighlightStage();
     }
 }

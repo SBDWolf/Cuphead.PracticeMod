@@ -101,6 +101,99 @@ internal sealed class RngPage {
         }
     }
 
+    internal Level.Mode PreferredMode => selectedDifficulty;
+
+    internal string DescribeLoad(SearchEntry entry) {
+        string mode = SearchIndex.Labels[Array.IndexOf(SearchIndex.Modes, entry.Mode)];
+        string text = "Load " + entry.Title + " (" + mode + ")";
+        StageLoadOptions options = GetStageLoadOptions(entry.Page);
+        if (entry.Stage.DicePalace) {
+            DicePalaceLoadOptions dice = options.DicePalace;
+            text += "\nHP " + dice.Health + "   Super " + dice.SuperMeter;
+            if (entry.Page == RngSpots.DiceMainPage)
+                text += "   Spot " + DicePalaceLoadOptions.StartingSpaceLabels[dice.StartingSpace];
+        } else if (entry.Stage.OptionsKind == StageOptionsKind.Scoreboard) {
+            WinScreenLoadOptions score = options.Scoreboard;
+            text += "\n" + (score.Variant == WinScreenVariant.Boss ? "Boss" : "Run & Gun") +
+                "   Time " + score.Time + "   HP " + score.Health + "\nParries " + score.Parries +
+                "   Super " + score.SuperMeter + "   Coin " + score.GoldCoin + (score.NewBest ? "   New Best" : "");
+        } else if (entry.Stage.OptionsKind == StageOptionsKind.DiceGate) {
+            text += "\n" + (options.DiceGate.Location == DiceGateLocation.Isle1 ? "Isle 1" : "Isle 2") +
+                "   " + options.DiceGate.Passage;
+        }
+        return text;
+    }
+
+    internal void LoadResult(SearchEntry entry) {
+        if (entry.IsStage) loadStage(entry.Page, entry.Mode, GetStageLoadOptions(entry.Page));
+    }
+
+    private GameObject searchHighlight;
+
+    internal void Jump(SearchEntry entry, int form) {
+        string target = entry.Target;
+        bool header = false;
+        if (entry.Stage == null) {
+            currentPage = entry.Page == "Globals" ? PageKind.Globals :
+                entry.Page == "Controls" ? PageKind.Controls : PageKind.Equipment;
+        } else {
+            currentPage = PageKind.Stage;
+            selectedStage = entry.Page;
+            if (!entry.Stage.FixedMode.HasValue) selectedDifficulty = entry.Mode;
+            string setKey = entry.StageKey + "@" + RngSpot.ModeKey(entry.Mode);
+            if (entry.Form >= 0) {
+                expandedForms.Add(setKey + ":" + entry.Form);
+                target = "FormRow_" + setKey + "_" + entry.Form;
+            } else if (entry.Spot != null) {
+                if (Settings.EnablePatternForms.Value && form < 0) {
+                    target = "FormsStrip_" + setKey;
+                } else {
+                    string key = entry.Spot.Id;
+                    if (form >= 0) {
+                        expandedForms.Add(setKey + ":" + form);
+                        key = "form:" + setKey + ":" + form + ":" + key;
+                    }
+                    expanded.Add(key);
+                    target = "Card_" + key;
+                }
+            } else header = !entry.IsStage;
+        }
+
+        ScrollRect scroll = content.GetComponentInParent<ScrollRect>();
+        scroll.StopMovement();
+        content.anchoredPosition = Vector2.zero;
+        Refresh();
+        if (target == null) return;
+        Canvas.ForceUpdateCanvases();
+        RectTransform anchor = FindAnchor(header ? tabs : content, target);
+        if (anchor == null) return;
+        if (!header && !ShowingEquipment) {
+            float top = -content.InverseTransformPoint(anchor.TransformPoint(new Vector3(0, anchor.rect.yMax))).y;
+            float limit = Mathf.Max(0, content.rect.height - ((RectTransform)content.parent).rect.height);
+            content.anchoredPosition = new Vector2(0, Mathf.Clamp(top - MenuTheme.Padding, 0, limit));
+        }
+        searchHighlight = Ui.Create("SearchHighlight", anchor);
+        Ui.Panel(searchHighlight, MenuTheme.SearchHighlight).raycastTarget = false;
+        RectTransform mark = Ui.Rect(searchHighlight);
+        mark.anchorMin = Vector2.zero;
+        mark.anchorMax = header || ShowingEquipment ? Vector2.right : Vector2.up;
+        mark.offsetMin = Vector2.zero;
+        mark.offsetMax = (header || ShowingEquipment ? Vector2.up : Vector2.right) * MenuTheme.CaretWidth * 2f;
+    }
+
+    internal void ClearHighlight() {
+        if (searchHighlight != null) UnityEngine.Object.Destroy(searchHighlight);
+    }
+
+    private static RectTransform FindAnchor(Transform parent, string name) {
+        foreach (Transform child in parent) {
+            if (child.name == name) return (RectTransform)child;
+            RectTransform nested = FindAnchor(child, name);
+            if (nested != null) return nested;
+        }
+        return null;
+    }
+
     public bool ShowingGlobals => currentPage == PageKind.Globals;
     public ControlsPage Controls { get; private set; }
     public bool ShowingControls => currentPage == PageKind.Controls;
@@ -1632,7 +1725,7 @@ internal sealed class RngPage {
                     continue;
                 }
                 RngOption[] options = spot.Options != null ? spot.Options(mode) : null;
-                if (options != null && options.Length < 2) {
+                if (options != null && options.Length < 2 && string.IsNullOrEmpty(spot.CompoundWith)) {
                     continue;
                 }
                 spots.Add(spot);

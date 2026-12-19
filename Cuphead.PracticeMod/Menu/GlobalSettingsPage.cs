@@ -30,6 +30,13 @@ internal sealed class GlobalSettingsPage {
         this.contentWidth = contentWidth;
     }
 
+    private SearchIndex index;
+    private string section;
+
+    internal static void IndexSettings(SearchIndex index) {
+        new GlobalSettingsPage(null, 0f) { index = index }.Build();
+    }
+
     public float Build() {
         rowIndex = 0;
         float y = 0f;
@@ -86,6 +93,8 @@ internal sealed class GlobalSettingsPage {
     }
 
     private float AddSection(float y, string label) {
+        section = label;
+        if (index != null) return y;
         GameObject row = Ui.Row(content, "GlobalSection_" + label, MenuTheme.SectionBg, y, MenuTheme.SectionHeight);
         Ui.RowLabel(row, label, MenuTheme.FontSizeLabel, MenuTheme.WindowBg, MenuTheme.Padding, MenuTheme.Padding);
         return y + MenuTheme.SectionHeight + Gap;
@@ -98,6 +107,10 @@ internal sealed class GlobalSettingsPage {
     }
 
     private float AddToggle(float y, string id, ConfigEntry<bool> setting, string label) {
+        if (index != null) {
+            index.Utility("Globals", section, label, "Global_" + id);
+            return y;
+        }
         GameObject row = AddRow(y, id);
         Ui.AddCheckboxRow(row, id, label, setting.Value, on => setting.Value = on);
         return y + MenuTheme.RowHeight + 2f;
@@ -115,6 +128,10 @@ internal sealed class GlobalSettingsPage {
             return y;
         }
 
+        if (index != null) {
+            index.Utility("Globals", section, label, "Global_" + id, options.ConvertAll(value => DescribeEnum(value)).ToArray());
+            return y;
+        }
         T current = setting.Value;
         bool usesSentinel = EqualityComparer<T>.Default.Equals(current, sentinel);
         T rememberedChoice = usesSentinel ? fallback : current;
@@ -172,6 +189,10 @@ internal sealed class GlobalSettingsPage {
 
     private float AddSlider(float y, string id, ConfigEntry<float> setting, string label,
         float min, float max, float step) {
+        if (index != null) {
+            index.Utility("Globals", section, label, "Global_" + id);
+            return y;
+        }
         float initial = Mathf.Clamp(setting.Value, min, max);
         if (setting.Value != initial) {
             setting.Value = initial;
