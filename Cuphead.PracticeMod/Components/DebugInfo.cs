@@ -23,10 +23,11 @@ public class DebugInfo : PluginComponent {
     public static int onWinScreenStarFrame;
     public static int winScreenStarSkipFrameOffset;
     public static int[] winScreenStarSkipFrameList;
-    public static int spriteSwapLevelFrameCounter;
-    public static int spriteSwapOnSpriteSwapFrameCounter;
-    public static int spriteSwapOnLobberEXFrameCounter;
-    public static int spriteSwapQuadFrameOffset;
+    private static Collider2D explosionCollider;
+    private static int lastBlastTick = -1;
+    private static int quadTick;
+    private static int swapTick = -1;
+    private static int explosionTick = -1;
     public static float levelRealTime;
     public static float levelInGameTime;
     public static float levelRealTimeKingDice;
@@ -48,6 +49,11 @@ public class DebugInfo : PluginComponent {
         Init();
         InitHotkeys();
         HookHelper.ActiveSceneChanged(RefPercentage);
+        HookHelper.ActiveSceneChanged(() => {
+            quadTick = 0;
+            swapTick = explosionTick = lastBlastTick = -1;
+            explosionCollider = null;
+        });
     }
 
     private void Init() {
@@ -283,24 +289,9 @@ public class DebugInfo : PluginComponent {
                     GUILayout.Label("Jump frames: " + GameInfoHelper.jumpFrames);
                 }
 
-                if (Settings.QuadEXOffset.Value) {
-                    if (CurrentSceneName.Equals("scene_level_slime") || CurrentSceneName.Equals("scene_level_mouse")) {
-                        if (spriteSwapQuadFrameOffset < -7) {
-                            GUILayout.Label("EARLY by " + (-6 - spriteSwapQuadFrameOffset).ToString() + " frames");
-                        }
-                        if (spriteSwapQuadFrameOffset == -7) {
-                            GUILayout.Label("EARLY by " + (-6 - spriteSwapQuadFrameOffset).ToString() + " frame");
-                        }
-                        if (spriteSwapQuadFrameOffset > -7 && spriteSwapQuadFrameOffset < 0) {
-                            GUILayout.Label("HIT on frame " + (spriteSwapQuadFrameOffset + 7).ToString() + " out of 6");
-                        }
-                        if (spriteSwapQuadFrameOffset == 0) {
-                            GUILayout.Label("LATE by " + (1 + spriteSwapQuadFrameOffset).ToString() + " frame");
-                        }
-                        if (spriteSwapQuadFrameOffset > 0) {
-                            GUILayout.Label("LATE by " + (1 + spriteSwapQuadFrameOffset).ToString() + " frames");
-                        }
-                    }
+                if (Settings.QuadEXOffset.Value && swapTick >= 0 && lastBlastTick > explosionTick && explosionCollider == null &&
+                    (CurrentSceneName == "scene_level_slime" || CurrentSceneName == "scene_level_mouse")) {
+                    GUILayout.Label(QuadFeedback());
                 }
                 GUILayout.EndVertical();
                 GUILayout.FlexibleSpace();
@@ -342,6 +333,45 @@ public class DebugInfo : PluginComponent {
             GUILayout.EndArea();
             GUISetDefElements();
         }
+    }
+
+    // Collision callbacks run after FixedUpdate. Update can run between the
+    // explosion and the swap animation event even when no physics step passed.
+    private void FixedUpdate() {
+        if (PauseManager.state == PauseManager.State.Paused) {
+            return;
+        }
+        quadTick++;
+        if (explosionCollider != null) {
+            // The animation disables this collider between physics passes.
+            // Count only passes in which the explosion could hit a target.
+            if (explosionCollider.enabled && explosionCollider.gameObject.activeInHierarchy) {
+                lastBlastTick = quadTick;
+            } else {
+                explosionCollider = null;
+            }
+        }
+    }
+
+    internal static void RecordSpriteSwap() => swapTick = quadTick;
+
+    internal static void RecordLobberExplosion(WeaponArcProjectileExplosion explosion) {
+        explosionTick = quadTick;
+        lastBlastTick = -1;
+        explosionCollider = explosion.GetComponent<Collider2D>();
+    }
+
+    private static string QuadFeedback() {
+        // The old target needs a pass before the swap, the new one a pass
+        // afterwards. Seven active ticks normally give six valid gaps.
+        int window = lastBlastTick - explosionTick - 1;
+        int ticksBeforeSwap = swapTick - explosionTick;
+        if (ticksBeforeSwap >= 1 && ticksBeforeSwap <= window) {
+            return $"HIT on frame {window + 1 - ticksBeforeSwap} out of {window}";
+        }
+        bool early = ticksBeforeSwap > window;
+        int distance = early ? ticksBeforeSwap - window : 1 - ticksBeforeSwap;
+        return (early ? "EARLY" : "LATE") + " by " + distance + (distance == 1 ? " frame" : " frames");
     }
 
     private void Update() {
@@ -411,21 +441,12 @@ public class DebugInfo : PluginComponent {
             }
         }
 
-        if (spriteSwapOnLobberEXFrameCounter != 0 && spriteSwapOnSpriteSwapFrameCounter != 0) {
-            spriteSwapQuadFrameOffset = spriteSwapOnLobberEXFrameCounter - spriteSwapOnSpriteSwapFrameCounter;
-        }
-        spriteSwapLevelFrameCounter++;
-
         previousFrameWon = Level.Won;
 
         if (level?.LevelTime == 0f) {
             if (scoringData != null && scoringData.time == 0f) {
                 levelRealTimeKingDice = 0f;
                 levelInGameTimeKingDice = 0f;
-                spriteSwapLevelFrameCounter = 0;
-                spriteSwapOnSpriteSwapFrameCounter = 0;
-                spriteSwapOnLobberEXFrameCounter = 0;
-                spriteSwapQuadFrameOffset = 0;
             }
             isMinibossStartingKingDice = false;
             hasExtraIGTTickBeenHandledKingDice = false;

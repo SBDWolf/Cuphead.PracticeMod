@@ -435,21 +435,24 @@ public class Misc : PluginComponent {
     [HarmonyPatch(typeof(SlimeLevelSlime), nameof(SlimeLevelSlime.TurnBig))]
     [HarmonyPrefix]
     public static void SignalSpriteSwapSlime() {
-        DebugInfo.spriteSwapOnSpriteSwapFrameCounter = DebugInfo.spriteSwapLevelFrameCounter;
+        DebugInfo.RecordSpriteSwap();
     }
 
     [HarmonyPatch(typeof(MouseLevelBrokenCanMouse), nameof(MouseLevelBrokenCanMouse.StartPattern))]
     [HarmonyPrefix]
     public static void SignalSpriteSwapMouse() {
-        DebugInfo.spriteSwapOnSpriteSwapFrameCounter = DebugInfo.spriteSwapLevelFrameCounter;
+        DebugInfo.RecordSpriteSwap();
     }
 
     [HarmonyPatch(typeof(WeaponBouncerProjectile), nameof(WeaponBouncerProjectile.Die))]
-    [HarmonyPrefix]
-    public static void OnLobberEXExplosion(ref WeaponBouncerProjectile __instance) {
-        if (__instance.isEx) {
-            DebugInfo.spriteSwapOnLobberEXFrameCounter = DebugInfo.spriteSwapLevelFrameCounter;
-        }
+    [HarmonyILManipulator]
+    public static void OnLobberEXExplosion(ILContext il) {
+        // Observe the actual EX blast. Other weapons share its Create method.
+        ILCursor cursor = new(il);
+        cursor.GotoNext(MoveType.After, i => i.MatchCallvirt<WeaponArcProjectileExplosion>("Create") ||
+                                             i.MatchCall<WeaponArcProjectileExplosion>("Create"));
+        cursor.Emit(OpCodes.Dup);
+        cursor.Emit(OpCodes.Call, AccessTools.Method(typeof(DebugInfo), nameof(DebugInfo.RecordLobberExplosion)));
     }
 
     [HarmonyPatch(typeof(WinScreenTicker), nameof(WinScreenTicker.stars_tally_up_cr), MethodType.Enumerator)]
