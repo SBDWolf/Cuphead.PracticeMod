@@ -498,6 +498,7 @@ internal static class RngSpots {
     // Rumor Honeybottoms (the queen's phase 2 attack cycle is rolled once and walked;
     // her side re-rolls per attack; one platform row goes missing per platform row
     // generated, in the game's top-down generation order)
+    public const string BeeGuardAttackDelay = "Bee/SecurityGuard/AttackDelay";
     public const string BeeGenericPattern = "Bee/Generic/Pattern";
     public const string BeeOrbsDirection = "Bee/Generic/OrbsDirection";
     public const string BeeTrianglesDirection = "Bee/Generic/TrianglesDirection";
@@ -1344,6 +1345,11 @@ internal static class RngSpots {
     };
 
     public static readonly RngSpot[] Bee = {
+        new RngSpot(
+            BeeGuardAttackDelay, "Phase 1", "Police Bee Attack Delay", RngShape.Float, true,
+            BeeGuardAttackRange,
+            "Movement time in seconds before each bomb attack. Turns and hit pauses can affect the stopping position."
+        ) { PerEvent = true },
         new RngSpot(
             BeeGenericPattern, "Phase 2", "Overall Pattern", RngShape.StartPool, true, true,
             mode => BeeCycleOptions(mode),
@@ -3577,6 +3583,18 @@ internal static class RngSpots {
 
         BeeStatesCache[mode] = states;
         return states;
+    }
+
+    private static RngFloatRange BeeGuardAttackRange(Level.Mode mode) {
+        foreach (var state in BeeStatesFor(mode)) {
+            if (state.stateName != LevelProperties.Bee.States.Main) continue;
+            MinMax range = state.securityGuard.attackDelay;
+            return new RngFloatRange(range.min, range.max, 0.01f, (range.min + range.max) * 0.5f);
+        }
+        // Same bounds across all four versions if the state lookup is unavailable.
+        if (mode == Level.Mode.Easy) return new RngFloatRange(1.5f, 3.3f, 0.01f, 2.4f);
+        if (mode == Level.Mode.Hard) return new RngFloatRange(1.4f, 2.7f, 0.01f, 2.05f);
+        return new RngFloatRange(1.8f, 3f, 0.01f, 2.4f);
     }
 
     /// <summary>One option per entry of the queen's phase 2 attack cycle.</summary>

@@ -12,6 +12,18 @@ internal class BeePatternSelector : PluginComponent {
 
     private static Level.Mode Mode => Level.ScoringData.difficulty;
 
+    // Each move rolls a duration once. Vanilla movement, turns and hit pauses
+    // determine the position where the guard stops to throw the bomb.
+    [HarmonyPatch(typeof(BeeLevelSecurityGuard), "move_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void GuardAttackDelayManipulator(ILContext il) {
+        ILCursor cursor = new(il);
+        cursor.GotoNext(MoveType.After,
+            i => (i.OpCode == OpCodes.Ldfld || i.OpCode == OpCodes.Ldflda) && i.Operand.ToString().Contains("::attackDelay"),
+            i => (i.OpCode == OpCodes.Call || i.OpCode == OpCodes.Callvirt) && i.Operand.ToString().Contains("MinMax::RandomFloat"));
+        cursor.EmitDelegate<Func<float, float>>(rolled => RngState.Float(RngSpots.BeeGuardAttackDelay, Mode, rolled));
+    }
+
     // The queen's phase 2 attack cycle is decided once per fight when the level's State
     // objects are constructed, and NextPattern only walks an index forward from there.
     // The cycle start is resolved up-front against the fight's own first Generic state
