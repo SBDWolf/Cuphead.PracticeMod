@@ -376,6 +376,7 @@ internal static class RngSpots {
 
     // The Root Pack — Carrot phase
     public const string VeggiesCarrotCount = "Veggies/Carrot/Count";
+    public const string VeggiesCarrotPosition = "Veggies/Carrot/Position";
     public const string VeggiesCarrotIdleDelay = "Veggies/Carrot/IdleDelay";
 
     // The Root Pack — Onion phase (the fight skips the onion on Simple)
@@ -871,6 +872,11 @@ internal static class RngSpots {
             VeggiesCarrotCount, "Carrot", "Carrots Per Round", RngShape.Choice, true, false,
             mode => VeggiesCarrotCountOptions(mode),
             "How many homing carrots each mind-meld barrage sends out. The game rolls this per round."
+        ) { PerEvent = true },
+        new RngSpot(
+            VeggiesCarrotPosition, "Carrot", "Carrot Position", RngShape.Choice, true, false,
+            mode => Fixed("Outermost", "Outer", "Inner", "Innermost"),
+            "Distance from center for each homing carrot. Sides alternate and the plan continues across rounds."
         ) { PerEvent = true },
         new RngSpot(
             VeggiesCarrotIdleDelay, "Carrot", "Carrot Hesitation", RngShape.Float, true,

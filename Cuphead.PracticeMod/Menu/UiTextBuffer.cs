@@ -43,6 +43,11 @@ internal sealed class UiTextBuffer {
         preferredColumn = null;
     }
 
+    public void Clear() {
+        text = string.Empty;
+        MoveTo(0);
+    }
+
     public void Insert(string value) {
         if (string.IsNullOrEmpty(value) || caretIndex >= maxCharacters) {
             return;

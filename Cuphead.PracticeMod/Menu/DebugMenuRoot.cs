@@ -106,6 +106,7 @@ public class DebugMenuRoot : PluginComponent {
             Time.timeScale = timeScaleBeforeMenu;
             menuPausedTimeScale = false;
         }
+        UiFormName.Finish(true);
         search?.Reset(false);
         page?.Controls?.Cancel();
         UiTextEdit.Cancel();
@@ -132,6 +133,11 @@ public class DebugMenuRoot : PluginComponent {
             } else {
                 Open();
             }
+            return;
+        }
+        if (open && UiFormName.Tick()) {
+            ApplyMenuTimeScale();
+            UiCaret.Tick();
             return;
         }
         if (open && search.Tick()) {
@@ -657,7 +663,8 @@ public class DebugMenuRoot : PluginComponent {
 
     private void OnApplicationFocus(bool focused) {
         if (!focused) {
-            search?.Reset(false);
+            UiFormName.Finish(true);
+        search?.Reset(false);
         page?.Controls?.Cancel();
         }
     }

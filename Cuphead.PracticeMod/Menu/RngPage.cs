@@ -86,6 +86,7 @@ internal sealed class RngPage {
     }
 
     public void Refresh() {
+        UiFormName.Finish(true);
         UpdateProfileHeader();
         RebuildTabs();
         RebuildContent();
@@ -1710,7 +1711,7 @@ internal sealed class RngPage {
         private sealed class FormRow {
             public int Index;
             public UiSliderField Slider;
-            public Text NameLabel;
+            public Text PinsHeader;
             public Text SummaryLabel;
         }
 
@@ -1884,7 +1885,12 @@ internal sealed class RngPage {
             nameRect.pivot = new Vector2(0f, 0.5f);
             nameRect.offsetMin = new Vector2(84f, 5f);
             nameRect.offsetMax = new Vector2(-490f, 30f);
-            Text nameLabel = Ui.Label(nameGo, form.Name, MenuTheme.FontSizeLabel, MenuTheme.Text, TextAnchor.MiddleLeft);
+            FormRow rowState = new FormRow();
+            new UiFormName(nameGo, form.Name, form.Enabled, name => {
+                RngProfiles.RenameForm(stageId, mode, captured, name);
+                if (rowState.PinsHeader != null) rowState.PinsHeader.text = PinsTitle(form);
+                return form.Name;
+            });
 
             GameObject summaryGo = Ui.Create("Summary", row.transform);
             RectTransform summaryRect = Ui.Rect(summaryGo);
@@ -1895,9 +1901,7 @@ internal sealed class RngPage {
             summaryRect.offsetMax = new Vector2(-490f, -5f);
             Text summaryLabel = Ui.Label(summaryGo, Summarize(form), MenuTheme.FontSizeSmall, MenuTheme.TextDim, TextAnchor.MiddleLeft);
 
-            FormRow rowState = new FormRow();
             rowState.Index = index;
-            rowState.NameLabel = nameLabel;
             rowState.SummaryLabel = summaryLabel;
             rowState.Slider = UiSliderField.Create(
                 row.transform, "Weight", 340f, 36f,
@@ -1918,10 +1922,6 @@ internal sealed class RngPage {
 
             GameObject delete = Ui.TextButton(row.transform, "Delete", "x", 32f, 32f, () => DeleteForm(set, index), MenuTheme.FontSizeSmall);
             Ui.PlaceRight(delete, 12f);
-
-            if (!form.Enabled) {
-                nameLabel.color = MenuTheme.TextDim;
-            }
 
             rows.Add(rowState);
             return y + 62f + 2f;
@@ -1967,11 +1967,19 @@ internal sealed class RngPage {
 
         // ---- per-form assignment editor ------------------------------------
 
+        private static string PinsTitle(RngForm form) =>
+            "Pins for " + form.Name + " (unset spots stay naturally random)";
+
         private float BuildAssignments(RectTransform content, RngFormSet set, int formIndex, float y) {
             RngForm form = set.Forms[formIndex];
 
             GameObject head = Ui.Row(content, "FormEdit_" + setKey + "_" + formIndex, MenuTheme.CardBg, y, 24f);
-            Ui.RowLabel(head, "Pins for this form (unset spots stay naturally random)", MenuTheme.FontSizeSmall, MenuTheme.TextDim, 28f, 0f);
+            Text pins = Ui.RowLabel(head, PinsTitle(form), MenuTheme.FontSizeSmall, MenuTheme.TextDim, 28f, 0f);
+            pins.rectTransform.sizeDelta += Vector2.up * 24f;
+            pins.resizeTextForBestFit = true;
+            pins.resizeTextMinSize = MenuTheme.FontSizeTiny;
+            pins.resizeTextMaxSize = MenuTheme.FontSizeSmall;
+            rows[formIndex].PinsHeader = pins;
             y += 24f;
 
             string lastPhase = null;

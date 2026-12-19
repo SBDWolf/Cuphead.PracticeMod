@@ -66,6 +66,9 @@ internal static class MenuTheme {
     public static readonly float SearchLoadWidth = 114f;
     public static readonly float SearchHighlightSeconds = 2.5f;
     public static readonly Color SearchHighlight = Accent;
+    public static readonly Color TextSelection = GlobalsButtonSelectedBg;
+    public static readonly Color FormNameEditing = WindowBg;
+    public static readonly float RenameButtonWidth = 82f;
     public static readonly Color SearchField = WindowBg;
     public static readonly Color SearchSelected = GlobalsButtonSelectedBg;
 

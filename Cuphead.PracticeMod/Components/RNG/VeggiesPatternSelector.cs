@@ -33,6 +33,40 @@ internal class VeggiesPatternSelector : PluginComponent {
         }
     }
 
+    // GetHomingRoot rolls once per damaging carrot, then mirrors the parent for the
+    // next spawn. Leave that flip and the independent background animation untouched.
+    [HarmonyPatch(typeof(VeggiesLevelCarrot), "GetHomingRoot")]
+    [HarmonyILManipulator]
+    private static void CarrotPositionManipulator(ILContext il) {
+        ILCursor cursor = new(il);
+        cursor.GotoNext(MoveType.After, i => i.OpCode == OpCodes.Call &&
+            i.Operand.ToString().Contains("UnityEngine.Random::Range(System.Int32,System.Int32)"));
+        cursor.Emit(OpCodes.Ldarg_0);
+        cursor.Emit(OpCodes.Ldfld, AccessTools.Field(typeof(VeggiesLevelCarrot), "homingRoots"));
+        cursor.EmitDelegate<Func<int, Transform[], int>>(CarrotPosition);
+    }
+
+    private static int CarrotPosition(int rolled, Transform[] roots) {
+        if (roots.Length != 4) return rolled;
+        // Both the vanilla fallback and the plan use distance ranks, not child indices.
+        int vanillaRank = CarrotRank(roots, rolled);
+        int rank = RngState.Index(RngSpots.VeggiesCarrotPosition, Mode, vanillaRank, roots.Length, false);
+        if (rank == vanillaRank) return rolled;
+        for (int i = 0; i < roots.Length; i++) {
+            if (CarrotRank(roots, i) == rank) return i;
+        }
+        return rolled;
+    }
+
+    private static int CarrotRank(Transform[] roots, int index) {
+        float distance = Mathf.Abs(roots[index].localPosition.x);
+        int farther = 0;
+        foreach (Transform root in roots) {
+            if (Mathf.Abs(root.localPosition.x) > distance) farther++;
+        }
+        return farther;
+    }
+
     // The hesitation between a carrot barrage and the ring volley that follows it is
     // rolled once per round in rings_cr.
     [HarmonyPatch(typeof(VeggiesLevelCarrot), "rings_cr", MethodType.Enumerator)]

@@ -19,7 +19,7 @@ internal sealed class MenuSearch {
     private List<SearchResult> results = new();
     private UiTextBuffer buffer = new("", 100, false);
     private int selected, first, filter, visible;
-    private bool focused;
+    private bool focused, selectAll;
     private float highlightUntil;
     private bool formsEnabled;
     private string profile, lastDestination;
@@ -86,6 +86,7 @@ internal sealed class MenuSearch {
     public void Reset(bool focus) {
         buffer = new UiTextBuffer("", 100, false);
         focused = focus;
+        selectAll = false;
         lastDestination = null;
         filter = first = selected = 0;
         Show(false);
@@ -102,26 +103,17 @@ internal sealed class MenuSearch {
 
     private void DrawInput() {
         clear.SetActive(buffer.Length > 0);
-        caret.SetEditing(focused);
+        if (!focused) selectAll = false;
         string value = buffer.Text;
         int pos = buffer.CaretIndex;
         if (!focused && !Showing && value.Length > 0) {
             value = "Back to results  /  " + value;
             pos = 0;
         }
-        float width = Mathf.Max(1, input.rectTransform.rect.width - 4f);
-        while (pos > 0 && UiCaret.MeasureText(input, value.Substring(0, pos)) > width) {
-            value = value.Substring(1);
-            pos--;
-        }
-        while (value.Length > pos && UiCaret.MeasureText(input, value) > width)
-            value = value.Substring(0, value.Length - 1);
-        input.text = buffer.Length == 0 ? "Search (Ctrl+F)" : value;
+        field.GetComponent<Image>().color = selectAll ? MenuTheme.TextSelection : MenuTheme.SearchField;
+        UiSingleLine.Draw(input, caret, value, pos, focused && !selectAll);
+        if (buffer.Length == 0) input.text = "Search (Ctrl+F)";
         input.color = buffer.Length == 0 ? MenuTheme.TextDim : focused ? MenuTheme.Text : MenuTheme.Accent;
-        if (focused) {
-            caret.PositionSingleLine(input, value, pos);
-            caret.ResetBlink();
-        }
     }
 
     private void Find(bool resume) {
@@ -219,20 +211,12 @@ internal sealed class MenuSearch {
             }
         }
         string before = buffer.Text;
-        int oldPos = buffer.CaretIndex;
-        if (Input.GetKeyDown(KeyCode.LeftArrow)) buffer.MoveLeft();
-        if (Input.GetKeyDown(KeyCode.RightArrow)) buffer.MoveRight();
-        if (Input.GetKeyDown(KeyCode.Home)) buffer.MoveToDocumentStart();
-        if (Input.GetKeyDown(KeyCode.End)) buffer.MoveToDocumentEnd();
-        if (Input.GetKeyDown(KeyCode.Backspace)) buffer.Backspace();
-        if (Input.GetKeyDown(KeyCode.Delete)) buffer.Delete();
-        string typed = ctrl ? (Input.GetKeyDown(KeyCode.V) ? GUIUtility.systemCopyBuffer : "") : Input.inputString;
-        foreach (char c in typed ?? "") if (!char.IsControl(c)) buffer.Insert(c.ToString());
+        bool changed = UiSingleLine.Edit(buffer, ref selectAll);
         if (before != buffer.Text) {
             if (buffer.Length == 0) Reset(true);
             else Find(false);
         }
-        if (before != buffer.Text || oldPos != buffer.CaretIndex) DrawInput();
+        if (changed) DrawInput();
         return false;
     }
 

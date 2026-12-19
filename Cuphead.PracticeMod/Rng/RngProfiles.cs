@@ -417,6 +417,16 @@ internal static class RngProfiles {
         return set.Forms.Count - 1;
     }
 
+    // A name is display metadata. Saving it must not restart the current fight's RNG session.
+    public static void RenameForm(string stageId, Level.Mode mode, int index, string name) {
+        RngFormSet set = GetFormSet(stageId, mode);
+        if (set == null || Active.ReadOnly || index < 0 || index >= set.Forms.Count || name == null) return;
+        name = name.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (name.Length == 0 || name == set.Forms[index].Name) return;
+        set.Forms[index].Name = name;
+        Save();
+    }
+
     public static void DeleteForm(string stageId, Level.Mode mode, int index) {
         RngFormSet set = GetFormSet(stageId, mode);
         if (set == null || index < 0 || index >= set.Forms.Count) {
