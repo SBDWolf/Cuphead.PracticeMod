@@ -144,6 +144,8 @@ internal static class Ui {
 internal sealed class UiCheck {
     private GameObject root;
     private Image fill;
+    private Color fillColor;
+    public bool AllowUncheck { get; set; } = true;
     private Button button;
     private bool value;
     private Action<bool> onChanged;
@@ -152,23 +154,25 @@ internal sealed class UiCheck {
         get { return root; }
     }
 
-    public static UiCheck Create(Transform parent, string name, float size, bool value, Action<bool> onChanged) {
+    public static UiCheck Create(Transform parent, string name, float size, bool value, Action<bool> onChanged,
+        Color? background = null, Color? fillColor = null) {
         UiCheck check = new UiCheck();
         check.value = value;
         check.onChanged = onChanged;
+        check.fillColor = fillColor ?? MenuTheme.Accent;
 
         check.root = Ui.Create(name, parent);
         Ui.Rect(check.root).sizeDelta = new Vector2(size, size);
-        Ui.Panel(check.root, MenuTheme.ButtonBg);
+        Ui.Panel(check.root, background ?? MenuTheme.ButtonBg);
 
         GameObject fillGo = Ui.Create("Fill", check.root.transform);
         Ui.Stretch(fillGo);
-        check.fill = Ui.Panel(fillGo, MenuTheme.Accent);
+        check.fill = Ui.Panel(fillGo, check.fillColor);
         RectTransform fillRect = Ui.Rect(fillGo);
         fillRect.offsetMin = new Vector2(4f, 4f);
         fillRect.offsetMax = new Vector2(-4f, -4f);
 
-        check.button = Ui.MakeButton(check.root, check.Toggle, MenuTheme.ButtonBg);
+        check.button = Ui.MakeButton(check.root, check.Toggle, background ?? MenuTheme.ButtonBg);
         check.Refresh();
         return check;
     }
@@ -185,7 +189,9 @@ internal sealed class UiCheck {
     }
 
     private void Toggle() {
-        Set(!value);
+        if (!value || AllowUncheck) {
+            Set(!value);
+        }
     }
 
     private void Refresh() {
@@ -201,7 +207,7 @@ internal sealed class UiCheck {
             button.interactable = interactable;
         }
         if (fill != null) {
-            fill.color = interactable ? MenuTheme.Accent : MenuTheme.TextDim;
+            fill.color = interactable ? fillColor : MenuTheme.TextDim;
         }
     }
 }

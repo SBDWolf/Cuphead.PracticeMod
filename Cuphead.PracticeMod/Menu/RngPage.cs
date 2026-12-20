@@ -1107,7 +1107,6 @@ internal sealed class RngPage {
                 }
 
                 // the cycle as a radio list: "Random" plus one row per entry in order
-                y = RngCardUi.AddRadioRow(content, blockKey, 0, "Random", -1, value, picked => SetRadioBlock(captured, picked), y);
                 y = RngCardUi.AddRadioOptions(content, blockKey, options, value, picked => SetRadioBlock(captured, picked), y);
                 y += 4f;
             }
@@ -1288,11 +1287,10 @@ internal sealed class RngPage {
             y = RngCardUi.AddGroupLabel(content, expansionKey + "_TypeLabel", secondaryGroupLabel, y);
             if (selectedOrder < 0) {
                 // no order pinned: the first attack cannot deviate from the game's own roll
-                y = RngCardUi.AddRadioRow(content, expansionKey + "_Type", 0, "Random", -1, -1, SelectType, y);
+                y = RngCardUi.AddRandomRadioRow(content, expansionKey + "_Type", y);
             } else {
                 RngOption[] typeOptions = typeOptionsFor(mode, selectedOrder);
                 int selectedType = typeBinding.Selected();
-                y = RngCardUi.AddRadioRow(content, expansionKey + "_Type", 0, "Random", -1, selectedType, SelectType, y);
                 y = RngCardUi.AddRadioOptions(content, expansionKey + "_Type", typeOptions, selectedType, SelectType, y);
             }
 
@@ -1513,10 +1511,9 @@ internal sealed class RngPage {
             // starting-UFO part: a plain radio list, locked to random while the pattern is
             y = RngCardUi.AddGroupLabel(content, blockKey + "_StartLabel", secondary.CompoundSecondaryLabel ?? "Start", y);
             if (primaryRandom) {
-                y = RngCardUi.AddRadioRow(content, blockKey, 0, "Random", -1, -1, null, y);
+                y = RngCardUi.AddRandomRadioRow(content, blockKey, y);
             } else {
                 RngOption[] startOptions = startOptionsFor(mode, primaryValue);
-                y = RngCardUi.AddRadioRow(content, blockKey, 0, "Random", -1, secondaryValue, value => SetBlockSecondary(captured, value), y);
                 y = RngCardUi.AddRadioOptions(content, blockKey, startOptions, secondaryValue, value => SetBlockSecondary(captured, value), y);
             }
 

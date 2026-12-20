@@ -115,15 +115,15 @@ internal static class RngCardUi {
         return y + height;
     }
 
-    public static float AddRadioRow(RectTransform content, string key, int rowIndex,
-        string label, int value, int selected, Action<int> onSelect, float y,
-        bool selectable = true) {
-        return AddRadioRowCore(content, key, rowIndex, null, null, label, value,
-            selected, onSelect, y, selectable);
+    public static float AddRandomRadioRow(RectTransform content, string key, float y,
+        int selected = -1, Action<int> onSelect = null) {
+        return AddRadioRowCore(content, key, 0, null, null, "Random", -1,
+            selected, onSelect, y, true, isRandom: true);
     }
 
     public static float AddRadioOptions(RectTransform content, string key, RngOption[] options,
         int selected, Action<int> onSelect, float y, bool useOptionValues = true) {
+        y = AddRandomRadioRow(content, key, y, selected, onSelect);
         float[] widths = MeasureColumnWidths(content, options);
         for (int i = 0; i < options.Length; i++) {
             RngOption option = options[i];
@@ -134,9 +134,9 @@ internal static class RngCardUi {
         return y;
     }
 
-    public static float AddRadioRowCore(RectTransform content, string key, int rowIndex,
+    private static float AddRadioRowCore(RectTransform content, string key, int rowIndex,
         string[] columns, float[] columnWidths, string label, int value, int selected,
-        Action<int> onSelect, float y, bool selectable) {
+        Action<int> onSelect, float y, bool selectable, bool isRandom = false) {
         GameObject row = Ui.Row(content, "Card_" + key + "_Opt" + rowIndex,
             rowIndex % 2 == 0 ? MenuTheme.RowBg : MenuTheme.RowBgAlt, y, 40f);
         int captured = value;
@@ -145,7 +145,9 @@ internal static class RngCardUi {
                 if (onSelect != null) {
                     onSelect(on ? captured : -1);
                 }
-            });
+            }, isRandom ? MenuTheme.RadioRandomBox : MenuTheme.ButtonBg,
+            isRandom ? MenuTheme.RadioRandomFill : MenuTheme.Accent);
+        check.AllowUncheck = !isRandom;
         if (!selectable) {
             check.SetInteractable(false);
         }
@@ -159,7 +161,7 @@ internal static class RngCardUi {
         labelRect.offsetMin = new Vector2(46f, 0f);
         labelRect.offsetMax = new Vector2(-MenuTheme.Padding, 0f);
 
-        Color color = selectable ? MenuTheme.Text : MenuTheme.TextDim;
+        Color color = isRandom ? MenuTheme.RadioRandomText : selectable ? MenuTheme.Text : MenuTheme.TextDim;
         if (columns != null && columnWidths != null && columns.Length > 1) {
             float x = 0f;
             for (int c = 0; c < columns.Length; c++) {
