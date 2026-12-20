@@ -155,15 +155,16 @@ internal sealed class UiCheck {
     }
 
     public static UiCheck Create(Transform parent, string name, float size, bool value, Action<bool> onChanged,
-        Color? background = null, Color? fillColor = null) {
+        bool randomStyle = false) {
         UiCheck check = new UiCheck();
         check.value = value;
         check.onChanged = onChanged;
-        check.fillColor = fillColor ?? MenuTheme.Accent;
+        check.fillColor = randomStyle ? MenuTheme.RandomCheckFill : MenuTheme.Accent;
+        Color background = randomStyle ? MenuTheme.RandomCheckBox : MenuTheme.ButtonBg;
 
         check.root = Ui.Create(name, parent);
         Ui.Rect(check.root).sizeDelta = new Vector2(size, size);
-        Ui.Panel(check.root, background ?? MenuTheme.ButtonBg);
+        Ui.Panel(check.root, background);
 
         GameObject fillGo = Ui.Create("Fill", check.root.transform);
         Ui.Stretch(fillGo);
@@ -172,7 +173,7 @@ internal sealed class UiCheck {
         fillRect.offsetMin = new Vector2(4f, 4f);
         fillRect.offsetMax = new Vector2(-4f, -4f);
 
-        check.button = Ui.MakeButton(check.root, check.Toggle, background ?? MenuTheme.ButtonBg);
+        check.button = Ui.MakeButton(check.root, check.Toggle, background);
         check.Refresh();
         return check;
     }

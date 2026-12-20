@@ -145,8 +145,7 @@ internal static class RngCardUi {
                 if (onSelect != null) {
                     onSelect(on ? captured : -1);
                 }
-            }, isRandom ? MenuTheme.RadioRandomBox : MenuTheme.ButtonBg,
-            isRandom ? MenuTheme.RadioRandomFill : MenuTheme.Accent);
+            }, randomStyle: isRandom);
         check.AllowUncheck = !isRandom;
         if (!selectable) {
             check.SetInteractable(false);
@@ -161,7 +160,7 @@ internal static class RngCardUi {
         labelRect.offsetMin = new Vector2(46f, 0f);
         labelRect.offsetMax = new Vector2(-MenuTheme.Padding, 0f);
 
-        Color color = isRandom ? MenuTheme.RadioRandomText : selectable ? MenuTheme.Text : MenuTheme.TextDim;
+        Color color = isRandom ? MenuTheme.RandomCheckText : selectable ? MenuTheme.Text : MenuTheme.TextDim;
         if (columns != null && columnWidths != null && columns.Length > 1) {
             float x = 0f;
             for (int c = 0; c < columns.Length; c++) {

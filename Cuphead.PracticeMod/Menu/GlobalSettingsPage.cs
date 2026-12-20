@@ -50,7 +50,7 @@ internal sealed class GlobalSettingsPage {
 
         y = AddSection(y, "Gameplay");
         y = AddSentinelEnum(y, "LobberExCrit", GuaranteeLobberExCrit, "Lobber EX Crit",
-            LobberCritSettings.Random, lastLobberChoice, value => lastLobberChoice = value, "Random?");
+            LobberCritSettings.Random, lastLobberChoice, value => lastLobberChoice = value, "Random?", randomStyle: true);
         y = AddSlider(y, "DamageMultiplier", DamageMultiplier, "Damage Multiplier", 0f, 10000f, 1f);
         y = AddToggle(y, "AllowRecollectCoins", AllowRecollectCoins, "Allow Recollect Coins");
         y = AddToggle(y, "LoopLastScene", LoopLastScene, "Loop Last Scene");
@@ -117,7 +117,7 @@ internal sealed class GlobalSettingsPage {
     }
 
     private float AddSentinelEnum<T>(float y, string id, ConfigEntry<T> setting, string label,
-        T sentinel, T fallback, Action<T> remember, string sentinelLabel) where T : struct, IConvertible {
+        T sentinel, T fallback, Action<T> remember, string sentinelLabel, bool randomStyle = false) where T : struct, IConvertible {
         List<T> options = new List<T>();
         foreach (T value in (T[])Enum.GetValues(typeof(T))) {
             if (!EqualityComparer<T>.Default.Equals(value, sentinel)) {
@@ -157,14 +157,15 @@ internal sealed class GlobalSettingsPage {
                 if (cycle != null) {
                     cycle.SetInteractable(!on);
                 }
-            });
+            }, randomStyle: randomStyle);
         Ui.PlaceRight(sentinelCheck.Root, MenuTheme.Padding + CycleWidth + SentinelLabelWidth + 10f);
 
         GameObject sentinelLabelGo = Ui.Create("SentinelLabel", row.transform);
         Ui.PlaceRight(sentinelLabelGo, MenuTheme.Padding + CycleWidth + 8f);
         RectTransform sentinelLabelRect = Ui.Rect(sentinelLabelGo);
         sentinelLabelRect.sizeDelta = new Vector2(SentinelLabelWidth, 24f);
-        Ui.Label(sentinelLabelGo, sentinelLabel, MenuTheme.FontSizeSmall, MenuTheme.TextDim, TextAnchor.MiddleRight);
+        Ui.Label(sentinelLabelGo, sentinelLabel, MenuTheme.FontSizeSmall,
+            randomStyle ? MenuTheme.RandomCheckText : MenuTheme.TextDim, TextAnchor.MiddleRight);
 
         cycle = UiCycle.Create(row.transform, id + "_Cycle", CycleWidth, MenuTheme.ControlSize,
             DescribeEnum(rememberedChoice), () => Cycle(-1), () => Cycle(1));

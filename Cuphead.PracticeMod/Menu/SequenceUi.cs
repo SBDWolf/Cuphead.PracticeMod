@@ -292,9 +292,9 @@ internal static class SequenceUi {
     }
 
     public static UiCheck AddRandomCheckbox(GameObject row, bool isRandom, Action<bool> onChanged) {
-        UiCheck check = UiCheck.Create(row.transform, "Random", MenuTheme.CheckSize, isRandom, onChanged);
+        UiCheck check = UiCheck.Create(row.transform, "Random", MenuTheme.CheckSize, isRandom, onChanged, randomStyle: true);
         Ui.PlaceLeft(check.Root, 12f);
-        Ui.RowLabel(row, "Random", MenuTheme.FontSizeSmall, MenuTheme.TextDim, 46f, 610f);
+        Ui.RowLabel(row, "Random", MenuTheme.FontSizeSmall, MenuTheme.RandomCheckText, 46f, 610f);
         return check;
     }
 

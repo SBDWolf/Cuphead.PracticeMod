@@ -27,10 +27,10 @@ internal static class MenuTheme {
     public static readonly Color Warning = new Color(0.90f, 0.38f, 0.10f);   // non-vanilla configuration warnings
     public static readonly Color ButtonBg = new Color(0.24f, 0.24f, 0.30f);
     public static readonly Color DisabledButtonBg = new Color(0.18f, 0.18f, 0.22f);
-    // Random at the top of radio lists. The row keeps its normal background.
-    public static readonly Color RadioRandomText = new Color(0.54f, 0.84f, 1.00f);
-    public static readonly Color RadioRandomBox = new Color(0.16f, 0.32f, 0.44f);
-    public static readonly Color RadioRandomFill = RadioRandomText;
+    // Random checkboxes on radio lists, cyclers and sliders. Row backgrounds stay unchanged.
+    public static readonly Color RandomCheckText = new Color(0.54f, 0.84f, 1.00f);
+    public static readonly Color RandomCheckBox = new Color(0.16f, 0.32f, 0.44f);
+    public static readonly Color RandomCheckFill = RandomCheckText;
     public static readonly Color GlobalsButtonBg = new Color(0.16f, 0.28f, 0.36f);
     public static readonly Color GlobalsButtonSelectedBg = new Color(0.20f, 0.45f, 0.58f);
     // Controls page: backgrounds of the shortcut buttons and legend.
