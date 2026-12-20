@@ -838,78 +838,78 @@ internal static class RngSpots {
         new RngSpot(
             FrogsPhase1PatternStart, "Phase 1", "Overall Pattern", RngShape.StartPool, true, true,
             mode => FrogsStatePatterns(mode),
-            "Which attack the fight's fixed cycle begins with. The game rolls a start position, then repeats the cycle in order. Simple and Regular list the two attacks in opposite order."
+            "Which attack phase 1 starts with."
         ),
         new RngSpot(
             FrogsPhase1FirefliesPattern, "Phase 1", "Fireflies Pattern", RngShape.Choice, true, false,
             mode => FrogsFirefliesOptions(mode),
-            "Every fireflies volley rolls one of these fly sequences independently. Naming: S = the frog spits a batch of fireflies, D = a wait (the legacy setting's names)."
+            "Firefliees pattern spat out by Croaks. Dashes in-between numbers signify a delay."
         ) { PerEvent = true },
         new RngSpot(
-            FrogsFinalSlotMode, "Final", "Slot Attack", RngShape.Choice, true, false,
+            FrogsFinalSlotMode, "Final", "Slot Machine Attack", RngShape.Choice, true, false,
             mode => Fixed("Snakes", "Tigers", "Bulls"),
-            "The slot machine rolls one of the three attacks every time it spins. The charm-triggered demon attack is not part of this roll and stays vanilla."
+            "Which attack gets rolled from the slot machine."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
         new RngSpot(
-            FrogsFinalBisonLaserSide, "Final", "Bulls Laser Side", RngShape.Choice, true, false,
+            FrogsFinalBisonLaserSide, "Final", "Bulls Flame Side", RngShape.Choice, true, false,
             mode => Fixed("Up", "Down"),
-            "Every bison laser rolls its side independently, and the plan restarts each time a Bulls attack begins. The game still forces a flip after three identical lasers."
+            "The flame sequence for the slot machine's Bulls attack. The first disc is always a fixed upward flame. NOTE: after three consecutive flame directions, the game will force a flame in the opposite one."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy }
     };
 
     public static readonly RngSpot[] Slime = {
         new RngSpot(
-            SlimeJumpCount, "Phase 1", "Jumps Per Volley", RngShape.Choice, true, false,
+            SlimeJumpCount, "Phase 1", "Jumps per round", RngShape.Choice, true, false,
             mode => Numbered(5, 3),
-            "How many jumps the attack lasts before a punch. The game rolls this per volley."
+            "How many times Goopy will jump before a sneeze."
         ) { PerEvent = true },
         new RngSpot(
-            SlimeJumpPatternStart, "Phase 1", "Jump Pattern Start", RngShape.Choice, true, false,
+            SlimeJumpPatternStart, "Phase 1", "Goopy action", RngShape.Choice, true, false,
             mode => SlimeJumpOptions(mode),
-            "Each round of jumps rolls a fresh start position inside the fixed cycle, then plays the cycle from there. H = high, L = low, R = a random-height jump."
+            "Which action phase 1 starts with."
         ) { PerEvent = true, Badge = RngBadgeKind.CyclePerRound, RadioPlan = true }
     };
 
     public static readonly RngSpot[] Veggies = {
         new RngSpot(
-            VeggiesCarrotCount, "Carrot", "Carrots Per Round", RngShape.Choice, true, false,
+            VeggiesCarrotCount, "Carrot", "Minicarrots Per Round", RngShape.Choice, true, false,
             mode => VeggiesCarrotCountOptions(mode),
-            "How many homing carrots each mind-meld barrage sends out. The game rolls this per round."
+            "How many homing carrots are sent out each round."
         ) { PerEvent = true },
         new RngSpot(
-            VeggiesCarrotPosition, "Carrot", "Carrot Position", RngShape.Choice, true, false,
+            VeggiesCarrotPosition, "Carrot", "Minicarrot Position", RngShape.Choice, true, false,
             mode => Fixed("Outermost", "Outer", "Inner", "Innermost"),
-            "Distance from center for each homing carrot. Sides alternate and the plan continues across rounds."
+            "Distance from center for each homing carrot. Sides alternate every carrot."
         ) { PerEvent = true },
         new RngSpot(
-            VeggiesCarrotIdleDelay, "Carrot", "Carrot Hesitation", RngShape.Float, true,
+            VeggiesCarrotIdleDelay, "Carrot", "Beam Delay", RngShape.Float, true,
             mode => VeggiesCarrotIdleRange(mode),
-            "The wait between a carrot barrage and the ring attack that follows it. Rolled per round."
+            "The delay between a round of minicarrots and the beam volleys."
         ) { PerEvent = true },
         new RngSpot(
-            VeggiesOnionTearPattern, "Onion", "Tear Pattern", RngShape.Choice, true, false,
+            VeggiesOnionTearPattern, "Onion", "Tear Position Pattern", RngShape.Choice, true, false,
             mode => VeggiesTearPatternOptions(mode),
-            "One tear volley pattern is rolled per crying round and shared by both sides; it then cycles for the whole round."
+            "For each crying round, a tear position pattern is selected. It is also mirrored on the opposite side."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
         new RngSpot(
             VeggiesOnionTearDelayLeft, "Onion", "Tear Delay (Left)", RngShape.Float, true,
             mode => new RngFloatRange(0.3f, 0.7f, 0.05f, 0.5f),
-            "The wait before each tear in the left stream. The game re-rolls it after every tear."
+            "The delay before each tear in the left side of the screen."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
         new RngSpot(
             VeggiesOnionTearDelayRight, "Onion", "Tear Delay (Right)", RngShape.Float, true,
             mode => new RngFloatRange(0.3f, 0.7f, 0.05f, 0.5f),
-            "The wait before each tear in the right stream. The game re-rolls it after every tear."
+            "The delay before each tear in the right side of the screen."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
         new RngSpot(
-            VeggiesOnionPinkCadenceLeft, "Onion", "Pink Tear Cadence (Left)", RngShape.Choice, true, false,
+            VeggiesOnionPinkCadenceLeft, "Onion", "Tear Parry Cadence (Left)", RngShape.Choice, true, false,
             mode => VeggiesPinkOptions(mode),
-            "How many tears pass between parryable pink tears in the left stream. The game re-rolls it after every pink tear."
+            "How many tears pass between parryable tears in the left side of the screen."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
         new RngSpot(
             VeggiesOnionPinkCadenceRight, "Onion", "Pink Tear Cadence (Right)", RngShape.Choice, true, false,
             mode => VeggiesPinkOptions(mode),
-            "How many tears pass between parryable pink tears in the right stream. The game re-rolls it after every pink tear."
+            "How many tears pass between parryable tears in the right side of the screen."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy }
     };
 
@@ -920,7 +920,7 @@ internal static class RngSpots {
         new RngSpot(
             FlyingBlimpGeneric1PatternStart, "Second Blimp", "Overall Pattern", RngShape.StartPool, true, true,
             mode => FlyingBlimpGenericOptions(mode, 0),
-            "Which attack this blimp phase's fixed cycle begins with; it then repeats the cycle in order."
+            "Which attack the second blimp phase starts with."
         ),
         BlimpMinionSpot(2, BlimpPhase.Generic, "Second Blimp"),
         BlimpMinionSpot(3, BlimpPhase.Gemini, "Gemini"),
@@ -928,20 +928,20 @@ internal static class RngSpots {
         new RngSpot(
             FlyingBlimpConstellation, "Constellation", "Constellation", RngShape.Choice, false, false,
             mode => Fixed("Sagittarius", "Gemini"),
-            null
+            "Which constellation is picked between the second and third blimp phase."
         ) { OnlyFor = Level.Mode.Normal },
         BlimpMinionSpot(3, BlimpPhase.SagOrGem, "Constellation"),
         new RngSpot(
             FlyingBlimpGeneric2PatternStart, "Third Blimp", "Overall Pattern", RngShape.StartPool, true, true,
             mode => FlyingBlimpGenericOptions(mode, 1),
-            null
+            "Which attack the third blimp phase starts with."
         ),
         BlimpMinionSpot(4, BlimpPhase.Generic, "Third Blimp"),
         BlimpMinionSpot(5, BlimpPhase.Moon, "Moon"),
         new RngSpot(
             FlyingBlimpMoonStarPositions, "Moon", "Star Positions", RngShape.Choice, true, false,
             mode => FlyingBlimpStarPatternOptions(mode, true),
-            "One position sequence is picked when the moon phase starts and then cycles for the whole fight; the start below chooses where it begins."
+            "The starting star position."
         ) { CompoundWith = FlyingBlimpMoonStarPositionsStart, Badge = RngBadgeKind.Order, Available = mode => mode != Level.Mode.Easy,
             CompoundStartOptions = (mode, stringIndex) => FlyingBlimpStarStartOptions(mode, true, stringIndex),
             CompoundPrimaryLabel = "Pattern", CompoundSecondaryLabel = "Start at" },
@@ -953,7 +953,7 @@ internal static class RngSpots {
         new RngSpot(
             FlyingBlimpMoonStarTypes, "Moon", "Star Types", RngShape.Choice, true, false,
             mode => FlyingBlimpStarPatternOptions(mode, false),
-            "One star type sequence (A/B/C stars, P = pink) is picked when the moon phase starts and then cycles for the whole fight; the start below chooses where it begins, which places the pink stars."
+            "The starting star type."
         ) { CompoundWith = FlyingBlimpMoonStarTypesStart, Badge = RngBadgeKind.Order, Available = mode => mode != Level.Mode.Easy,
             CompoundStartOptions = (mode, stringIndex) => FlyingBlimpStarStartOptions(mode, false, stringIndex),
             CompoundPrimaryLabel = "Pattern", CompoundSecondaryLabel = "Start at" },
@@ -965,12 +965,12 @@ internal static class RngSpots {
         new RngSpot(
             FlyingBlimpMoonStarSpeed, "Moon", "Star Speed", RngShape.Float, true,
             mode => FlyingBlimpStarSpeedRange(mode),
-            "Each star's horizontal speed, rolled per star."
+            "The star's horizontal speed."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
         new RngSpot(
             FlyingBlimpMoonUfoPattern, "Moon", "UFO Pattern", RngShape.Choice, true, false,
             mode => FlyingBlimpUfoPatternOptions(mode),
-            "One UFO sequence is rolled per attack round and then walked in order; the start below chooses where it begins."
+            "The UFO pattern."
         ) { PerEvent = true, CompoundWith = FlyingBlimpMoonUfoStart, Badge = RngBadgeKind.Sequence, Available = mode => mode != Level.Mode.Easy,
             CompoundStartOptions = (mode, stringIndex) => FlyingBlimpUfoStartOptions(mode, stringIndex),
             CompoundPrimaryLabel = "Pattern", CompoundSecondaryLabel = "Starting UFO" },
@@ -983,14 +983,14 @@ internal static class RngSpots {
 
     public static readonly RngSpot[] ForestFollies = {
         new RngSpot(
-            ForestFolliesAcornSide, "Acorn Spawner", "Acorn Side Start", RngShape.StartPool, false, true,
+            ForestFolliesAcornSide, "Acorn Spawner", "Acorn Side", RngShape.StartPool, false, true,
             mode => ForestAcornSideOptions(),
-            "The spawner walks a fixed left/right cycle; this picks which side the first acorn flies in from."
+            "The side the acorn near the 3rd coin comes from."
         ),
         new RngSpot(
-            ForestFolliesAcornHeight, "Acorn Spawner", "Acorn Height Start", RngShape.StartPool, false, true,
+            ForestFolliesAcornHeight, "Acorn Spawner", "Acorn Height", RngShape.StartPool, false, true,
             mode => ForestAcornHeightOptions(),
-            "The spawner walks a fixed height cycle (offset below the top of the screen); this picks the first acorn's height."
+            "The height the acorn near the 3rd coin spawns at."
         )
     };
 
@@ -998,37 +998,37 @@ internal static class RngSpots {
         new RngSpot(
             FlowerMainPatternStart, "Phase 1", "Overall Pattern", RngShape.StartPool, false, true,
             mode => FlowerPatternOptions(mode, 0),
-            "Which attack the fight's fixed cycle begins with."
+            "Which attack phase 1 starts with."
         ) { OnlyFor = Level.Mode.Normal },
         new RngSpot(
             FlowerGeneric1PatternStart, "Phase 2", "Overall Pattern", RngShape.StartPool, false, true,
             mode => FlowerPatternOptions(mode, 1),
-            "Which attack this phase's fixed cycle begins with (from 89% boss health)."
+            "Which attack phase 2 starts with."
         ) { OnlyFor = Level.Mode.Normal },
         new RngSpot(
             FlowerGeneric2PatternStart, "Phase 3", "Overall Pattern", RngShape.StartPool, false, true,
             mode => FlowerPatternOptions(mode, 2),
-            "Which attack this phase's fixed cycle begins with (from 68% boss health)."
+            "Which attack phase 3 starts with."
         ) { OnlyFor = Level.Mode.Normal },
         new RngSpot(
             FlowerHeadLungeStart, "Head Lunge", "Head Lunge Start", RngShape.StartPool, true, false,
             mode => FlowerLaserOptions(mode),
-            "The head lunges in a fixed top/bottom order; this picks which lunge the first one is."
+            "Which side the head lunge start from."
         ),
         new RngSpot(
             FlowerPodHandsType, "Pod Hands", "Attack Type Start", RngShape.StartPool, true, false,
             mode => FlowerPodTypeOptions(mode),
-            "The starting entry is rolled once at the start of the fight and then followed in order across phases. Each row shows the attack type that entry produces in every pod-hands phase (Phase 2 / Phase 3 on Regular); grayed rows can never be rolled as a start. The type applies the moment the Pod Hands starts, not the moment that the decision to do Pod Hands is locked in, which may lead to confusion when crossing a phase threshold just before this attack."
+            "The attack type that each Pod Hands volley start with. The starting entry is chosen once at the start of the fight and then followed in order across phases. Each row shows the attack type that entry would produce in each phase. Grayed rows can never be rolled as the starting attack. The type applies the moment the Pod Hands attack starts, not the moment that the decision to do Pod Hands is locked in, which may lead to confusion when crossing a phase threshold just before this attack."
         ) { Badge = RngBadgeKind.Restricted },
         new RngSpot(
             FlowerPodHandsCount, "Pod Hands", "Volley Count Start", RngShape.StartPool, true, false,
             mode => FlowerPodCountOptions(mode),
-            "The starting entry is rolled once at the start of the fight and then followed in order across phases. Each row shows the volley count that entry produces in every pod-hands phase (Phase 2 / Phase 3 on Regular); on Regular, rows 15-17 overflow Phase 3's shorter cycle and wrap to row 0. The count applies the moment the Pod Hands starts, not the moment that the decision to do Pod Hands is locked in, which may lead to confusion when crossing a phase threshold just before this attack."
+            "The volley count for each Pod Hands attack. The starting entry is chosen once at the start of the fight and then followed in order across phases. Each row shows the volley count that entry would produces in eeach phase. on Regular, the last 3 rows overflow Phase 3's shorter cycle and wrap back to the beginning. The count applies the moment the Pod Hands attack starts, not the moment that the decision to do Pod Hands is locked in, which may lead to confusion when crossing a phase threshold just before this attack."
         ),
         new RngSpot(
             FlowerBlinkCount, "Blink", "Blink Count", RngShape.Choice, false, false,
             mode => Numbered(2, 3),
-            "Idle loops the flower plays between blinks, re-rolled after every blink - this gates the fight's pacing."
+            "Idle loops the flower plays between blinks. This can affect delay before attacks."
         ) { PerEvent = true }
     };
 
@@ -1036,37 +1036,37 @@ internal static class RngSpots {
         new RngSpot(
             BaronessMiniboss1, "Phase 1", "Miniboss 1", RngShape.Choice, true, false,
             mode => BaronessMinibossOptions(mode),
-            "The fight picks its minibosses one after another from a pool, never repeating one within a fight; this pins the first pick."
+            "The first miniboss"
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
         new RngSpot(
             BaronessMiniboss2, "Phase 1", "Miniboss 2", RngShape.Choice, true, false,
             mode => BaronessMinibossOptions(mode),
-            "Pins the second miniboss pick. Forcing the same miniboss the earlier picks already used is possible but not vanilla-accurate (a warning shows when it is selected)."
+            "The second miniboss"
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
         new RngSpot(
             BaronessMiniboss3, "Phase 1", "Miniboss 3", RngShape.Choice, true, false,
             mode => BaronessMinibossOptions(mode),
-            "Pins the third miniboss pick. Forcing the same miniboss the earlier picks already used is possible but not vanilla-accurate (a warning shows when it is selected)."
+            "The third miniboss"
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
         new RngSpot(
-            BaronessWafflePath, "Phase 1", "Waffle Path", RngShape.Choice, false, false,
+            BaronessWafflePath, "Phase 1", "Waffle Direction", RngShape.Choice, false, false,
             mode => Fixed("Up", "Down"),
-            "Which path the waffle takes, rolled once when it is picked as a miniboss and spawns."
+            "Whether the Waffle will start flying Up or Down after spawning"
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
         new RngSpot(
             BaronessWaffleSplitDelay, "Phase 1", "Waffle Split Delay", RngShape.Float, true,
             mode => BaronessWaffleSplitDelayRange(mode),
-            "Delay between the waffle reassembling and splitting apart again, re-rolled per split."
+            "The delay before the Waffle decides to split"
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
         new RngSpot(
             BaronessWaffleSplitOrder, "Phase 1", "Waffle Split Order", RngShape.Choice, true, false,
             mode => Fixed("Diagonal First", "Straight First"),
-            "Which half detaches first when the waffle splits apart."
+            "Whether the Waffle splits on its diagonal chunk or its cardinal ones first"
         ) { PerEvent = true, OnlyFor = Level.Mode.Hard },
         new RngSpot(
             BaronessShotgunPattern, "Phase 1", "Shotgun Pop-Up Delay", RngShape.Choice, true, false,
             mode => BaronessShotgunPatternOptions(mode),
-            "One pop-up timing pattern is picked once per fight and then walked (each entry is the seconds until the baroness's next pop-up); the start below chooses where it begins."
+            "The delay before Baroness will come out for the Shotgun attack"
         ) { CompoundWith = BaronessShotgunStart, Badge = RngBadgeKind.Order,
             CompoundStartOptions = (mode, patternIndex) => BaronessShotgunStartOptions(mode, patternIndex),
             CompoundPrimaryLabel = "Pattern", CompoundSecondaryLabel = "Start at" },
@@ -1078,26 +1078,26 @@ internal static class RngSpots {
         new RngSpot(
             BaronessShotgunDelay, "Phase 1", "Shotgun Delay", RngShape.Float, true,
             mode => BaronessShotgunDelayRange(mode),
-            "Delay between the baroness's shots while she is popped up, re-rolled per shot."
+            "Delay between Baroness's shots while she is out."
         ) { PerEvent = true },
         new RngSpot(
             BaronessCornTurnPattern, "Phase 1", "Candy Corn Turn Pattern String", RngShape.Choice, true, false,
             mode => BaronessCornTurnPatternOptions(mode),
-            "Re-rolled every time the corn passes the castle; each option is the full turn pattern (Y = turn up, N = keep walking). A plan plays one pattern per pass."
+            "On Simple mode, the Candy Corn's turn pattern is weirdly more complicated. Check the badge for more information. Also, because the pattern strings aren't the same length, the turn can break if selecting an index longer than a pattern string that is switched to."
         ) { PerEvent = true, Badge = RngBadgeKind.IndexedPattern, CompoundWith = BaronessCornTurnStart,
             CompoundPrimaryLabel = "Candy Corn Turn Pattern String",
             UiEasy = RngUi.IndexedPattern, UiNormal = RngUi.Radio, UiHard = RngUi.IndexedPattern },
         new RngSpot(
             BaronessCornTurnStart, "Phase 1", "Candy Corn Turn Pattern", RngShape.Choice, true, false,
             mode => BaronessCornTurnStartOptions(mode),
-            "The starting position inside the turn pattern, rolled once per fight and then walked. Indexes beyond a shorter pattern's length break the corn's turning for the rest of the fight - exactly as they can in vanilla."
+            "The Candy Corn's turn pattern."
         ) { PerEvent = true, Badge = RngBadgeKind.Start, OncePerFight = true, CompoundSecondary = true,
             CompoundSecondaryLabel = "Candy Corn Turn Pattern Initial Index",
             UiEasy = RngUi.IndexedPattern, UiNormal = RngUi.Radio, UiHard = RngUi.IndexedPattern },
         new RngSpot(
             BaronessCornTurnMiniDelay, "Phase 1", "Mini Corn Spawn Delay", RngShape.Float, true,
             mode => BaronessCornTurnMiniDelayRange(mode),
-            "Delay between mini candy corn spawns while the big one turns, re-rolled per mini."
+            "The delay between mini Candy Corn spawns."
         ) { PerEvent = true, Available = mode => {
                 LevelProperties.Baroness.CandyCorn corn = BaronessCornData(mode);
                 return corn != null && corn.spawnMinis;
@@ -1105,22 +1105,22 @@ internal static class RngSpots {
         new RngSpot(
             BaronessJellybeanPattern, "Phase 1", "Jellybean Spawn Pattern", RngShape.Choice, true, false,
             mode => BaronessJellybeanPatternOptions(mode),
-            "Picked once per fight and then cycled - transitions skip entries without spawning them. Each option is the full bean sequence (P = parryable). NOTE: the way jellybeans spawns work is extremely janky and it will result in getting unexpected (but consistent) first spawns."
+            "The jellybean spawn pattern string. Each option is the full bean sequence (P = parryable). NOTE: the way jellybeans spawns work is extremely janky and it will result in getting unexpected (but consistent) first spawns. Transitions between minibosses also rapidly skip entries without spawning them, in ways that will feel very inconsistent."
         ),
         new RngSpot(
             BaronessJellybeanDelay, "Phase 1", "Jellybean Spawn Delay", RngShape.Float, true,
             mode => BaronessJellybeanDelayRange(mode),
-            "Delay between jellybean spawns, re-rolled per spawned bean - the sequence only advances on real spawns, never on the skipped transition frames."
+            "The delay between jellybean spawns."
         ) { PerEvent = true },
         new RngSpot(
             BaronessHeadTossStart, "Final Phase", "Head Toss Pattern", RngShape.StartPool, true, false,
             mode => BaronessHeadTossOptions(mode),
-            "The final phase tosses its head and waits in a fixed repeating script; this picks where the script begins."
+            "The head toss pattern."
         ),
         new RngSpot(
             BaronessHeadTossDelay, "Final Phase", "Head Toss Delay (subsequent)", RngShape.Float, true,
             mode => BaronessHeadTossDelayRange(mode),
-            "Wait after each head toss, re-rolled per toss."
+            "The delay after each head toss."
         ) { PerEvent = true }
     };
 
@@ -1128,68 +1128,68 @@ internal static class RngSpots {
         new RngSpot(
             FunfairCannonOrderDirection, "Cannon", "Cannonball Order Direction", RngShape.Choice, false, false,
             mode => Fixed("Up", "Down"),
-            "The direction the cannon walks its three muzzles in: Up fires them bottom-to-top, Down top-to-bottom."
+            "The direction the cannonballs will cycle in: Up fires them bottom-to-top, while Down fire them top-to-bottom."
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
         new RngSpot(
             FunfairCannonColorStart, "Cannon", "Cannonball Color Start", RngShape.StartPool, false, false,
             mode => FunfairCannonColorOptions(),
-            "The starting position inside the cannonball color cycle; this picks which color the first cannonball is (pink ones are parryable)."
+            "The cannonball color. Pink ones are parryable."
         ),
         new RngSpot(
             FunfairCannonMuzzleStart, "Cannon", "Cannonball Muzzle Start", RngShape.StartPool, false, false,
             mode => FunfairCannonMuzzleOptions(),
-            "The muzzle the first cannonball falls from; the cannon then walks the muzzles in its order direction."
+            "The muzzle the first cannonball gets shot from."
         ),
         new RngSpot(
             FunfairHotdogSpawnStart, "Hotdog", "Hotdog Condiment Height", RngShape.StartPool, false, false,
             mode => FunfairHotdogSpawnOptions(),
-            "The height the hotdog's first condiment spawns at (each entry is a spawn point, mirrored to the right side for right-side shots)."
+            "The height the hotdog's first condiment spawns at."
         ),
         new RngSpot(
             FunfairHotdogCondimentStart, "Hotdog", "Hotdog Condiment Type", RngShape.StartPool, false, false,
             mode => FunfairHotdogCondimentOptions(),
-            "The type of the hotdog's first condiment."
+            "The hotdog's condiment type."
         ),
         new RngSpot(
             FunfairHotdogSideStart, "Hotdog", "Hotdog Condiment Side", RngShape.StartPool, false, false,
             mode => FunfairHotdogSideOptions(),
-            "The side the hotdog's first condiment fires from."
+            "The \"Side\" the hotdog's condiment can get fired from. There are two slightly different horizontal position which affects its initial spawn by a small amount."
         ),
         new RngSpot(
             FunfairHotdogDelayStart, "Hotdog", "Hotdog Condiment Delay", RngShape.StartPool, false, false,
             mode => FunfairHotdogDelayOptions(),
-            "The starting entry of the hotdog's condiment delay cycle (beats between condiments)."
+            "The delay before the hotdog fires a condiment."
         ),
         new RngSpot(
             FunfairBalloonDelayStart, "Trampoline Tent Balloons", "Balloon Delay Start", RngShape.StartPool, false, false,
             mode => FunfairBalloonDelayOptions(false),
-            "The starting entry of the trampoline-tent balloon delay cycle; this controls the delay after the first balloon."
+            "The delay before a balloon spawns in the tent area. NOTE: there might be some jank with this, I haven't fully figured this out."
         ),
         new RngSpot(
             FunfairBalloonHeightStart, "Trampoline Tent Balloons", "Balloon Height Start", RngShape.StartPool, false, false,
             mode => FunfairBalloonHeightOptions(false),
-            "The starting entry of the trampoline-tent balloon height cycle; each value is an offset from the camera center."
+            "The height the balloon spawns at in the tent area."
         ),
         new RngSpot(
             FunfairBalloonColorStart, "Trampoline Tent Balloons", "Balloon Color Start", RngShape.StartPool, false, false,
             mode => FunfairBalloonColorOptions(false),
-            "The starting entry of the trampoline-tent balloon color cycle; pink balloons are parryable."
+            "The color of the balloon in the tent area. Pink balloons are parryable."
         )
 #if v1_0 || v1_1
         , new RngSpot(
             FunfairFairgroundBalloonDelayStart, "Fairground Balloons", "Balloon Delay Start", RngShape.StartPool, false, false,
             mode => FunfairBalloonDelayOptions(true),
-            "The starting entry of the fairground balloon delay cycle; this controls the delay after the first balloon."
+            "The delay before a balloon spawns in the fairground area. NOTE: there might be some jank with this, I haven't fully figured this out."
         ),
         new RngSpot(
             FunfairFairgroundBalloonHeightStart, "Fairground Balloons", "Balloon Height Start", RngShape.StartPool, false, false,
             mode => FunfairBalloonHeightOptions(true),
-            "The starting entry of the fairground balloon height cycle; each value is an offset from the camera center."
+            "The height the balloon spawns at in the fairground area."
         ),
         new RngSpot(
             FunfairFairgroundBalloonColorStart, "Fairground Balloons", "Balloon Color Start", RngShape.StartPool, false, false,
             mode => FunfairBalloonColorOptions(true),
-            "The starting entry of the fairground balloon color cycle; pink balloons are parryable."
+            "The color of the balloon in the fairground area. Pink balloons are parryable."
         )
 #endif
     };
@@ -1198,32 +1198,32 @@ internal static class RngSpots {
         new RngSpot(
             FlyingBirdMainPatternStart, "Phase 1", "Overall Pattern", RngShape.StartPool, true, true,
             mode => FlyingBirdPatternOptions(mode, LevelProperties.FlyingBird.States.Main),
-            "Which attack the bird's fixed cycle begins with; the cycle then plays in order for the rest of the phase."
+            "Which pattern phase 1 starts with."
         ),
         new RngSpot(
             FlyingBirdFloatDirection, "Phase 1", "Float Direction", RngShape.Choice, false, false,
             mode => Fixed("Up", "Down"),
-            "The direction the bird drifts in first, rolled once when the fight starts; it then alternates up and down for the whole fight."
+            "The direction Wally starts going towards."
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
         new RngSpot(
             FlyingBirdGenericPatternStart, "Phase 2", "Overall Pattern", RngShape.StartPool, true, true,
             mode => FlyingBirdPatternOptions(mode, LevelProperties.FlyingBird.States.Generic),
-            "Which attack this phase's fixed cycle begins with (from 90% boss health on Regular, 85% on Simple)."
+            "Which pattern phase 2 starts with."
         ) { Available = mode => mode != Level.Mode.Hard },
         new RngSpot(
-            FlyingBirdBirdDirection, "Small Bird", "Small Bird Direction", RngShape.Choice, false, false,
+            FlyingBirdBirdDirection, "Baby Bird", "Baby Bird Direction", RngShape.Choice, false, false,
             mode => Fixed("Up", "Down"),
-            "The direction the Small Bird starts flying in at the start of phase 3."
+            "The direction the baby bird starts going towards."
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
         new RngSpot(
             FlyingBirdRevivalPatternStart, "Final Phase", "Overall Pattern", RngShape.StartPool, true, true,
             mode => FlyingBirdPatternOptions(mode, LevelProperties.FlyingBird.States.BirdRevival),
-            "Whether the final phase opens with the garbage volley or the heart attack; whichever it opens with, the two then alternate."
+            "Which pattern the final phase starts with."
         ) { Available = mode => mode != Level.Mode.Easy },
         new RngSpot(
             FlyingBirdStretcherDirection, "Final Phase", "Stretcher Direction", RngShape.Choice, false, false,
             mode => Fixed("Right", "Left"),
-            "The direction Wally's stretcher first sweeps in; it then alternates left and right."
+            "The direction the stretcher starts going towards."
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true, Available = mode => mode != Level.Mode.Easy }
     };
 
@@ -2690,7 +2690,7 @@ internal static class RngSpots {
                 for (int i = 0; i < entries.Length; i++) entries[i] = entries[i].Trim().Replace("-", " + ");
                 return NamedOptions(entries);
             },
-            "First minion height in this phase's cycle. Smaller numbers are higher on screen. Heights joined by + spawn together."
+            "Which minion height the phase starts with. Smaller numbers are higher on screen. Heights joined by the '+' sign are simultaneous spawns."
         ) { Available = mode => !string.IsNullOrEmpty(Pattern(mode)) };
     }
 
