@@ -165,6 +165,8 @@ internal sealed class SearchIndex {
                 choices.Add(spot.Label);
                 choices.Add(spot.CompoundPrimaryLabel);
                 choices.Add(spot.CompoundSecondaryLabel);
+                if (spot.CompoundSecondStart != null)
+                    choices.Add(RngSpots.FindForMode(spot.CompoundSecondStart, mode)?.Label);
                 if (spot.CompoundStartOptions != null && options != null) {
                     foreach (RngOption order in options)
                         if (order.Selectable) Include(spot.CompoundStartOptions(mode, order.Value));

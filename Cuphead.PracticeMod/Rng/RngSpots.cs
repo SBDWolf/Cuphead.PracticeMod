@@ -201,6 +201,9 @@ internal sealed class RngSpot {
     /// in one compound card instead of two standalone cards.</summary>
     public string CompoundWith;
 
+    /// <summary>Optional second independent start in the same ordered list.</summary>
+    public string CompoundSecondStart;
+
     /// <summary>True when this spot is edited inside its primary's compound card and gets
     /// no card of its own.</summary>
     public bool CompoundSecondary;
@@ -311,6 +314,7 @@ internal sealed class RngSpot {
         UiNormal = source.UiNormal;
         UiHard = source.UiHard;
         CompoundWith = source.CompoundWith;
+        CompoundSecondStart = source.CompoundSecondStart;
         CompoundSecondary = source.CompoundSecondary;
         CompoundStartOptions = source.CompoundStartOptions;
         CompoundPrimaryLabel = source.CompoundPrimaryLabel;
@@ -545,6 +549,10 @@ internal static class RngSpots {
     public const string MouseCatapult = "Mouse/Main/Catapult";
     public const string MouseMoveMaxX = "Mouse/Main/MoveMaxX";
     public const string MouseBrokenMoveMaxX = "Mouse/BrokenCan/MoveMaxX";
+    public const string MouseBottlecapPattern = "Mouse/BrokenCan/BottlecapPattern";
+    public const string MouseBottlecapLeft = "Mouse/BrokenCan/BottlecapLeft";
+    public const string MouseBottlecapRight = "Mouse/BrokenCan/BottlecapRight";
+    public const string MouseFullWallDelay = "Mouse/BrokenCan/FullWallDelay";
 
     // Captain Brineybeard. Phases number the fight's states in order, which differs per
     // difficulty (Simple plays many short single-attack states). Regular/Expert phases
@@ -1483,7 +1491,25 @@ internal static class RngSpots {
             MouseBrokenMoveMaxX, "Phase 2", "Move Max X", RngShape.Float, true,
             mode => MouseBrokenMoveRange(mode),
             "How far the broken can wanders on a pass, re-rolled per pass."
-        ) { PerEvent = true }
+        ) { PerEvent = true },
+        new RngSpot(
+            MouseBottlecapPattern, "Phase 2", "Bottlecap Pattern", RngShape.Choice, true, false,
+            mode => SetOptions(MouseBottlecapRows(mode).Length),
+            "Both walls follow the same repeating order. Choose the first bottlecap on each wall independently. A full wall attack pauses that side's cycle."
+        ) { Available = mode => mode != Level.Mode.Easy, Badge = RngBadgeKind.Order,
+            CompoundWith = MouseBottlecapLeft, CompoundSecondStart = MouseBottlecapRight,
+            CompoundStartOptions = MouseBottlecapStarts, CompoundPrimaryLabel = "Pattern",
+            CompoundSecondaryLabel = "Left Starting Position" },
+        new RngSpot(MouseBottlecapLeft, "Phase 2", "Left Starting Position", RngShape.Choice, true, false,
+            mode => NamedOptions(BottlecapNames), null
+        ) { CompoundSecondary = true, Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(MouseBottlecapRight, "Phase 2", "Right Starting Position", RngShape.Choice, true, false,
+            mode => NamedOptions(BottlecapNames), null
+        ) { CompoundSecondary = true, Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(MouseFullWallDelay, "Phase 2", "Full Wall Attack Delay", RngShape.Float, true,
+            MouseFullWallRange,
+            "Seconds from both walls resuming their patterns until the game picks the player's side. That wall waits for its moving bottlecaps to finish before attacking."
+        ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy }
     };
 
     public static readonly RngSpot[] Pirate = {
@@ -4138,6 +4164,35 @@ internal static class RngSpots {
         } catch (Exception) {
         }
         return new RngFloatRange(250f, 450f, 1f, 350f);
+    }
+
+    private static readonly string[] BottlecapNames = { "Top", "Upper", "Upper Middle", "Lower Middle", "Lower", "Bottom" };
+
+    private static LevelProperties.Mouse.BrokenCanSawBlades MouseBottlecaps(Level.Mode mode) {
+        foreach (var state in MouseStatesFor(mode)) {
+            if (state.stateName == LevelProperties.Mouse.States.BrokenCan) return state.brokenCanSawBlades;
+        }
+        return null;
+    }
+
+    private static string[] MouseBottlecapRows(Level.Mode mode) {
+        return MouseBottlecaps(mode)?.patternString ?? new string[0];
+    }
+
+    private static RngOption[] MouseBottlecapStarts(Level.Mode mode, int set) {
+        string[] rows = MouseBottlecapRows(mode);
+        if (set < 0 || set >= rows.Length) return new RngOption[0];
+        // Store the physical height so a pinned cap stays selected when the order changes.
+        return Array.ConvertAll(rows[set].Split(','), entry => {
+            int height = int.Parse(entry) - 1;
+            return new RngOption(BottlecapNames[height], height);
+        });
+    }
+
+    private static RngFloatRange MouseFullWallRange(Level.Mode mode) {
+        MinMax delay = MouseBottlecaps(mode)?.fullAttackTime;
+        if (delay == null) return default(RngFloatRange);
+        return new RngFloatRange(delay.min, delay.max, 0.01f, (delay.min + delay.max) / 2f);
     }
 
     private static RngFloatRange MouseBrokenMoveRange(Level.Mode mode) {

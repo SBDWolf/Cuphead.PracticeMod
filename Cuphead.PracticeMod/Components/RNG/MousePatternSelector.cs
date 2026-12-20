@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections;
+using System.Linq;
 using BepInEx.CupheadPracticeMod.Rng;
 using HarmonyLib;
 using MonoMod.Cil;
@@ -59,6 +61,71 @@ internal class MousePatternSelector : PluginComponent {
                 return pick >= 0 ? new[] { rows[pick] } : rows;
             });
         }
+    }
+
+    // Redirect the manager's synchronous pattern setup. Simple keeps its
+    // version-specific handling of the empty pattern array.
+    [HarmonyPatch(typeof(MouseLevelSawBladeManager), nameof(MouseLevelSawBladeManager.Begin))]
+    [HarmonyILManipulator]
+    private static void BottlecapManipulator(ILContext il) {
+        ILCursor cursor = new(il);
+        cursor.GotoNext(MoveType.Before, i => i.OpCode == OpCodes.Call &&
+            i.Operand.ToString().Contains("MouseLevelSawBladeManager::pattern_cr("));
+        cursor.Remove();
+        cursor.EmitDelegate<Func<MouseLevelSawBladeManager, IEnumerator>>(manager =>
+            Mode == Level.Mode.Easy ? manager.pattern_cr() : BottlecapPattern(manager));
+    }
+
+    private static IEnumerator BottlecapPattern(MouseLevelSawBladeManager manager) {
+        var state = manager.properties.CurrentState;
+        string[] rows = state.brokenCanSawBlades.patternString;
+        if (rows.Length == 0) yield break;
+        SetBottlecapPattern(manager, rows);
+        for (;;) {
+            var current = manager.properties.CurrentState;
+            if (current != state) {
+                string[] next = current.brokenCanSawBlades.patternString;
+                if (!rows.SequenceEqual(next)) {
+                    SetBottlecapPattern(manager, next);
+                }
+                rows = next;
+                state = current;
+            }
+            yield return null;
+        }
+    }
+
+    private static void SetBottlecapPattern(MouseLevelSawBladeManager manager, string[] rows) {
+        int rolled = UnityEngine.Random.Range(0, rows.Length);
+        int set = RngState.Index(RngSpots.MouseBottlecapPattern, Mode, rolled, rows.Length, false, out bool pinned);
+        SetBottlecapSide(manager.leftSawBlades, rows[set], RngSpots.MouseBottlecapLeft, pinned);
+        SetBottlecapSide(manager.rightSawBlades, rows[set], RngSpots.MouseBottlecapRight, pinned);
+    }
+
+    private static void SetBottlecapSide(MouseLevelSawBladeSide side, string row, string spot, bool pinned) {
+        // SetPattern splits the row and rolls this side's index even when pinned.
+        side.SetPattern(row);
+        if (!pinned) return;
+        int height = int.Parse(side.pattern[side.patternIndex]) - 1;
+        int chosen = RngState.Index(spot, Mode, height, side.pattern.Length, false);
+        int index = Array.IndexOf(side.pattern, (chosen + 1).ToString());
+        if (index >= 0) side.patternIndex = index;
+    }
+
+    [HarmonyPatch(typeof(MouseLevelSawBladeManager), "fullAttack_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void FullWallDelayManipulator(ILContext il) {
+        ILCursor cursor = new(il);
+        cursor.GotoNext(MoveType.After,
+            i => i.OpCode == OpCodes.Ldfld && i.Operand.ToString().Contains("::fullAttackTime"),
+            i => (i.OpCode == OpCodes.Call || i.OpCode == OpCodes.Callvirt) && i.Operand.ToString().Contains("MinMax::RandomFloat"));
+        cursor.EmitDelegate<Func<float, float>>(rolled => {
+            if (Mode == Level.Mode.Easy) return rolled;
+            float delay = RngState.Float(RngSpots.MouseFullWallDelay, Mode, rolled);
+            // A form copied from another difficulty can contain an out-of-range pin.
+            var range = ((MouseLevel)Level.Current).properties.CurrentState.brokenCanSawBlades.fullAttackTime;
+            return delay >= range.min && delay <= range.max ? delay : rolled;
+        });
     }
 
     // Both cans re-roll their maximum wander distance on every forward pass.

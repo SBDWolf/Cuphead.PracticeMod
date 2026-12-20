@@ -870,10 +870,7 @@ internal sealed class RngPage {
                     expansionKey);
                 return card.Build(content, y);
             }
-            CompoundCard compound = new CompoundCard(this, spot, mode, options,
-                binding(spot), binding(secondary), spot.CompoundStartOptions,
-                spot.CompoundPrimaryLabel ?? "Pattern",
-                spot.CompoundSecondaryLabel ?? "Start at", expansionKey);
+            CompoundCard compound = new CompoundCard(this, spot, secondary, mode, options, binding, expansionKey);
             return compound.Build(content, y);
         }
         if (spot.Shape == RngShape.Float) {
@@ -1225,40 +1222,33 @@ internal sealed class RngPage {
         }
     }
 
-    /// <summary>
-    /// Compound card for a spot whose value is an ordered list plus a "which attack comes
-    /// first" pick inside it (the pitchfork). Group 1 pins which order (or leaves it to the
-    /// game); group 2 pins the first attack, with its options derived from the chosen
-    /// order. The second group only unlocks once an order is pinned, and switching to an
-    /// order that does not contain the pinned attack resets it to random.
-    /// </summary>
+    /// <summary>One shared order with independently selectable starting positions.</summary>
     private sealed class CompoundCard {
         private readonly RngPage page;
         private readonly RngSpot primary;
         private readonly Level.Mode mode;
         private readonly PatternCard.Binding orderBinding;
-        private readonly PatternCard.Binding typeBinding;
+        private readonly PatternCard.Binding[] starts;
+        private readonly string[] startLabels;
         private readonly RngOption[] orderOptions;
-        private readonly Func<Level.Mode, int, RngOption[]> typeOptionsFor;
-        private readonly string primaryGroupLabel;
-        private readonly string secondaryGroupLabel;
         private readonly string expansionKey;
 
-        public CompoundCard(RngPage page, RngSpot primary, Level.Mode mode, RngOption[] orderOptions, PatternCard.Binding orderBinding, PatternCard.Binding typeBinding, Func<Level.Mode, int, RngOption[]> typeOptionsFor, string primaryGroupLabel, string secondaryGroupLabel, string expansionKey) {
+        public CompoundCard(RngPage page, RngSpot primary, RngSpot secondary, Level.Mode mode,
+            RngOption[] orderOptions, Func<RngSpot, PatternCard.Binding> binding, string expansionKey) {
             this.page = page;
             this.primary = primary;
             this.mode = mode;
-            this.orderBinding = orderBinding;
-            this.typeBinding = typeBinding;
             this.orderOptions = orderOptions;
-            this.typeOptionsFor = typeOptionsFor;
-            this.primaryGroupLabel = primaryGroupLabel;
-            this.secondaryGroupLabel = secondaryGroupLabel;
             this.expansionKey = expansionKey;
+            orderBinding = binding(primary);
+            RngSpot second = primary.CompoundSecondStart == null ? null : RngSpots.FindForMode(primary.CompoundSecondStart, mode);
+            starts = second == null ? new[] { binding(secondary) } : new[] { binding(secondary), binding(second) };
+            string firstLabel = primary.CompoundSecondaryLabel ?? "Start at";
+            startLabels = second == null ? new[] { firstLabel } : new[] { firstLabel, second.Label };
         }
 
         public float Build(RectTransform content, float y) {
-            bool isConfigured = orderBinding.IsConfigured() || typeBinding.IsConfigured();
+            bool isConfigured = orderBinding.IsConfigured() || Array.Exists(starts, start => start.IsConfigured());
             y = RngCardUi.Begin(content, page.expanded, expansionKey, y, primary, isConfigured,
                 page.Refresh, hint: primary.Hint);
             if (!page.expanded.Contains(expansionKey)) {
@@ -1272,30 +1262,28 @@ internal sealed class RngPage {
 
             // the order group uses the per-roll selection idiom: arrows with pips and a
             // separate Random checkbox, since the game picks one order independently
-            y = RngCardUi.AddGroupLabel(content, expansionKey + "_OrderLabel", primaryGroupLabel, y);
+            y = RngCardUi.AddGroupLabel(content, expansionKey + "_OrderLabel", primary.CompoundPrimaryLabel ?? "Pattern", y);
             GameObject orderRow = Ui.Row(content, "Card_" + expansionKey + "_OrderCycler", MenuTheme.RowBg, y, 40f);
-            SequenceUi.AddChoiceControls(orderRow, "Order", orderOptions, selectedOrder, on => {
-                orderBinding.Set(on ? -1 : 0);
-                int pinnedType = typeBinding.Selected();
-                if (on || (pinnedType >= 0 && !OrderContainsType(0, pinnedType))) {
-                    typeBinding.Set(-1);
-                }
-                page.Refresh();
-            }, direction => CycleOrder(direction));
+            SequenceUi.AddChoiceControls(orderRow, "Order", orderOptions, selectedOrder,
+                on => SelectOrder(on ? -1 : 0), CycleOrder);
 
             y += 40f;
             y = SequenceUi.BuildChoicePips(content, "Card_" + expansionKey + "_OrderPips", MenuTheme.RowBg, orderOptions, selectedOrder, y);
 
-            y = RngCardUi.AddGroupLabel(content, expansionKey + "_TypeLabel", secondaryGroupLabel, y);
-            if (selectedOrder < 0) {
-                // no order pinned: the first attack cannot deviate from the game's own roll
-                y = RngCardUi.AddRandomRadioRow(content, expansionKey + "_Type", y);
-            } else {
-                RngOption[] typeOptions = typeOptionsFor(mode, selectedOrder);
-                int selectedType = typeBinding.Selected();
-                y = RngCardUi.AddRadioOptions(content, expansionKey + "_Type", typeOptions, selectedType, SelectType, y);
+            RngOption[] options = selectedOrder < 0 ? null : primary.CompoundStartOptions(mode, selectedOrder);
+            for (int i = 0; i < starts.Length; i++) {
+                string key = expansionKey + (i == 0 ? "_Type" : "_SecondStart");
+                PatternCard.Binding start = starts[i];
+                y = RngCardUi.AddGroupLabel(content, key + "Label", startLabels[i], y);
+                if (options == null) {
+                    y = RngCardUi.AddRandomRadioRow(content, key, y);
+                } else {
+                    y = RngCardUi.AddRadioOptions(content, key, options, start.Selected(), value => {
+                        start.Set(value);
+                        page.Refresh();
+                    }, y);
+                }
             }
-
             return y + Gap;
         }
 
@@ -1314,40 +1302,19 @@ internal sealed class RngPage {
             } else {
                 next = ((current + direction) % count + count) % count;
             }
-            orderBinding.Set(next);
-            // a freshly chosen order that does not contain the pinned first attack resets
-            // the first attack to random
-            int selectedType = typeBinding.Selected();
-            if (selectedType >= 0 && !OrderContainsType(next, selectedType)) {
-                typeBinding.Set(-1);
-            }
-            page.Refresh();
+            SelectOrder(next);
         }
 
         private void SelectOrder(int index) {
             orderBinding.Set(index);
-            // a freshly chosen order that does not contain the pinned first attack - and a
-            // switch back to random - resets the first attack to random
-            int selectedType = typeBinding.Selected();
-            if (selectedType >= 0 && (index < 0 || !OrderContainsType(index, selectedType))) {
-                typeBinding.Set(-1);
-            }
-            page.Refresh();
-        }
-
-        private void SelectType(int index) {
-            typeBinding.Set(index);
-            page.Refresh();
-        }
-
-        private bool OrderContainsType(int orderIndex, int typeValue) {
-            RngOption[] typeOptions = typeOptionsFor(mode, orderIndex);
-            foreach (RngOption option in typeOptions) {
-                if (option.Value == typeValue && option.Selectable) {
-                    return true;
+            RngOption[] options = index < 0 ? null : primary.CompoundStartOptions(mode, index);
+            foreach (var start in starts) {
+                int pin = start.Selected();
+                if (pin >= 0 && (options == null || !Array.Exists(options, o => o.Value == pin && o.Selectable))) {
+                    start.Set(-1);
                 }
             }
-            return false;
+            page.Refresh();
         }
     }
 
