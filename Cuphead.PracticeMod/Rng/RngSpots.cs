@@ -492,6 +492,12 @@ internal static class RngSpots {
     public const string ClownDogType = "Clown/Dogs/Type";
     public const string ClownHorseType = "Clown/Horse/Type";
     public const string ClownHorseSide = "Clown/Horse/Side";
+    public const string ClownBalloonCoasterInitial = "Clown/Balloons/CoasterInitialDelay";
+    public const string ClownBalloonCoasterRepeat = "Clown/Balloons/CoasterRepeatDelay";
+    public const string ClownHorseCoasterInitial = "Clown/Horse/CoasterInitialDelay";
+    public const string ClownHorseCoasterRepeat = "Clown/Horse/CoasterRepeatDelay";
+    public const string ClownSwingCoasterInitial = "Clown/Swing/CoasterInitialDelay";
+    public const string ClownSwingCoasterRepeat = "Clown/Swing/CoasterRepeatDelay";
 
     // Grim Matchstick (the head's attack cycle is rolled once per state and walked; the
     // meteor and peashot volley patterns are re-rolled per attack. Regular has two
@@ -1303,6 +1309,8 @@ internal static class RngSpots {
         DogCycleSpot(ClownDogDelay, ClownDogDelaySet, "Dog Delay Pattern", DogDelayHint),
         DogSetSpot(ClownDogTypeSet, ClownDogType, "Dog Type Pattern", "First dog", DogTypeHint),
         DogCycleSpot(ClownDogType, ClownDogTypeSet, "Dog Type Pattern", DogTypeHint),
+        CoasterDelaySpot("Phase 2", LevelProperties.Clown.States.HeliumTank, true),
+        CoasterDelaySpot("Phase 2", LevelProperties.Clown.States.HeliumTank, false),
         new RngSpot(
             ClownHorseType, "Phase 3", "Horse Type", RngShape.StartPool, true, false,
             mode => ClownHorseTypeOptions(mode),
@@ -1312,7 +1320,11 @@ internal static class RngSpots {
             ClownHorseSide, "Phase 3", "Horse Side", RngShape.Choice, true, false,
             mode => Fixed("Left", "Right"),
             "The side the carousel horse enters from, re-rolled on every attack."
-        ) { PerEvent = true }
+        ) { PerEvent = true },
+        CoasterDelaySpot("Phase 3", LevelProperties.Clown.States.CarouselHorse, true),
+        CoasterDelaySpot("Phase 3", LevelProperties.Clown.States.CarouselHorse, false),
+        CoasterDelaySpot("Phase 4", LevelProperties.Clown.States.Swing, true),
+        CoasterDelaySpot("Phase 4", LevelProperties.Clown.States.Swing, false)
     };
 
     public static readonly RngSpot[] Dragon = {
@@ -3355,6 +3367,41 @@ internal static class RngSpots {
 
         ClownStatesCache[mode] = states;
         return states;
+    }
+
+    internal static string CoasterDelayId(LevelProperties.Clown.States phase, bool initial) {
+        switch (phase) {
+            case LevelProperties.Clown.States.HeliumTank: return initial ? ClownBalloonCoasterInitial : ClownBalloonCoasterRepeat;
+            case LevelProperties.Clown.States.CarouselHorse: return initial ? ClownHorseCoasterInitial : ClownHorseCoasterRepeat;
+            case LevelProperties.Clown.States.Swing: return initial ? ClownSwingCoasterInitial : ClownSwingCoasterRepeat;
+            default: return null;
+        }
+    }
+
+    private static RngSpot CoasterDelaySpot(string group, LevelProperties.Clown.States phase, bool initial) {
+        return new RngSpot(CoasterDelayId(phase, initial), group,
+            initial ? "Coaster Initial Delay" : "Coaster Repeat Delay", RngShape.Float, true,
+            mode => CoasterDelayRange(mode, phase, initial),
+            initial
+                ? "Seconds before this phase's first train starts in the background. Any previous train and the final phase's intro must finish first."
+                : "Seconds from a train leaving the foreground until the next train starts in the background.") {
+            PerEvent = true, OncePerFight = initial,
+            Badge = initial ? RngBadgeKind.Once : RngBadgeKind.PerAttack,
+            Available = mode => CoasterDelayRange(mode, phase, initial).Max > 0f
+        };
+    }
+
+    private static RngFloatRange CoasterDelayRange(Level.Mode mode, LevelProperties.Clown.States phase, bool initial) {
+        foreach (var state in ClownStatesFor(mode)) {
+            if (state.stateName != phase) continue;
+            if (phase == LevelProperties.Clown.States.HeliumTank && !state.heliumClown.coasterOn ||
+                phase == LevelProperties.Clown.States.CarouselHorse && !state.horse.coasterOn) break;
+            MinMax delay = initial ? state.coaster.initialDelay : state.coaster.mainLoopDelay;
+            if (delay.min >= delay.max) break;
+            float middle = (float)Math.Round((delay.min + delay.max) / 2f, 2);
+            return new RngFloatRange(delay.min, delay.max, 0.01f, middle);
+        }
+        return default(RngFloatRange);
     }
 
     private const string DogDelayHint = "Delay in seconds after each group of dogs. The first delay follows the first spawn.";

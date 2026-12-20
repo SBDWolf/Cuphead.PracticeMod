@@ -81,6 +81,34 @@ internal class ClownPatternSelector : PluginComponent {
         return RngState.Index(startId, Mode, rolled, max, false);
     }
 
+    // Keep both implicit MinMax rolls and all of the game's finalRun / intro waits.
+    // The old phase exits before rolling another repeat delay on a transition.
+    [HarmonyPatch(typeof(ClownLevelCoasterHandler), "coaster_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void CoasterManipulator(ILContext il) {
+        ILCursor cursor = new(il);
+        HookCoasterDelay(cursor, "initialDelay", true);
+        HookCoasterDelay(cursor, "mainLoopDelay", false);
+    }
+
+    private static void HookCoasterDelay(ILCursor cursor, string field, bool initial) {
+        cursor.GotoNext(MoveType.After,
+            i => i.OpCode == OpCodes.Ldfld && i.Operand.ToString().EndsWith("Coaster::" + field),
+            i => i.OpCode == OpCodes.Call && i.Operand.ToString().Contains("System.Single MinMax::op_Implicit"));
+        // Retain the live bounds alongside the vanilla result for forms copied between difficulties.
+        cursor.Index--;
+        cursor.Emit(OpCodes.Dup);
+        cursor.Index++;
+        cursor.EmitDelegate<Func<MinMax, float, float>>((range, rolled) => {
+            ClownLevel level = Level.Current as ClownLevel;
+            if (level == null || range.min >= range.max) return rolled;
+            string id = RngSpots.CoasterDelayId(level.properties.CurrentState.stateName, initial);
+            if (id == null) return rolled;
+            float delay = RngState.Float(id, Mode, rolled);
+            return delay >= range.min && delay <= range.max ? delay : rolled;
+        });
+    }
+
     // The horse's attack cycle start is rolled into horseTypeIndex and consumed
     // synchronously (StartCarouselHorse starts select_horse_cr, whose first MoveNext
     // reads the index immediately), so the roll's store itself is pinned before it can

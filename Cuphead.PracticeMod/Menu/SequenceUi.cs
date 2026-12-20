@@ -236,12 +236,11 @@ internal sealed class FormFloatBackend : FloatSequenceBackend {
 /// automatically applies to both UIs.
 /// </summary>
 internal static class SequenceUi {
-    /// <summary>The current value list, padded with the range default so a just-activated
-    /// spot always has a step to edit.</summary>
-    public static List<float> PaddedFloatValues(FloatSequenceBackend backend, RngFloatRange range) {
+    /// <summary>An unset first step represents the game's own roll.</summary>
+    private static List<float> PaddedFloatValues(FloatSequenceBackend backend) {
         List<float> values = backend.GetValues();
         if (values.Count == 0) {
-            values.Add(range.Default);
+            values.Add(RngProfiles.RandomFloatValue);
         }
         return values;
     }
@@ -264,7 +263,7 @@ internal static class SequenceUi {
                 if (slider.Value < range.Min - 0.001f || slider.Value > range.Max + 0.001f) {
                     return;
                 }
-                List<float> values = PaddedFloatValues(backend, range);
+                List<float> values = PaddedFloatValues(backend);
                 if (stepIndex < values.Count) {
                     values[stepIndex] = slider.Value;
                 } else {
@@ -327,10 +326,10 @@ internal static class SequenceUi {
     /// <summary>The first value row of a float spot: slider, a per-value Random checkbox
     /// (checked = this occurrence rolls naturally) and the loop checkbox while it is the
     /// last value in play.</summary>
-    public static float BuildFloatFirstRow(RectTransform content, string key, int paritySeed, FloatSequenceBackend backend, RngFloatRange range, Action refresh, float y, float contentWidth) {
-        List<float> values = backend.GetValues();
-        bool firstRandom = values.Count > 0 && RngProfiles.IsRandomFloat(values[0]);
-        float shown = firstRandom ? range.Default : (values.Count > 0 ? values[0] : range.Default);
+    public static float BuildFloatFirstRow(RectTransform content, string key, int paritySeed, FloatSequenceBackend backend, RngFloatRange range, Action refresh, float y, float contentWidth, bool showRepeat) {
+        List<float> values = PaddedFloatValues(backend);
+        bool firstRandom = RngProfiles.IsRandomFloat(values[0]);
+        float shown = firstRandom ? range.Default : values[0];
 
         GameObject row = Ui.Row(content, key + "_First", paritySeed % 2 == 0 ? MenuTheme.RowBg : MenuTheme.RowBgAlt, y, 46f);
         UiSliderField slider = AddFloatSlider(row, "First", backend, range, 0, shown, refresh, contentWidth);
@@ -350,13 +349,9 @@ internal static class SequenceUi {
 
         // with no further steps, this value is the last configuration in play, so its
         // loop checkbox lives right here
-        if (values.Count <= 1) {
+        if (showRepeat && values.Count <= 1) {
             AddLoopCheckbox(row, backend.GetLoop(), on => {
-                List<float> current = PaddedFloatValues(backend, range);
-                if (current.Count == 0) {
-                    current.Add(range.Default);
-                }
-                backend.WriteValues(current, on);
+                backend.WriteValues(PaddedFloatValues(backend), on);
                 refresh();
             });
         }
@@ -427,12 +422,9 @@ internal static class SequenceUi {
         refresh();
     }
 
-    /// <summary>Appends one step to a float spot's sequence, seeded from the last
-    /// configured value (the range default when that value is Random).</summary>
-    public static void AppendFloatStep(FloatSequenceBackend backend, RngFloatRange range, Action refresh) {
-        List<float> current = PaddedFloatValues(backend, range);
-        float seed = current[current.Count - 1];
-        current.Add(RngProfiles.IsRandomFloat(seed) ? range.Default : seed);
+    public static void AppendFloatStep(FloatSequenceBackend backend, Action refresh) {
+        List<float> current = PaddedFloatValues(backend);
+        current.Add(RngProfiles.RandomFloatValue);
         backend.WriteValues(current, backend.GetLoop());
         refresh();
     }
