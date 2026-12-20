@@ -52,6 +52,35 @@ internal class ClownPatternSelector : PluginComponent {
         }
     }
 
+    // The six initial rolls are in the same order on all versions. Leave the loop
+    // intact: type advances per dog, while position and delay advance per group.
+    [HarmonyPatch(typeof(ClownLevelClownHelium), "helium_tank_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void DogManipulator(ILContext il) {
+        ILCursor cursor = new(il);
+        foreach (string setId in new[] { RngSpots.ClownDogSpawnSet, RngSpots.ClownDogDelaySet, RngSpots.ClownDogTypeSet }) {
+            cursor.GotoNext(MoveType.Before, i => i.OpCode == OpCodes.Call && i.Operand.ToString().Contains("ArrayExtensions::GetRandom"));
+            cursor.Remove();
+            cursor.EmitDelegate<Func<string[], string>>(rows => DogPattern(rows, setId));
+        }
+        foreach (string startId in new[] { RngSpots.ClownDogSpawnPosition, RngSpots.ClownDogDelay, RngSpots.ClownDogType }) {
+            cursor.GotoNext(MoveType.Before, i => i.OpCode == OpCodes.Call && i.Operand.ToString().Contains("UnityEngine.Random::Range(System.Int32,System.Int32)"));
+            cursor.Remove();
+            cursor.EmitDelegate<Func<int, int, int>>((min, max) => DogStart(min, max, startId));
+        }
+    }
+
+    private static string DogPattern(string[] rows, string setId) {
+        string rolled = rows.GetRandom<string>();
+        if (rows.Length == 1) return rolled;
+        return rows[RngState.Index(setId, Mode, Array.IndexOf(rows, rolled), rows.Length, false)];
+    }
+
+    private static int DogStart(int min, int max, string startId) {
+        int rolled = UnityEngine.Random.Range(min, max);
+        return RngState.Index(startId, Mode, rolled, max, false);
+    }
+
     // The horse's attack cycle start is rolled into horseTypeIndex and consumed
     // synchronously (StartCarouselHorse starts select_horse_cr, whose first MoveNext
     // reads the index immediately), so the roll's store itself is pinned before it can

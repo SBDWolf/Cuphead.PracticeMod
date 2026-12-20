@@ -864,7 +864,7 @@ internal sealed class RngPage {
                     expansionKey);
                 return card.Build(content, y);
             }
-            if (spot.UiFor(mode) == RngUi.SequenceCompound || (spot.UiFor(mode) == RngUi.Derived && spot.PerEvent)) {
+            if (spot.IsCompoundSequence(mode)) {
                 CompoundSequenceCard card = new CompoundSequenceCard(this, spot, secondary, mode,
                     intBackend(spot), intBackend(secondary), options, spot.CompoundStartOptions,
                     expansionKey);
@@ -1445,7 +1445,8 @@ internal sealed class RngPage {
         }
 
         public float Build(RectTransform content, float y) {
-            bool isConfigured = primaryBackend.IsConfigured() || secondaryBackend.IsConfigured();
+            // A starting location is only selectable inside a pinned pattern.
+            bool isConfigured = primaryBackend.IsConfigured();
             y = RngCardUi.Begin(content, page.expanded, expansionKey, y, primary, isConfigured,
                 page.Refresh, AppendBlock, hint: primary.Hint);
             if (!page.expanded.Contains(expansionKey)) {
@@ -1632,14 +1633,11 @@ internal sealed class RngPage {
             page.Refresh();
         }
 
-        /// <summary>Switching a block's pattern can invalidate its pinned start (a shorter
-        /// sequence); such a start falls back to random, mirroring the pitchfork rule.</summary>
+        /// <summary>Random patterns have no selectable starts. Shorter patterns can also
+        /// invalidate the previously selected start.</summary>
         private void ResetInvalidSecondary(int block) {
             int primaryValue = BlockPrimaryValue(block);
-            if (primaryValue < 0) {
-                return;
-            }
-            int count = startOptionsFor(mode, primaryValue).Length;
+            int count = primaryValue < 0 ? 0 : startOptionsFor(mode, primaryValue).Length;
             if (block == 0) {
                 if (secondaryBackend.GetPin() >= count) {
                     secondaryBackend.Write(null, secondaryBackend.GetSteps(), secondaryBackend.GetLoop());

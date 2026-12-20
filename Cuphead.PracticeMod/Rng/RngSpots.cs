@@ -279,6 +279,11 @@ internal sealed class RngSpot {
         return PerDifficulty ? Id + "@" + ModeKey(mode) : Id;
     }
 
+    public bool IsCompoundSequence(Level.Mode mode) {
+        return !string.IsNullOrEmpty(CompoundWith) &&
+            (UiFor(mode) == RngUi.SequenceCompound || (UiFor(mode) == RngUi.Derived && PerEvent));
+    }
+
     public bool IsAvailable(Level.Mode mode) {
         if (OnlyFor.HasValue && OnlyFor.Value != mode) {
             return false;
@@ -479,6 +484,12 @@ internal static class RngSpots {
     public const string ClownBumperCarDriftDirection = "Clown/BumperCar/DriftDirection";
     public const string ClownDuckTypePatternString = "Clown/Ducks/TypePatternString";
     public const string ClownDuckTypePattern = "Clown/Ducks/TypePattern";
+    public const string ClownDogSpawnSet = "Clown/Dogs/SpawnSet";
+    public const string ClownDogSpawnPosition = "Clown/Dogs/SpawnPosition";
+    public const string ClownDogDelaySet = "Clown/Dogs/DelaySet";
+    public const string ClownDogDelay = "Clown/Dogs/Delay";
+    public const string ClownDogTypeSet = "Clown/Dogs/TypeSet";
+    public const string ClownDogType = "Clown/Dogs/Type";
     public const string ClownHorseType = "Clown/Horse/Type";
     public const string ClownHorseSide = "Clown/Horse/Side";
 
@@ -1284,6 +1295,14 @@ internal static class RngSpots {
             mode => ClownDuckTypeOptions(mode),
             null
         ) { CompoundSecondary = true, UiEasy = RngUi.Radio },
+        DogSetSpot(ClownDogSpawnSet, ClownDogSpawnPosition, "Dog Spawn Pattern", "Starting location",
+            "Each row shows the pipes that release dogs together. The pattern repeats in order."),
+        new RngSpot(ClownDogSpawnPosition, "Phase 2", "Dog Spawn Position", RngShape.Choice, true, false,
+            mode => new RngOption[0], null) { CompoundSecondary = true },
+        DogSetSpot(ClownDogDelaySet, ClownDogDelay, "Dog Delay Pattern", "First delay", DogDelayHint),
+        DogCycleSpot(ClownDogDelay, ClownDogDelaySet, "Dog Delay Pattern", DogDelayHint),
+        DogSetSpot(ClownDogTypeSet, ClownDogType, "Dog Type Pattern", "First dog", DogTypeHint),
+        DogCycleSpot(ClownDogType, ClownDogTypeSet, "Dog Type Pattern", DogTypeHint),
         new RngSpot(
             ClownHorseType, "Phase 3", "Horse Type", RngShape.StartPool, true, false,
             mode => ClownHorseTypeOptions(mode),
@@ -3336,6 +3355,74 @@ internal static class RngSpots {
 
         ClownStatesCache[mode] = states;
         return states;
+    }
+
+    private const string DogDelayHint = "Delay in seconds after each group of dogs. The first delay follows the first spawn.";
+    private const string DogTypeHint = "The cycle advances once per dog, from left to right in the listed pipe order. Pink dogs can be parried.";
+
+    private static RngSpot DogSetSpot(string setId, string startId, string title, string startLabel, string hint) {
+        return new RngSpot(setId, "Phase 2", title, RngShape.Choice, true, false, mode => {
+            string[] rows = DogRows(mode, setId);
+            return setId == ClownDogDelaySet
+                ? NamedOptions(Array.ConvertAll(rows, row => row.Replace(",", ", ")))
+                : SetOptions(rows.Length);
+        }, hint) {
+            Available = mode => DogRows(mode, setId).Length > 1,
+            CompoundWith = startId, Badge = RngBadgeKind.Order,
+            CompoundPrimaryLabel = "Pattern", CompoundSecondaryLabel = startLabel,
+            CompoundStartOptions = (mode, index) => DogStartOptions(mode, setId, index)
+        };
+    }
+
+    // Simple and Regular have only one delay row and one type row.
+    private static RngSpot DogCycleSpot(string id, string setId, string title, string hint) {
+        return new RngSpot(id, "Phase 2", title, RngShape.StartPool, true, false,
+            mode => DogStartOptions(mode, setId, 0), hint) {
+            CompoundSecondary = true, UiEasy = RngUi.Radio, UiNormal = RngUi.Radio
+        };
+    }
+
+    private static string[] DogRows(Level.Mode mode, string setId) {
+        foreach (var state in ClownStatesFor(mode)) {
+            if (state.stateName != LevelProperties.Clown.States.HeliumTank) {
+                continue;
+            }
+            var dogs = state.heliumClown;
+            if (setId == ClownDogSpawnSet) return dogs.dogSpawnOrder;
+            if (setId == ClownDogDelaySet) return dogs.dogDelayString;
+            return dogs.dogTypeString;
+        }
+        return new string[0];
+    }
+
+    private static RngOption[] DogStartOptions(Level.Mode mode, string setId, int index) {
+        string[] rows = DogRows(mode, setId);
+        if (index < 0 || index >= rows.Length) return new RngOption[0];
+        string[] entries = rows[index].Split(',');
+        RngOption[] options = new RngOption[entries.Length];
+        for (int i = 0; i < entries.Length; i++) {
+            string entry = entries[i].Trim();
+            if (setId == ClownDogSpawnSet) {
+                options[i] = new RngOption(Array.ConvertAll(entry.Split('-'), DogPipeName), i);
+            } else if (setId == ClownDogDelaySet) {
+                options[i] = new RngOption(entry + "s", i);
+            } else {
+                options[i] = new RngOption(entry == "P" ? "Pink" : "Regular", i);
+            }
+        }
+        return options;
+    }
+
+    private static string DogPipeName(string pipe) {
+        switch (pipe.Trim()) {
+            case "1": return "Bottom Left";
+            case "2": return "Top Far-Left";
+            case "3": return "Top Left";
+            case "4": return "Top Right";
+            case "5": return "Top Far-Right";
+            case "6": return "Bottom Right";
+            default: return pipe;
+        }
     }
 
     private const string ClownDriftFallback = "F,F,B,B,F,B,F,B,B,F,B,F,F,B,F,B";

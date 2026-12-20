@@ -981,6 +981,34 @@ internal static class RngProfiles {
         }
         GetOrCreateCustom();
         NormalizePerDifficultyKeys();
+        ClearOrphanedSequenceStarts();
+    }
+
+    // Older editors could leave a hidden starting location after the last pattern
+    // was cleared. Repair both ordinary profiles and forms before the first roll.
+    private static void ClearOrphanedSequenceStarts() {
+        foreach (RngSpot spot in RngSpots.All) {
+            if (!spot.OnlyFor.HasValue) continue;
+            Level.Mode mode = spot.OnlyFor.Value;
+            if (!spot.IsCompoundSequence(mode)) continue;
+            string pattern = spot.Key(mode);
+            string start = RngSpots.FindForMode(spot.CompoundWith, mode).Key(mode);
+            foreach (RngProfile profile in Profiles.Values) {
+                if (profile.BuiltIn) continue;
+                RngSpotConfig config = profile.GetSpot(pattern);
+                if (config == null || (config.Pool.Count == 0 && !config.Sequence.Exists(step => step >= 0))) {
+                    profile.RemoveSpot(start);
+                }
+                if (!profile.FormSets.TryGetValue(FormSetKey(spot.StageId, mode), out RngFormSet set)) continue;
+                foreach (RngForm form in set.Forms) {
+                    if (form.Assignments.ContainsKey(pattern)) continue;
+                    if (form.Sequences.TryGetValue(pattern, out RngFormSequence sequence) &&
+                        sequence.IntSteps.Exists(step => step >= 0)) continue;
+                    form.Assignments.Remove(start);
+                    form.Sequences.Remove(start);
+                }
+            }
+        }
     }
 
     /// <summary>Profiles saved before a spot became per-difficulty store it under a bare
