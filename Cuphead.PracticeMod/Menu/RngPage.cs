@@ -412,6 +412,16 @@ internal sealed class RngPage {
         return pins;
     }
 
+    /// <summary>Restores the previous scroll offset, clamped to the rebuilt content so a
+    /// shorter page (another stage, a collapsed form) snaps back instead of scrolling past
+    /// its end into empty space.</summary>
+    private void RestoreScroll(float scrollY) {
+        RectTransform viewport = content.parent as RectTransform;
+        float viewportHeight = viewport != null ? viewport.rect.height : 0f;
+        float maxScroll = Mathf.Max(0f, content.sizeDelta.y - viewportHeight);
+        content.anchoredPosition = new Vector2(0f, Mathf.Clamp(scrollY, 0f, maxScroll));
+    }
+
     private void RebuildContent() {
         float scrollY = content.anchoredPosition.y;
 
@@ -429,14 +439,14 @@ internal sealed class RngPage {
             Controls = new ControlsPage(content, ContentWidth);
             y = Controls.Build();
             content.sizeDelta = new Vector2(0f, y + MenuTheme.Padding);
-            content.anchoredPosition = new Vector2(0f, scrollY);
+            RestoreScroll(scrollY);
             return;
         }
         if (currentPage == PageKind.Globals) {
             GlobalSettingsPage globals = new GlobalSettingsPage(content, ContentWidth);
             y = globals.Build();
             content.sizeDelta = new Vector2(0f, y + 12f);
-            content.anchoredPosition = new Vector2(0f, Mathf.Clamp(scrollY, 0f, Mathf.Max(0f, content.sizeDelta.y)));
+            RestoreScroll(scrollY);
             return;
         }
         if (currentPage == PageKind.Equipment) {
@@ -463,7 +473,7 @@ internal sealed class RngPage {
                 y = AddNote(y, "No additional options for this scene.");
             }
             content.sizeDelta = new Vector2(0f, y + 12f);
-            content.anchoredPosition = new Vector2(0f, Mathf.Clamp(scrollY, 0f, Mathf.Max(0f, content.sizeDelta.y)));
+            RestoreScroll(scrollY);
             return;
         }
 
@@ -503,7 +513,7 @@ internal sealed class RngPage {
         }
 
         content.sizeDelta = new Vector2(0f, y + 12f);
-        content.anchoredPosition = new Vector2(0f, Mathf.Clamp(scrollY, 0f, Mathf.Max(0f, content.sizeDelta.y)));
+        RestoreScroll(scrollY);
     }
 
     /// <summary>Warning row under the miniboss cards: forcing the same miniboss into
