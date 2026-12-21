@@ -123,6 +123,8 @@ internal struct RngFloatRange {
 internal sealed class RngSpot {
     public readonly string Id;
     public readonly string Group;
+    // Some attacks occur in a later phase on Simple.
+    public string SimpleGroup;
     public readonly string Label;
     public readonly RngShape Shape;
 
@@ -302,7 +304,7 @@ internal sealed class RngSpot {
     /// config key, its own UI kind.</summary>
     public RngSpot(RngSpot source, Level.Mode onlyFor) {
         Id = source.Id;
-        Group = source.Group;
+        Group = onlyFor == Level.Mode.Easy ? source.SimpleGroup ?? source.Group : source.Group;
         Label = source.Label;
         Shape = source.Shape;
         PerDifficulty = source.PerDifficulty;
@@ -744,6 +746,29 @@ internal static class RngSpots {
     public const string SnowPhase1Position = "SnowCult/Phase1/AttackPosition";
     public const string SnowPhase2Pattern = "SnowCult/Phase2/YetiPattern";
     public const string SnowPhase3Pattern = "SnowCult/Phase3/Overall";
+    public const string SnowRecovery = "SnowCult/Phase1/Recovery";
+    public const string SnowConesMovement = "SnowCult/Phase1/ConesMovement";
+    public const string SnowCardCount = "SnowCult/Phase1/CardCount";
+    public const string SnowCardParry = "SnowCult/Phase1/CardParry";
+    public const string SnowFridge = "SnowCult/Phase2/Fridge";
+    public const string SnowPillar = "SnowCult/Phase2/Pillar";
+    public const string SnowBatParry = "SnowCult/Bats/BatParry";
+    public const string SnowBatPosition = "SnowCult/Bats/BatPosition";
+    public const string SnowBatHeight = "SnowCult/Bats/BatHeight";
+    public const string SnowBatWidth = "SnowCult/Bats/BatWidth";
+    public const string SnowBatArc = "SnowCult/Bats/BatArc";
+    public const string SnowBatSide = "SnowCult/Bats/BatSide";
+    public const string SnowBatDelay = "SnowCult/Bats/BatDelay";
+    public const string SnowBatSpeed = "SnowCult/Bats/BatSpeed";
+    public const string SnowBatAngle = "SnowCult/Bats/BatAngle";
+    public const string SnowPhase3Yeti = "SnowCult/Phase3/Phase3Yeti";
+    public const string SnowSide = "SnowCult/Phase3/Side";
+    public const string SnowRotation = "SnowCult/Phase3/Rotation";
+    public const string SnowOrientation = "SnowCult/Phase3/Orientation";
+    public const string SnowBucketTarget = "SnowCult/Phase3/BucketTarget";
+    public const string SnowBucketPink = "SnowCult/Phase3/BucketPink";
+    public const string SnowEyeDelay = "SnowCult/Phase3/EyeDelay";
+    public const string SnowShardAngle = "SnowCult/Phase3/ShardAngle";
 
     // The Howling Aces. The attack delay re-rolls after the first attack; the attack type,
     // shared attack-side cycle and parachute parry cycle use fixed starts. The terrier spin
@@ -2158,19 +2183,134 @@ internal static class RngSpots {
         ) { Badge = RngBadgeKind.Restricted },
         new RngSpot(
             SnowPhase1Position, "Phase 1", "Cones Attack Position", RngShape.StartPool, true, true,
-            mode => SnowFlattenedOptions(mode, state => state.quadShot.attackLocationString),
+            mode => SnowEntries(SnowState(mode, 0).quadShot.attackLocationString),
             "Where the first Cones shot aims; later Cones shots continue through the location cycle in order. This does not affect Whale or Cards."
         ),
         new RngSpot(
-            SnowPhase2Pattern, "Phase 2", "Yeti Pattern", RngShape.StartPool, true, false,
-            mode => SnowYetiOptions(mode),
-            "Which attack the yeti starts its fixed cycle with; later attacks follow the cycle in order."
+            SnowRecovery, "Phase 1", "Attack Recovery Delay", RngShape.StartPool, true, true,
+            mode => SnowEntries(SnowState(mode, 0).wizard.wizardHesitationString, SnowSeconds),
+            "Recovery time after Cones, Whale or Cards. All three attacks share this cycle."
         ),
+        new RngSpot(
+            SnowConesMovement, "Phase 1", "Cones Movement Pattern", RngShape.StartPool, true, false,
+            mode => SnowConeDirections(mode),
+            "Each row controls all four cones. The next attack uses the next row."
+        ) { Available = mode => mode != Level.Mode.Hard },
+        new RngSpot(
+            SnowCardCount, "Phase 1", "Card Count", RngShape.StartPool, true, true,
+            mode => SnowEntries(SnowState(mode, 0).seriesShot.seriesShotCountString),
+            "Number of cards per attack. The count advances once per Cards attack."
+        ) { Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(
+            SnowCardParry, "Phase 1", "Card Parry Pattern", RngShape.StartPool, true, true,
+            mode => SnowEntries(SnowState(mode, 0).seriesShot.parryString, SnowPink),
+            "Advances once per card and continues across attacks."
+        ),
+        new RngSpot(
+            SnowPhase2Pattern, "Phase 2", "Yeti Pattern", RngShape.StartPool, true, false,
+            mode => SnowYetiOptions(mode, 1),
+            "Which attack the yeti starts its fixed cycle with; later attacks follow the cycle in order."
+        ) { Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(
+            SnowFridge, "Phase 2", "Fridge Ice Cube Pattern", RngShape.StartPool, true, false,
+            mode => SnowRows(SnowState(mode, 1).snowball.snowballTypeString, SnowCube),
+            "Each row shows the ice cubes in order. Simple continues through successive rows during the same Fridge attack."
+        ),
+        new RngSpot(
+            SnowPillar, "Phase 2", "Ice Pillar Position", RngShape.StartPool, true, false,
+            mode => SnowEntries(SnowState(mode, 1).icePillar.offsetCoordString),
+            "Horizontal offset for the whole pillar formation. Advances once per attack."
+        ) { Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(
+            SnowPhase3Yeti, "Phase 3", "Yeti Pattern", RngShape.StartPool, true, true,
+            mode => SnowYetiOptions(mode, 2),
+            "First Dash or Jump after the Fridge transition on Simple."
+        ) { Available = mode => mode == Level.Mode.Easy },
+        new RngSpot(
+            SnowBatParry, "Phase 2", "Bat Parry Pattern", RngShape.StartPool, true, true,
+            mode => SnowEntries(SnowBats(mode).batParryableString, SnowPink),
+            "Advances for each newly spawned bat. Reused bats keep their status. Swoop order is random."
+        ) { SimpleGroup = "Phase 3" },
+        new RngSpot(
+            SnowBatPosition, "Phase 2", "Bat Attack Position", RngShape.StartPool, true, true,
+            mode => SnowEntries(SnowBats(mode).batAttackPosition, PrettySnowBatPosition),
+            "Starting point of each swoop, mirrored with the Yeti's facing direction."
+        ) { SimpleGroup = "Phase 3" },
+        new RngSpot(
+            SnowBatHeight, "Phase 2", "Bat Attack Height", RngShape.StartPool, true, true,
+            mode => SnowEntries(SnowBats(mode).batAttackHeight),
+            "Height of each swoop."
+        ) { SimpleGroup = "Phase 3" },
+        new RngSpot(
+            SnowBatWidth, "Phase 2", "Bat Attack Width", RngShape.StartPool, true, true,
+            mode => SnowEntries(SnowBats(mode).batAttackWidth),
+            "Width of each swoop."
+        ) { SimpleGroup = "Phase 3" },
+        new RngSpot(
+            SnowBatArc, "Phase 2", "Bat Attack Arc", RngShape.StartPool, true, true,
+            mode => SnowEntries(SnowBats(mode).batArcModifier),
+            "Arc modifier for each swoop."
+        ) { SimpleGroup = "Phase 3" },
+        new RngSpot(
+            SnowBatSide, "Phase 2", "Bat Attack Side", RngShape.StartPool, true, true,
+            mode => SnowEntries(SnowBats(mode).batAttackSide, PrettySnowBatSide),
+            "Side of each swoop relative to the Yeti."
+        ) { SimpleGroup = "Phase 3", Available = mode => mode == Level.Mode.Easy },
+        new RngSpot(
+            SnowBatDelay, "Phase 2", "Bat Attack Delay", RngShape.StartPool, true, true,
+            mode => SnowEntries(SnowBats(mode).batAttackInterDelay, SnowSeconds),
+            "Your selection sets the wait after the first swoop. Each new batch resets the wait to 2s on Simple and Regular or 1.5s on Expert. The cycle keeps its place."
+        ) { SimpleGroup = "Phase 3" },
+        new RngSpot(
+            SnowBatSpeed, "Phase 2", "Bat Launch Speed Multiplier", RngShape.Float, true,
+            mode => new RngFloatRange(500f, 799f, 1f, 650f, wholeNumbers: true),
+            "Initial launch velocity multiplier for each new bat."
+        ) { SimpleGroup = "Phase 3", PerEvent = true },
+        new RngSpot(
+            SnowBatAngle, "Phase 2", "Bat Launch Angle Offset", RngShape.Float, true,
+            mode => new RngFloatRange(-30f, 29f, 1f, 0f, wholeNumbers: true),
+            "Angle added to each new bat's launch direction in degrees."
+        ) { SimpleGroup = "Phase 3", PerEvent = true },
         new RngSpot(
             SnowPhase3Pattern, "Phase 3", "Overall Pattern", RngShape.StartPool, true, true,
             mode => SnowCycleOptions(mode, 2, false),
             "Which attack Jack Frost's fixed cycle begins with; the first Switch attack in the cycle is skipped."
-        )
+        ) { Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(
+            SnowSide, "Phase 3", "Boss Starting Side", RngShape.Choice, true, false,
+            mode => Fixed("Left", "Right"),
+            "Side where Mortimer begins the snowflake phase."
+        ) { PerEvent = true, OncePerFight = true, Badge = RngBadgeKind.Once, Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(
+            SnowRotation, "Phase 3", "Platform Rotation Direction", RngShape.Choice, true, false,
+            mode => Fixed("Clockwise", "Counterclockwise"),
+            "Direction of the rotating platforms. This also determines the shard launch order."
+        ) { PerEvent = true, OncePerFight = true, Badge = RngBadgeKind.Once, Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(
+            SnowOrientation, "Phase 3", "Switch Orientation Pattern", RngShape.StartPool, true, true,
+            mode => SnowEntries(SnowState(mode, 2).face.faceOrientationString, PrettySnowOrientation),
+            "Mortimer starts upright. The skipped first Switch leaves this cycle untouched."
+        ) { Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(
+            SnowBucketTarget, "Phase 3", "Bucket Target Pattern", RngShape.StartPool, true, false,
+            mode => SnowRows(SnowState(mode, 2).splitShot.shotCoordString),
+            "Vertical offsets from Mortimer in firing order. Positive values aim higher. Each bucket attack uses the next row."
+        ) { Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(
+            SnowBucketPink, "Phase 3", "Bucket Parry Pattern", RngShape.StartPool, true, false,
+            mode => SnowRows(SnowState(mode, 2).splitShot.pinkString, SnowPink),
+            "Each bucket attack fires the entire row from left to right, then advances to the next row."
+        ) { Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(
+            SnowEyeDelay, "Phase 3", "Eye Initial Beam Delay", RngShape.Float, true,
+            mode => SnowEyeRange(mode),
+            "Seconds before each eye's first beam. Later beams use the game's fixed timing."
+        ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(
+            SnowShardAngle, "Phase 3", "Shard Angle Pattern", RngShape.StartPool, true, true,
+            mode => SnowEntries(SnowState(mode, 2).shardAttack.angleOffset, SnowDegrees),
+            "Angle offset in degrees for each Shards attack. Side and orientation can mirror the formation."
+        ) { Available = mode => mode != Level.Mode.Easy },
     };
 
     public static readonly RngSpot[] Airplane = {
@@ -6082,21 +6222,80 @@ internal static class RngSpots {
         return new RngOption[0];
     }
 
-    private static RngOption[] SnowFlattenedOptions(Level.Mode mode, Func<LevelProperties.SnowCult.State, string[]> pick) {
-        try {
-            LevelProperties.SnowCult.State state = SnowState(mode, 0);
-            if (state == null) {
-                return new RngOption[0];
-            }
-            return NamedOptions(FlattenedEntries(pick(state)));
-        } catch (Exception) {
-        }
-        return new RngOption[0];
+    private static string SnowSeconds(string value) => value + "s";
+    private static string SnowDegrees(string value) => value + "°";
+    private static string SnowPink(string value) => value == "P" ? "Parry" : "Normal";
+    private static string PrettySnowOrientation(string value) => value == "U" ? "Upright" : "Upside Down";
+    private static string PrettySnowBatSide(string value) => value == "S" ? "Same Side" : "Opposite Side";
+    private static string SnowCube(string value) => value == "S" ? "Small" : value == "M" ? "Medium" : "Large";
+
+    private static LevelProperties.SnowCult.Snowball SnowBats(Level.Mode mode) {
+        return SnowState(mode, mode == Level.Mode.Easy ? 2 : 1).snowball;
     }
 
-    private static RngOption[] SnowYetiOptions(Level.Mode mode) {
+    private static RngOption[] SnowConeDirections(Level.Mode mode) {
+        // All four cones share the same direction rule within each vanilla row.
+        string[] rows = SnowState(mode, 0).quadShot.hazardDirectionString;
+        var labels = new string[rows.Length];
+        for (int i = 0; i < rows.Length; i++) {
+            labels[i] = SnowDirection(rows[i].Split(',')[0].Trim());
+        }
+        return NamedOptions(labels);
+    }
+
+    private static string SnowDirection(string value) {
+        switch (value) {
+            case "F": return "Toward Center";
+            case "P": return "Toward Player";
+            case "L": return "Left";
+            case "R": return "Right";
+            default: return value;
+        }
+    }
+
+    private static string PrettySnowBatPosition(string value) {
+        switch (value) {
+            case "0": return "Lower Outer";
+            case "1": return "Lower Inner";
+            case "2": return "Upper Inner";
+            case "3": return "Upper Outer";
+            default: return value;
+        }
+    }
+
+    private static RngOption[] SnowEntries(string csv, Func<string, string> format = null) {
+        return SnowEntries(new[] { csv }, format);
+    }
+
+    private static RngOption[] SnowEntries(string[] rows, Func<string, string> format = null) {
+        string[] entries = FlattenedEntries(rows);
+        if (format != null) {
+            for (int i = 0; i < entries.Length; i++) entries[i] = format(entries[i]);
+        }
+        return NamedOptions(entries);
+    }
+
+    private static RngOption[] SnowRows(string[] rows, Func<string, string> format = null) {
+        var options = new RngOption[rows.Length];
+        for (int i = 0; i < rows.Length; i++) {
+            string[] columns = rows[i].Split(',');
+            for (int j = 0; j < columns.Length; j++) {
+                string entry = columns[j].Trim();
+                columns[j] = format == null ? entry : format(entry);
+            }
+            options[i] = new RngOption(columns, i);
+        }
+        return options;
+    }
+
+    private static RngFloatRange SnowEyeRange(Level.Mode mode) {
+        MinMax range = SnowState(mode, 2).eyeAttack.initialBeamDelay;
+        return new RngFloatRange(range.min, range.max, 0.01f, (range.min + range.max) / 2f);
+    }
+
+    private static RngOption[] SnowYetiOptions(Level.Mode mode, int stateIndex) {
         try {
-            LevelProperties.SnowCult.State state = SnowState(mode, 1);
+            LevelProperties.SnowCult.State state = SnowState(mode, stateIndex);
             if (state == null) {
                 return new RngOption[0];
             }

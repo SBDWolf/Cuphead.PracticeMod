@@ -36,14 +36,28 @@ internal class SnowCultPatternSelector : PluginComponent {
     [HarmonyPatch(typeof(SnowCultLevelWizard), nameof(SnowCultLevelWizard.LevelInit))]
     [HarmonyPostfix]
     public static void SnowCultPhaseOneStartPositionManipulator(SnowCultLevelWizard __instance) {
-        PatternString locations = __instance.attackLocationString;
-        if (locations == null) {
-            return;
-        }
-        int flat = RngState.Index(RngSpots.SnowPhase1Position, Mode, -1, FlattenedLength(locations), true);
+        PinCycle(__instance.attackLocationString, RngSpots.SnowPhase1Position);
+        PinCycle(__instance.wizardHesitationString, RngSpots.SnowRecovery);
+        if (Mode != Level.Mode.Hard) PinRow(__instance.hazardDirectionString, RngSpots.SnowConesMovement);
+        if (Mode != Level.Mode.Easy) PinCycle(__instance.seriesShotCountString, RngSpots.SnowCardCount);
+        PinCycle(__instance.seriesShotParryString, RngSpots.SnowCardParry);
+    }
+
+    private static void PinCycle(PatternString pattern, string id, bool skipFirstPop = false) {
+        if (pattern == null) return;
+        int count = FlattenedLength(pattern);
+        int flat = RngState.Index(id, Mode, -1, count, true);
         if (flat >= 0) {
-            ApplyFlattened(locations, flat);
+            ApplyFlattened(pattern, skipFirstPop ? (flat + count - 1) % count : flat);
         }
+    }
+
+    // These cycles always begin at subIndex -1 and consume an entire row per attack.
+    private static void PinRow(PatternString pattern, string id) {
+        int row = RngState.Index(id, Mode, pattern.mainIndex, pattern.mainPatternString.Length, false);
+        if (row == pattern.mainIndex) return;
+        pattern.mainIndex = row;
+        pattern.subPatternString = pattern.mainPatternString[row].Split(',');
     }
 
     private static int FlattenedLength(PatternString locations) {
@@ -66,6 +80,57 @@ internal class SnowCultPatternSelector : PluginComponent {
             }
             running += count;
         }
+    }
+
+    [HarmonyPatch(typeof(SnowCultLevelYeti), nameof(SnowCultLevelYeti.LevelInit))]
+    [HarmonyPostfix]
+    private static void YetiPositions(SnowCultLevelYeti __instance) {
+        var state = __instance.properties.CurrentState;
+        __instance.snowballMainIndex = RngState.Index(RngSpots.SnowFridge, Mode,
+            __instance.snowballMainIndex, state.snowball.snowballTypeString.Length, false);
+        if (Mode != Level.Mode.Easy) {
+            __instance.offsetCoordIndex = RngState.Index(RngSpots.SnowPillar, Mode,
+                __instance.offsetCoordIndex, state.icePillar.offsetCoordString.Split(',').Length, false);
+        }
+    }
+
+    [HarmonyPatch(typeof(SnowCultLevelYeti), "ToEasyPhaseThree")]
+    [HarmonyPostfix]
+    private static void SimpleYeti(SnowCultLevelYeti __instance) {
+        // The active Fridge finishes before the existing pattern loop advances the new cursor.
+        __instance.patternStringIndex = RngState.Index(RngSpots.SnowPhase3Yeti, Mode,
+            __instance.patternStringIndex, __instance.patternString.Length, true);
+    }
+
+    [HarmonyPatch(typeof(SnowCultLevelYeti), "InitBats")]
+    [HarmonyPostfix]
+    private static void BatCycles(SnowCultLevelYeti __instance) {
+        PinCycle(__instance.batParryableString, RngSpots.SnowBatParry);
+        PinCycle(__instance.batAttackPositionString, RngSpots.SnowBatPosition);
+        PinCycle(__instance.batAttackHeightString, RngSpots.SnowBatHeight);
+        PinCycle(__instance.batAttackWidthString, RngSpots.SnowBatWidth);
+        PinCycle(__instance.batArcModifierString, RngSpots.SnowBatArc);
+        if (Mode == Level.Mode.Easy) PinCycle(__instance.batAttackSideString, RngSpots.SnowBatSide);
+        // The launch loop pops once at startup. Spawning replaces that timer with
+        // batInitialDelay, so the second pop sets the first gap between swoops.
+        PinCycle(__instance.batAttackInterDelayString, RngSpots.SnowBatDelay, skipFirstPop: true);
+    }
+
+    [HarmonyPatch(typeof(SnowCultLevelYeti), "spawn_bats_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void BatLaunch(ILContext il) {
+        var cursor = new ILCursor(il);
+        PinLaunchRoll(cursor, RngSpots.SnowBatSpeed, 500, 799);
+        PinLaunchRoll(cursor, RngSpots.SnowBatAngle, -30, 29);
+    }
+
+    private static void PinLaunchRoll(ILCursor cursor, string id, int min, int max) {
+        cursor.GotoNext(MoveType.After, i => i.OpCode == OpCodes.Call &&
+            i.Operand.ToString().Contains("UnityEngine.Random::Range(System.Int32,System.Int32)"));
+        cursor.EmitDelegate<Func<int, int>>(rolled => {
+            float value = RngState.Float(id, Mode, rolled);
+            return value >= min && value <= max ? Mathf.RoundToInt(value) : rolled;
+        });
     }
 
     // The yeti walks one fixed S/J/L/P cycle from a rolled start. The game's own intro
@@ -108,10 +173,9 @@ internal class SnowCultPatternSelector : PluginComponent {
     private static IEnumerator new_do_patterns_cr(SnowCultLevelYeti __instance) {
         LevelProperties.SnowCult.Yeti p = __instance.properties.CurrentState.yeti;
         __instance.patternString = p.yetiPatternString.Split(new char[] { ',' });
-        __instance.patternStringIndex = RngState.Index(
-            RngSpots.SnowPhase2Pattern, Mode,
-            UnityEngine.Random.Range(0, __instance.patternString.Length),
-            __instance.patternString.Length, false);
+        int rolled = UnityEngine.Random.Range(0, __instance.patternString.Length);
+        __instance.patternStringIndex = Mode == Level.Mode.Easy ? rolled : RngState.Index(
+            RngSpots.SnowPhase2Pattern, Mode, rolled, __instance.patternString.Length, false);
         while (!__instance.forceOutroToStart) {
             string text = __instance.patternString[__instance.patternStringIndex];
             if (text == null) {
@@ -145,6 +209,47 @@ internal class SnowCultPatternSelector : PluginComponent {
             goto IL_154;
         }
         yield break;
+    }
+
+    [HarmonyPatch(typeof(SnowCultLevelJackFrost), "StartPhase3")]
+    [HarmonyILManipulator]
+    private static void StartingSide(ILContext il) {
+        PinBool(il, RngSpots.SnowSide, 1);
+    }
+
+    [HarmonyPatch(typeof(SnowCultLevelJackFrost), "CreatePlatforms")]
+    [HarmonyILManipulator]
+    private static void Rotation(ILContext il) {
+        PinBool(il, RngSpots.SnowRotation, 0);
+    }
+
+    private static void PinBool(ILContext il, string id, int trueIndex) {
+        var cursor = new ILCursor(il);
+        cursor.GotoNext(MoveType.After, i => i.OpCode == OpCodes.Call &&
+            i.Operand.ToString().Contains("Rand::Bool()"));
+        cursor.EmitDelegate<Func<bool, bool>>(rolled =>
+            RngState.Index(id, Mode, rolled ? trueIndex : 1 - trueIndex, 2, false) == trueIndex);
+    }
+
+    [HarmonyPatch(typeof(SnowCultLevelJackFrost), "StartPhase3")]
+    [HarmonyPostfix]
+    private static void SnowflakeCycles(SnowCultLevelJackFrost __instance) {
+        PinCycle(__instance.faceOrientation, RngSpots.SnowOrientation);
+        PinRow(__instance.shotCoord, RngSpots.SnowBucketTarget);
+        PinRow(__instance.splitShotPink, RngSpots.SnowBucketPink);
+        PinCycle(__instance.shardAngleOffsetString, RngSpots.SnowShardAngle);
+    }
+
+    [HarmonyPatch(typeof(SnowCultLevelEyeProjectile), "beam_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void EyeDelay(ILContext il) {
+        var cursor = new ILCursor(il);
+        cursor.GotoNext(MoveType.After, i => (i.OpCode == OpCodes.Callvirt || i.OpCode == OpCodes.Call) &&
+            i.Operand.ToString().Contains("MinMax::RandomFloat()"));
+        cursor.EmitDelegate<Func<float, float>>(rolled => {
+            float delay = RngState.Float(RngSpots.SnowEyeDelay, Mode, rolled);
+            return delay >= 0.05f && delay <= 0.15f ? delay : rolled;
+        });
     }
 
     // Jack Frost walks one fixed attack cycle from a rolled start. Its first Switch
