@@ -92,6 +92,65 @@ internal class OldManPatternSelector : PluginComponent {
         yield return null;
     }
 
+    // Start initializes all spike patterns once. A later gnome in the same slot
+    // inherits both cursors, including a direction consumed before an interrupted shot.
+    [HarmonyPatch(typeof(OldManLevel), "Start")]
+    [HarmonyPostfix]
+    private static void PhaseOneGnomes(OldManLevel __instance) {
+        PinFlattened(__instance.climberPosString, RngSpots.OldManClimberPosition);
+        foreach (int slot in RngSpots.OldManGroundSlots) {
+            var spike = __instance.spikes[slot];
+            PinFlattened(spike.gnomeShootPatternString, RngSpots.OldManGroundPatternId(slot, false));
+            if (Mode == Level.Mode.Easy) {
+                PinFlattened(spike.gnomePinkPatternString, RngSpots.OldManGroundPatternId(slot, true));
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(OldManLevel), "gnome_turrets_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void GroundSpawns(ILContext il) {
+        var cursor = new ILCursor(il);
+        cursor.GotoNext(MoveType.After, i => i.OpCode == OpCodes.Newobj &&
+            i.Operand.ToString().Contains("PatternString::.ctor(System.String[],System.Boolean,System.Boolean)"));
+        cursor.EmitDelegate<Func<PatternString, PatternString>>(order => {
+            PinFlattened(order, RngSpots.OldManGroundPosition);
+            return order;
+        });
+        HookSpawnDelay(cursor, RngSpots.OldManGroundDelay);
+    }
+
+    [HarmonyPatch(typeof(OldManLevel), "climbers_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void ClimberSpawns(ILContext il) {
+        HookSpawnDelay(new ILCursor(il), RngSpots.OldManClimberDelay);
+    }
+
+    // Resolve only the original roll. The two loops have different rules for
+    // advancing positions and consuming waits when a spawn is blocked.
+    private static void HookSpawnDelay(ILCursor cursor, string id) {
+        cursor.GotoNext(i => i.OpCode == OpCodes.Callvirt &&
+            i.Operand.ToString().Contains("MinMax::RandomFloat()"));
+        cursor.Remove();
+        cursor.EmitDelegate<Func<MinMax, float>>(range => {
+            float rolled = range.RandomFloat();
+            float delay = RngState.Float(id, Mode, rolled);
+            return delay >= range.min && delay <= range.max ? delay : rolled;
+        });
+    }
+
+    [HarmonyPatch(typeof(OldManLevelSpikeFloor), "restart_idle_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void SpikeRecovery(ILContext il) {
+        var cursor = new ILCursor(il);
+        cursor.GotoNext(MoveType.After, i => i.OpCode == OpCodes.Call &&
+            i.Operand.ToString().Contains("UnityEngine.Random::Range(System.Single,System.Single)"));
+        cursor.EmitDelegate<Func<float, float>>(rolled => {
+            float delay = RngState.Float(RngSpots.OldManSpikeRecovery, Mode, rolled);
+            return delay >= 0.5f && delay <= 1f ? delay : rolled;
+        });
+    }
+
     // LevelInit starts both platform coroutines while CurrentState is still phase 1.
     // Redirect their calls to wholesale replacements so the removal row and the flattened
     // movement-cycle start are resolved directly without iterator hooks.

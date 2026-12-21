@@ -709,6 +709,14 @@ internal static class RngSpots {
     public const string OldManPlatformRemoval = "OldMan/Phase1/PlatformRemoval";
     public const string OldManPlatformMovement = "OldMan/Phase1/PlatformMovement";
     public const string OldManPlatformMovementDelay = "OldMan/Phase1/PlatformMovementDelay";
+    public const string OldManClimberPosition = "OldMan/Phase1/ClimberPosition";
+    public const string OldManClimberDelay = "OldMan/Phase1/ClimberDelay";
+    public const string OldManGroundPosition = "OldMan/Phase1/GroundPosition";
+    public const string OldManGroundDelay = "OldMan/Phase1/GroundDelay";
+    public const string OldManSpikeRecovery = "OldMan/Phase1/SpikeRecovery";
+    // Only these five spike IDs occur in the ground gnome spawn orders.
+    internal static readonly int[] OldManGroundSlots = { 2, 6, 10, 14, 18 };
+    private static readonly string[] OldManGroundNames = { "Far Left", "Left", "Middle", "Right", "Far Right" };
     public const string OldManPuppetLeft = "OldMan/Phase2/PuppetLeft";
     public const string OldManPuppetRight = "OldMan/Phase2/PuppetRight";
     public const string OldManPuppetBallSide = "OldMan/Phase2/BallSide";
@@ -2041,6 +2049,41 @@ internal static class RngSpots {
             OldManPlatformMovementDelay, "Phase 1", "Platform Movement Delay", RngShape.Float, true,
             mode => OldManPlatformMovementDelayRange(mode),
             "The delay after a movement group starts, re-rolled each time none of its platforms were already moving."
+        ) { PerEvent = true },
+        new RngSpot(
+            OldManClimberPosition, "Phase 1", "Climbing Gnome Spawn Position", RngShape.StartPool, true, true,
+            OldManClimberOptions,
+            "The first column is the platform and the second is the side the gnome climbs. Moving platforms are eligible. A removed platform skips the spawn and still consumes the full delay."
+        ),
+        new RngSpot(
+            OldManClimberDelay, "Phase 1", "Climbing Gnome Spawn Delay", RngShape.Float, true,
+            mode => OldManSpawnRange(OldManState(mode, 0).climberGnomes.spawnDelayRange),
+            "Seconds after each climb attempt, including skipped spawns. The first climber appears without a randomized wait."
+        ) { PerEvent = true },
+        new RngSpot(
+            OldManGroundPosition, "Phase 1", "Ground Gnome Spawn Position", RngShape.StartPool, true, true,
+            OldManGroundOptions,
+            "Occupied or spiked spots are skipped one frame at a time. At the active gnome limit (2 Simple, 3 Regular, 4 Expert), another delay rolls without advancing this list."
+        ),
+        new RngSpot(
+            OldManGroundDelay, "Phase 1", "Ground Gnome Spawn Delay", RngShape.Float, true,
+            mode => OldManSpawnRange(OldManState(mode, 0).turret.appearDelayRange),
+            "Seconds before each spawn attempt, including the first. Standing close to the chosen spot can delay the gnome's appearance."
+        ) { PerEvent = true },
+        OldManGroundPattern(2, false),
+        OldManGroundPattern(6, false),
+        OldManGroundPattern(10, false),
+        OldManGroundPattern(14, false),
+        OldManGroundPattern(18, false),
+        OldManGroundPattern(2, true),
+        OldManGroundPattern(6, true),
+        OldManGroundPattern(10, true),
+        OldManGroundPattern(14, true),
+        OldManGroundPattern(18, true),
+        new RngSpot(
+            OldManSpikeRecovery, "Phase 1", "Ground Spike Recovery Delay", RngShape.Float, true,
+            mode => new RngFloatRange(0.5f, 1f, 0.01f, 0.75f),
+            "Seconds before a floor spike returns to idle animation and can rise again after a gnome dies. Each idle restart consumes one step, across all floor positions."
         ) { PerEvent = true },
         new RngSpot(
             OldManPuppetBallSide, "Phase 2", "Ball Starting Side", RngShape.Choice, true, false,
@@ -5728,6 +5771,60 @@ internal static class RngSpots {
             options[i] = new RngOption(cycle[i].Trim() == "P" ? "Parry" : "Normal", i);
         }
         return options;
+    }
+
+    private static RngFloatRange OldManSpawnRange(MinMax range) {
+        return new RngFloatRange(range.min, range.max, 0.01f, (range.min + range.max) * 0.5f);
+    }
+
+    private static RngOption[] OldManClimberOptions(Level.Mode mode) {
+        string[] entries = FlattenedEntries(OldManState(mode, 0).climberGnomes.gnomePositionStrings);
+        var options = new RngOption[entries.Length];
+        for (int i = 0; i < entries.Length; i++) {
+            int position = int.Parse(entries[i], CultureInfo.InvariantCulture);
+            // climberXPosition runs in left/right pairs, opposite the platform array order.
+            string platform = PrettyPlatformIndex((4 - position / 2).ToString(CultureInfo.InvariantCulture));
+            options[i] = new RngOption(new[] { platform, position % 2 == 0 ? "Left Side" : "Right Side" }, i);
+        }
+        return options;
+    }
+
+    private static string OldManGroundName(int slot) {
+        return OldManGroundNames[Array.IndexOf(OldManGroundSlots, slot)];
+    }
+
+    private static RngOption[] OldManGroundOptions(Level.Mode mode) {
+        string[] entries = FlattenedEntries(OldManState(mode, 0).turret.appearOrder);
+        return NamedOptions(Array.ConvertAll(entries, value => OldManGroundName(int.Parse(value, CultureInfo.InvariantCulture))));
+    }
+
+    internal static string OldManGroundPatternId(int slot, bool parry) {
+        return "OldMan/Phase1/" + (parry ? "GroundParry" : "GroundShot") + slot.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static RngSpot OldManGroundPattern(int slot, bool parry) {
+        string label = "Ground Gnome " + (parry ? "Parry" : "Shot") + " Pattern — " + OldManGroundName(slot);
+        return new RngSpot(OldManGroundPatternId(slot, parry), "Phase 1", label, RngShape.StartPool, true, true,
+            mode => {
+                var turret = OldManState(mode, 0).turret;
+                if (parry) {
+                    return NamedOptions(Array.ConvertAll(FlattenedEntries(turret.pinkShotString),
+                        letter => letter == "P" ? "Parry" : "Normal"));
+                }
+                return NamedOptions(Array.ConvertAll(FlattenedEntries(turret.attackString),
+                    angle => OldManShotDirection(slot, int.Parse(angle, CultureInfo.InvariantCulture))));
+            },
+            parry ? "Advances when a shot is fired. The next gnome here continues the same cycle."
+                  : "Advances when an attack begins. The next gnome here continues the same cycle. Outer positions redirect outward shots inward.") {
+            Available = mode => !parry || mode == Level.Mode.Easy
+        };
+    }
+
+    private static string OldManShotDirection(int slot, int angle) {
+        if (angle == 0) return "Straight Up";
+        // The outer spike objects have dontShootLeft and dontShootRight respectively.
+        if ((slot == 2 && angle <= 180) || (slot == 18 && angle > 180)) angle = 360 - angle;
+        return angle <= 180 ? "Left " + angle + "°" : "Right " + (360 - angle) + "°";
     }
 
     private static string LegacyGnomeSetLabel(int set) {
