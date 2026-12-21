@@ -139,11 +139,20 @@ public class LoopLastScene : PluginComponent {
             !Settings.LoopLastScene.Value || !TryGetActiveScene(out activeScene)) {
             return false;
         }
+        // the title and file select screens never loop: they are menu scenes whose own
+        // transitions (skip title, load file) must reach their destination
+        if (IsMenuScene(activeScene) || IsMenuScene(requestedScene)) {
+            return false;
+        }
         if (requestedScene == activeScene) {
             return false;
         }
         reloadPending = true;
         return true;
+    }
+
+    private static bool IsMenuScene(Scenes scene) {
+        return scene == Scenes.scene_title || scene == Scenes.scene_slot_select;
     }
 
     private static Scenes SceneFromName(string name) {
