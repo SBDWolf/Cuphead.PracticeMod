@@ -20,7 +20,10 @@ internal sealed class RngPage {
 
     private readonly RectTransform content;
     private readonly RectTransform tabs;
+    private readonly RectTransform stageHeader;
+    private readonly Text stageHeaderLabel;
     private readonly Text profileLabel;
+    private RectTransform scrollRectTransform;
     private readonly Text footerStatus;
     private readonly Button copyButton;
     private readonly Action<string, Level.Mode, StageLoadOptions> loadStage;
@@ -61,10 +64,13 @@ internal sealed class RngPage {
     private readonly Dictionary<string, bool> lockStates = new Dictionary<string, bool>(StringComparer.Ordinal);
     private readonly HashSet<string> expandedForms = new HashSet<string>(StringComparer.Ordinal);
 
-    public RngPage(RectTransform content, RectTransform tabs, Text profileLabel, Text footerStatus,
+    public RngPage(RectTransform content, RectTransform tabs, RectTransform stageHeader, Text stageHeaderLabel,
+        Text profileLabel, Text footerStatus,
         Button copyButton, Action<string, Level.Mode, StageLoadOptions> loadStage) {
         this.content = content;
         this.tabs = tabs;
+        this.stageHeader = stageHeader;
+        this.stageHeaderLabel = stageHeaderLabel;
         this.profileLabel = profileLabel;
         this.footerStatus = footerStatus;
         this.copyButton = copyButton;
@@ -417,6 +423,7 @@ internal sealed class RngPage {
             UnityEngine.Object.DestroyImmediate(content.GetChild(i).gameObject);
         }
 
+        UpdateStageHeader();
         float y = 0f;
         if (ShowingControls) {
             Controls = new ControlsPage(content, ContentWidth);
@@ -440,13 +447,17 @@ internal sealed class RngPage {
             return;
         }
 
-        // one stage per page: the stage band doubles as the page header and hosts the
-        // stage's Forms strip in advanced mode
+        // one stage per page: the stage band is pinned above the scroll viewport (see
+        // UpdateStageHeader), so the scrolled rows start with a gap under it
+        y = Gap;
         bool hasRngSpots = HasRngSpots(SelectedStage);
         StageDefinition selectedDefinition;
         bool hasStageOptions = StageCatalog.TryGet(SelectedStage, out selectedDefinition) &&
             selectedDefinition.OptionsKind != StageOptionsKind.None;
-        y = AddStage(y, SelectedStage, StageCatalog.Label(SelectedStage), hasRngSpots);
+        if (hasRngSpots && Settings.EnablePatternForms.Value) {
+            FormSetCard card = new FormSetCard(this, RngSpots.StageOfPage(SelectedStage), EffectiveMode);
+            y = card.Build(content, y);
+        }
         if (!hasRngSpots) {
             if (!hasStageOptions) {
                 y = AddNote(y, "No additional options for this scene.");
@@ -545,16 +556,25 @@ internal sealed class RngPage {
         return false;
     }
 
-    private float AddStage(float y, string stageId, string stageLabel, bool showForms) {
-        GameObject titleRow = Ui.Row(content, "Section_" + stageId, MenuTheme.SectionBg, y, MenuTheme.SectionHeight);
-        Ui.RowLabel(titleRow, stageLabel, MenuTheme.FontSizeLabel, MenuTheme.WindowBg, MenuTheme.Padding, 0f);
-        y += MenuTheme.SectionHeight + Gap;
-
-        if (showForms && Settings.EnablePatternForms.Value) {
-            FormSetCard card = new FormSetCard(this, RngSpots.StageOfPage(stageId), EffectiveMode);
-            y = card.Build(content, y);
+    /// <summary>Pins the stage name band above the scroll viewport on stage pages and hides it
+    /// on the other pages, which reclaim the height under the difficulty tabs.</summary>
+    private void UpdateStageHeader() {
+        bool visible = currentPage == PageKind.Stage;
+        if (stageHeader != null && stageHeader.gameObject.activeSelf != visible) {
+            stageHeader.gameObject.SetActive(visible);
         }
-        return y;
+        if (visible && stageHeaderLabel != null) {
+            stageHeaderLabel.text = StageCatalog.Label(SelectedStage);
+        }
+        if (scrollRectTransform == null) {
+            ScrollRect scroll = content.GetComponentInParent<ScrollRect>();
+            if (scroll == null) {
+                return;
+            }
+            scrollRectTransform = (RectTransform)scroll.transform;
+        }
+        float top = MenuTheme.HeaderHeight + MenuTheme.DifficultyTabsHeight + (visible ? MenuTheme.SectionHeight : 0f);
+        scrollRectTransform.offsetMax = new Vector2(scrollRectTransform.offsetMax.x, -top);
     }
 
     private float AddPhaseRow(float y, string label) {

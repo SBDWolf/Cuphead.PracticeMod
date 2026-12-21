@@ -865,6 +865,19 @@ public class DebugMenuRoot : PluginComponent {
         tabsRect.offsetMax = new Vector2(0f, -MenuTheme.HeaderHeight);
         Ui.Panel(tabs, MenuTheme.WindowBg);
 
+        // pinned stage name band under the tabs; shown on stage pages only (RngPage hides
+        // it and gives the space back to the scroll viewport on the other pages)
+        GameObject stageHeader = Ui.Create("StageHeader", window.transform);
+        RectTransform stageHeaderRect = Ui.Rect(stageHeader);
+        stageHeaderRect.anchorMin = new Vector2(0f, 1f);
+        stageHeaderRect.anchorMax = new Vector2(1f, 1f);
+        stageHeaderRect.pivot = new Vector2(0f, 1f);
+        stageHeaderRect.offsetMin = new Vector2(MenuTheme.SidebarWidth, -MenuTheme.HeaderHeight - MenuTheme.DifficultyTabsHeight - MenuTheme.SectionHeight);
+        stageHeaderRect.offsetMax = new Vector2(0f, -MenuTheme.HeaderHeight - MenuTheme.DifficultyTabsHeight);
+        Ui.Panel(stageHeader, MenuTheme.SectionBg);
+        Text stageHeaderLabel = Ui.RowLabel(stageHeader, "", MenuTheme.FontSizeLabel, MenuTheme.WindowBg, MenuTheme.Padding, 0f);
+        stageHeader.SetActive(false);
+
         GameObject scroll = Ui.Create("Scroll", window.transform);
         RectTransform scrollRect = Ui.Rect(scroll);
         scrollRect.anchorMin = new Vector2(0f, 0f);
@@ -895,7 +908,7 @@ public class DebugMenuRoot : PluginComponent {
         scrollRectComponent.viewport = viewport.GetComponent<RectTransform>();
         scrollRectComponent.content = contentRect;
 
-        page = new RngPage(contentRect, tabsRect, profileLabel, footerStatus, copyToCustomButton, LoadStage);
+        page = new RngPage(contentRect, tabsRect, stageHeaderRect, stageHeaderLabel, profileLabel, footerStatus, copyToCustomButton, LoadStage);
         search = new MenuSearch(window, profileControls.transform.parent, searchRight, tabs, scroll, page, OnSearchJump);
     }
 
