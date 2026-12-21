@@ -1268,32 +1268,32 @@ internal static class RngSpots {
         new RngSpot(
             FlyingGenieTreasureAttack, "Phase 1", "Treasure Chest Attack", RngShape.Choice, true, false,
             mode => Fixed("Swords", "Gems", "Sphinx"),
-            "The attack the treasure chest uses. Rolled once when the chest opens, then the attack loops for the whole chest phase."
+            "Which attack comes out of the treasure chest. This repeats for the entire phase."
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
         new RngSpot(
             FlyingGenieSwordPinkStart, "Phase 1", "Sword Parry Pattern", RngShape.StartPool, true, false,
             mode => FlyingGeniePinkOptions(mode, genie => genie.swords.swordPinkString),
-            "The starting position inside the sword parry cycle; this picks whether the first sword is parryable, and the cycle then walks from there."
+            "The sword parry pattern."
         ),
         new RngSpot(
             FlyingGenieGemPinkStart, "Phase 1", "Gem Parry Pattern", RngShape.StartPool, true, false,
             mode => FlyingGeniePinkOptions(mode, genie => genie.gems.gemPinkString),
-            "The starting position inside the gem parry cycle; this picks whether the first gem is parryable, and the cycle then walks from there."
+            "The gem parry pattern."
         ),
         new RngSpot(
             FlyingGenieSphinxPinkStart, "Phase 1", "Sphinx Parry Pattern", RngShape.StartPool, true, false,
             mode => FlyingGeniePinkOptions(mode, genie => genie.sphinx.scarabPinkString),
-            "The starting position inside the scarab parry cycle; this picks whether the first scarab is parryable, and the cycle then walks from there."
+            "The sphinx parry pattern."
         ),
         new RngSpot(
             FlyingGenieObeliskPatternStart, "Phase 2", "Obelisk Pattern", RngShape.StartPool, true, false,
             mode => FlyingGenieObeliskOptions(mode),
-            "Where the obelisk cycle begins. Each option shows which genie heads rise on the first pillar (a dash means both rise together); the cycle then walks the entries in order, wrapping into the next row when one runs out."
-        ),
+            "The position(s) at which a face will appear in phase 2. A '1' means top of the the pillar, a '5' means bottom."
+            ),
         new RngSpot(
             FlyingGeniePuppetShotPattern, "Phase 4", "Puppet Shot Pattern", RngShape.StartPool, true, false,
             FlyingGeniePuppetShotOptions,
-            "Each number is a burst of shots before an extra pause. After each attack, the puppet advances to the next row."
+            "The shot pattern for the puppet's attack. There is a pause in-between the two numbers listed in each row."
         )
     };
 
@@ -2813,7 +2813,7 @@ internal static class RngSpots {
                 for (int i = 0; i < entries.Length; i++) entries[i] = entries[i].Trim().Replace("-", " + ");
                 return NamedOptions(entries);
             },
-            "Which minion height the phase starts with. Smaller numbers are higher on screen. Heights joined by the '+' sign are simultaneous spawns."
+            "Which minion height the phase starts with. Smaller numbers are higher on screen."
         ) { Available = mode => !string.IsNullOrEmpty(Pattern(mode)) };
     }
 
