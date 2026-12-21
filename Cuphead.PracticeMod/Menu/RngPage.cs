@@ -130,6 +130,8 @@ internal sealed class RngPage {
         } else if (entry.Stage.OptionsKind == StageOptionsKind.DiceGate) {
             text += "\n" + (options.DiceGate.Location == DiceGateLocation.Isle1 ? "Isle 1" : "Isle 2") +
                 "   " + options.DiceGate.Passage;
+        } else if (entry.Stage.OptionsKind == StageOptionsKind.House) {
+            text += "\nCutscene " + (options.House.Cutscene == HouseCutscene.With ? "With" : "Without");
         }
         return text;
     }
@@ -644,6 +646,8 @@ internal sealed class RngPage {
             }
         } else if (hasStage && stage.OptionsKind == StageOptionsKind.DiceGate) {
             AddDiceGateControls(row, ref right, options.DiceGate);
+        } else if (hasStage && stage.OptionsKind == StageOptionsKind.House) {
+            AddHouseControls(row, ref right, options.House);
         } else if (hasStage && stage.OptionsKind == StageOptionsKind.Scoreboard) {
             AddScoreboardControls(row, ref right, options.Scoreboard);
         }
@@ -735,6 +739,20 @@ internal sealed class RngPage {
             location = (location + direction + locations.Length) % locations.Length;
             options.Location = location == 1 ? DiceGateLocation.Isle2 : DiceGateLocation.Isle1;
             locationCycle.SetText(locations[location]);
+        }
+    }
+
+    private void AddHouseControls(GameObject row, ref float right, HouseLoadOptions options) {
+        string[] cutscenes = { "Without", "With" };
+        int selected = options.Cutscene == HouseCutscene.With ? 1 : 0;
+        UiCycle cycle = null;
+        cycle = AddLabeledCycle(row, "HouseCutscene", "Cutscene", 88f, 175f, 36f,
+            cutscenes[selected], () => Cycle(-1), () => Cycle(1), ref right);
+
+        void Cycle(int direction) {
+            selected = (selected + direction + cutscenes.Length) % cutscenes.Length;
+            options.Cutscene = selected == 1 ? HouseCutscene.With : HouseCutscene.Without;
+            cycle.SetText(cutscenes[selected]);
         }
     }
 

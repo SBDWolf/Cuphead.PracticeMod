@@ -132,6 +132,8 @@ internal sealed class SearchIndex {
         } else if (stage.OptionsKind == StageOptionsKind.DiceGate) {
             Header("DiceGatePassage", "Passage", "", "Blocked", "Open");
             Header("DiceGateLocation", "Location", "", "Isle 1", "Isle 2");
+        } else if (stage.OptionsKind == StageOptionsKind.House) {
+            Header("HouseCutscene", "Cutscene", "intro opening", "With", "Without");
         } else if (stage.OptionsKind == StageOptionsKind.Scoreboard) {
             Header("ScoreboardNewBest", "New Best", "");
             Header("ScoreboardCoinsGroup", "Coin", "coins");

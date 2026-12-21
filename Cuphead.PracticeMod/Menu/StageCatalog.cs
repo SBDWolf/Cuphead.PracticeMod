@@ -7,7 +7,8 @@ namespace BepInEx.CupheadPracticeMod.Menu;
 internal enum StageOptionsKind {
     None,
     DiceGate,
-    Scoreboard
+    Scoreboard,
+    House
 }
 
 internal sealed class StageDefinition {
@@ -153,7 +154,8 @@ internal static class StageCatalog {
 #if v1_3
             new StageDefinition("DLCShop", "DLC Shop", Scenes.scene_shop_DLC, fixedMode: Level.Mode.Normal),
 #endif
-            new StageDefinition("House", "Elder Kettle's House", Levels.House, Level.Mode.Normal),
+            new StageDefinition("House", "Elder Kettle's House", Levels.House, Level.Mode.Normal,
+                optionsKind: StageOptionsKind.House),
             new StageDefinition("DiceGate", "Die House", Levels.DiceGate, Level.Mode.Normal,
                 optionsKind: StageOptionsKind.DiceGate),
 #if v1_3

@@ -735,6 +735,11 @@ public class DebugMenuRoot : PluginComponent {
         } else {
             DiceGateLoadOverride.Clear();
         }
+        if (stage.OptionsKind == StageOptionsKind.House && options != null) {
+            HouseLoadOverride.Request(options.House);
+        } else {
+            HouseLoadOverride.Clear();
+        }
         if (stage.OptionsKind == StageOptionsKind.Scoreboard && options != null) {
             WinScreenLoadOverride.Request(options.Scoreboard, loadMode);
         } else {

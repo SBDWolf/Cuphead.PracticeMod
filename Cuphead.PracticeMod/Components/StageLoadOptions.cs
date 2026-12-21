@@ -20,6 +20,15 @@ internal enum WinScreenVariant {
     RunNGun
 }
 
+internal enum HouseCutscene {
+    Without,
+    With
+}
+
+internal sealed class HouseLoadOptions {
+    public HouseCutscene Cutscene = HouseCutscene.Without;
+}
+
 internal sealed class WinScreenLoadOptions {
     public WinScreenVariant Variant = WinScreenVariant.Boss;
     public int Time = 60;
@@ -34,10 +43,12 @@ internal sealed class StageLoadOptions {
     public readonly DicePalaceLoadOptions DicePalace;
     public readonly DiceGateLoadOptions DiceGate;
     public readonly WinScreenLoadOptions Scoreboard;
+    public readonly HouseLoadOptions House;
 
     public StageLoadOptions() {
         DicePalace = new DicePalaceLoadOptions();
         DiceGate = new DiceGateLoadOptions();
         Scoreboard = new WinScreenLoadOptions();
+        House = new HouseLoadOptions();
     }
 }
