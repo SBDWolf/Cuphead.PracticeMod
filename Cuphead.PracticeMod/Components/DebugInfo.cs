@@ -123,7 +123,9 @@ public class DebugInfo : PluginComponent {
         GUI.depth = 1;
         GUI.matrix = Matrix4x4.identity;
         GUISetDefColors();
-        if (CurrentLevel != null && CurrentLevel.type is Level.Type.Battle or Level.Type.Platforming) {
+        // Every level scene gets the info HUD, including non-combat ones (Elder Kettle's
+        // House, the tutorials, Die House), which use the same Run & Gun style panel.
+        if (CurrentLevel != null) {
 
             if (guiPanelState == 0) {
                 GUISetDefElements();
