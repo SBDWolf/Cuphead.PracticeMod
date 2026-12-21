@@ -453,40 +453,38 @@ internal sealed class RngPage {
             return;
         }
 
-        string lastGroup = null;
-        bool advanced = Settings.EnablePatternForms.Value;
-        Level.Mode mode = EffectiveMode;
-        foreach (RngSpot spot in RngSpots.All) {
-            if (RngSpots.PageOf(spot.Id) != SelectedStage) {
-                continue;
-            }
-            if (!spot.IsAvailable(mode)) {
-                continue;
-            }
+        // advanced mode works entirely on forms; every spot is edited inside them, so
+        // there are no spot cards and therefore no phase group headers either
+        if (!Settings.EnablePatternForms.Value) {
+            string lastGroup = null;
+            Level.Mode mode = EffectiveMode;
+            foreach (RngSpot spot in RngSpots.All) {
+                if (RngSpots.PageOf(spot.Id) != SelectedStage) {
+                    continue;
+                }
+                if (!spot.IsAvailable(mode)) {
+                    continue;
+                }
 
-            RngOption[] options = spot.Options != null ? spot.Options(mode) : null;
-            if (options != null && options.Length < 2 && string.IsNullOrEmpty(spot.CompoundWith)) {
-                continue; // nothing meaningful to control on this difficulty
-            }
+                RngOption[] options = spot.Options != null ? spot.Options(mode) : null;
+                if (options != null && options.Length < 2 && string.IsNullOrEmpty(spot.CompoundWith)) {
+                    continue; // nothing meaningful to control on this difficulty
+                }
 
-            if (spot.Group != lastGroup) {
-                y = AddPhaseRow(y, spot.Group);
-                lastGroup = spot.Group;
-            }
+                if (spot.Group != lastGroup) {
+                    y = AddPhaseRow(y, spot.Group);
+                    lastGroup = spot.Group;
+                }
 
-            if (advanced) {
-                // advanced mode works entirely on forms; every spot is edited inside them
-                continue;
-            }
+                if (spot.CompoundSecondary && spot.UiFor(mode) != RngUi.Radio) {
+                    continue; // edited inside its primary's compound card
+                }
 
-            if (spot.CompoundSecondary && spot.UiFor(mode) != RngUi.Radio) {
-                continue; // edited inside its primary's compound card
-            }
+                y = AddSpotCard(y, spot, options);
 
-            y = AddSpotCard(y, spot, options);
-
-            if (spot.Id == RngSpots.BaronessMiniboss3) {
-                y = AddMinibossDuplicateWarning(y);
+                if (spot.Id == RngSpots.BaronessMiniboss3) {
+                    y = AddMinibossDuplicateWarning(y);
+                }
             }
         }
 
@@ -1675,8 +1673,6 @@ internal sealed class RngPage {
         private sealed class FormRow {
             public int Index;
             public UiSliderField Slider;
-            public Text PinsHeader;
-            public Text SummaryLabel;
         }
 
         public FormSetCard(RngPage page, string stageId, Level.Mode mode) {
@@ -1847,26 +1843,15 @@ internal sealed class RngPage {
             nameRect.anchorMin = new Vector2(0f, 0.5f);
             nameRect.anchorMax = new Vector2(1f, 0.5f);
             nameRect.pivot = new Vector2(0f, 0.5f);
-            nameRect.offsetMin = new Vector2(84f, 5f);
-            nameRect.offsetMax = new Vector2(-490f, 30f);
+            nameRect.offsetMin = new Vector2(84f, -12.5f);
+            nameRect.offsetMax = new Vector2(-490f, 12.5f);
             FormRow rowState = new FormRow();
             new UiFormName(nameGo, form.Name, form.Enabled, name => {
                 RngProfiles.RenameForm(stageId, mode, captured, name);
-                if (rowState.PinsHeader != null) rowState.PinsHeader.text = PinsTitle(form);
                 return form.Name;
             });
 
-            GameObject summaryGo = Ui.Create("Summary", row.transform);
-            RectTransform summaryRect = Ui.Rect(summaryGo);
-            summaryRect.anchorMin = new Vector2(0f, 0.5f);
-            summaryRect.anchorMax = new Vector2(1f, 0.5f);
-            summaryRect.pivot = new Vector2(0f, 0.5f);
-            summaryRect.offsetMin = new Vector2(84f, -30f);
-            summaryRect.offsetMax = new Vector2(-490f, -5f);
-            Text summaryLabel = Ui.Label(summaryGo, Summarize(form), MenuTheme.FontSizeSmall, MenuTheme.TextDim, TextAnchor.MiddleLeft);
-
             rowState.Index = index;
-            rowState.SummaryLabel = summaryLabel;
             rowState.Slider = UiSliderField.Create(
                 row.transform, "Weight", 340f, 36f,
                 0f, 100f, 1f, 5f, 2, pct[index],
@@ -1891,60 +1876,10 @@ internal sealed class RngPage {
             return y + 62f + 2f;
         }
 
-        private string Summarize(RngForm form) {
-            if (form.Assignments.Count == 0) {
-                return "no pins (fully natural)";
-            }
-            StringBuilder summary = new StringBuilder();
-            int shown = 0;
-            foreach (KeyValuePair<string, RngFormValue> pair in form.Assignments) {
-                if (shown >= 4) {
-                    summary.Append(" +").Append(form.Assignments.Count - shown).Append(" more");
-                    break;
-                }
-                if (summary.Length > 0) {
-                    summary.Append(" - ");
-                }
-                RngSpot spot = RngSpots.FindByStoredKey(pair.Key);
-                if (spot == null) {
-                    summary.Append(pair.Key);
-                } else {
-                    summary.Append(spot.Label).Append(" = ");
-                    if (pair.Value.IsFloat) {
-                        summary.Append(RngProfiles.IsRandomFloat(pair.Value.FloatValue) ? "Random" : pair.Value.FloatValue.ToString("0.00", CultureInfo.InvariantCulture));
-                    } else {
-                        RngOption[] options;
-                        optionsCache.TryGetValue(spot, out options);
-                        if (pair.Value.IntValue < 0) {
-                            summary.Append("Random");
-                        } else if (options != null && pair.Value.IntValue < options.Length) {
-                            summary.Append(options[pair.Value.IntValue].Label);
-                        } else {
-                            summary.Append('#').Append(pair.Value.IntValue);
-                        }
-                    }
-                }
-                shown++;
-            }
-            return summary.ToString();
-        }
-
         // ---- per-form assignment editor ------------------------------------
-
-        private static string PinsTitle(RngForm form) =>
-            "Pins for " + form.Name + " (unset spots stay naturally random)";
 
         private float BuildAssignments(RectTransform content, RngFormSet set, int formIndex, float y) {
             RngForm form = set.Forms[formIndex];
-
-            GameObject head = Ui.Row(content, "FormEdit_" + setKey + "_" + formIndex, MenuTheme.CardBg, y, 24f);
-            Text pins = Ui.RowLabel(head, PinsTitle(form), MenuTheme.FontSizeSmall, MenuTheme.TextDim, 28f, 0f);
-            pins.rectTransform.sizeDelta += Vector2.up * 24f;
-            pins.resizeTextForBestFit = true;
-            pins.resizeTextMinSize = MenuTheme.FontSizeTiny;
-            pins.resizeTextMaxSize = MenuTheme.FontSizeSmall;
-            rows[formIndex].PinsHeader = pins;
-            y += 24f;
 
             string lastPhase = null;
             for (int s = 0; s < spots.Count; s++) {

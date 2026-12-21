@@ -110,7 +110,7 @@ internal sealed class RngFormSequence {
 /// distributions of its own. Unassigned spots fall through to their own spot config.
 /// </summary>
 internal sealed class RngForm {
-    public string Name = "Form";
+    public string Name = "";
     public float Weight;
     public bool Enabled = true;
     public readonly Dictionary<string, RngFormValue> Assignments = new Dictionary<string, RngFormValue>(StringComparer.Ordinal);
@@ -1132,7 +1132,9 @@ internal static class RngProfiles {
         }
         index += formOffset;
         while (set.Forms.Count < index) {
-            set.Forms.Add(new RngForm());
+            RngForm filler = new RngForm();
+            filler.Name = "Form " + (set.Forms.Count + 1);
+            set.Forms.Add(filler);
         }
         RngForm form = set.Forms[index - 1];
         string field = key.Substring(dot + 1);
