@@ -252,7 +252,11 @@ public class DebugInfo : PluginComponent {
                     //GUILayout.Label(weaponInfo);
                 }
                 if (Settings.OnEXWeaponCooldown.Value) {
-                    GUILayout.Label(GameInfoHelper.onEXWeaponName + ": " + GameInfoHelper.onEXWeaponCooldown.ToString());
+                    if (string.IsNullOrEmpty(GameInfoHelper.onEXWeaponName)) {
+                        GUILayout.Label("Waiting for EX...");
+                    } else {
+                        GUILayout.Label(GameInfoHelper.onEXWeaponName + " EX: " + GameInfoHelper.onEXWeaponCooldown.ToString());
+                    }
                 }
 
                 if (Settings.Goal.Value) {
