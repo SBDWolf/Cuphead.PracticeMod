@@ -709,6 +709,15 @@ internal static class RngSpots {
     public const string OldManPuppetLeft = "OldMan/Phase2/PuppetLeft";
     public const string OldManPuppetRight = "OldMan/Phase2/PuppetRight";
     public const string OldManPuppetBallSide = "OldMan/Phase2/BallSide";
+    public const string OldManGnomePositionSet = "OldMan/Phase2/GnomePositionSet";
+    public const string OldManGnomePosition = "OldMan/Phase2/GnomePosition";
+    public const string OldManGnomeParry = "OldMan/Phase2/GnomeParry";
+    public const string OldManGnomeHeight = "OldMan/Phase2/GnomeHeight";
+    public const string OldManGnomeDelaySet = "OldMan/Phase2/GnomeDelaySet";
+    public const string OldManGnomeDelay = "OldMan/Phase2/GnomeDelay";
+
+    private const string GnomePositionHint = "Choose the first spawn position. If the previous gnome hasn't returned to a position, the game skips it and tries the next position one frame later. Only the position pattern advances on a skip.";
+    private const string GnomeDelayHint = "Seconds between successful spawn requests. The first gnome has a fixed two-second wait. The selected delay follows that first spawn.";
 
     // Mortimer Freeze. The phase 1 cycle can only begin on a Cones entry (the game skips
     // everything else), the first attack position is a flattened start into the quad
@@ -2037,7 +2046,27 @@ internal static class RngSpots {
             OldManPuppetRight, "Phase 2", "Right Puppet Position", RngShape.StartPool, true, true,
             mode => OldManFlattenedOptions(mode, state => state.hands.rightHandPosString),
             "The first cycle-driven vertical position the right puppet moves to before throwing; the phase-2 intro itself always starts at Middle."
-        )
+        ),
+        OldManGnomeSet(OldManGnomePositionSet, OldManGnomePosition, "Gnome Spawn Position", "First position", GnomePositionHint),
+        new RngSpot(
+            OldManGnomePosition, "Phase 2", "Gnome Spawn Position", RngShape.StartPool, true, true,
+            mode => OldManGnomeOptions(mode, OldManGnomePosition, 0), GnomePositionHint
+        ) { CompoundSecondary = true, UiEasy = RngUi.Radio, UiHard = RngUi.Radio },
+        new RngSpot(
+            OldManGnomeParry, "Phase 2", "Gnome Parry Pattern", RngShape.StartPool, true, true,
+            mode => OldManParryOptions(OldManState(mode, 1)?.dwarf?.parryString),
+            "Choose the first gnome in the cycle. Pink gnomes can be parried. Each spawn advances one entry."
+        ),
+        new RngSpot(
+            OldManGnomeHeight, "Phase 2", "Gnome Jump Height", RngShape.StartPool, true, true,
+            mode => OldManGnomeOptions(mode, OldManGnomeHeight, 0),
+            "Choose the first jump height. Higher values produce higher arcs. Gnomes aim at the player as they launch."
+        ),
+        OldManGnomeSet(OldManGnomeDelaySet, OldManGnomeDelay, "Gnome Spawn Delay", "First delay", GnomeDelayHint),
+        new RngSpot(
+            OldManGnomeDelay, "Phase 2", "Gnome Spawn Delay", RngShape.StartPool, true, true,
+            mode => OldManGnomeOptions(mode, OldManGnomeDelay, 0), GnomeDelayHint
+        ) { CompoundSecondary = true, UiNormal = RngUi.Radio }
     };
 
     public static readonly RngSpot[] SnowCult = {
@@ -5648,7 +5677,10 @@ internal static class RngSpots {
     }
 
     private static RngOption[] OldManCauldronParryOptions(Level.Mode mode) {
-        string pattern = OldManState(mode, 0)?.spitAttack?.spitParryString;
+        return OldManParryOptions(OldManState(mode, 0)?.spitAttack?.spitParryString);
+    }
+
+    private static RngOption[] OldManParryOptions(string pattern) {
         if (string.IsNullOrEmpty(pattern)) {
             return new RngOption[0];
         }
@@ -5658,6 +5690,40 @@ internal static class RngSpots {
             options[i] = new RngOption(cycle[i].Trim() == "P" ? "Parry" : "Normal", i);
         }
         return options;
+    }
+
+    private static RngSpot OldManGnomeSet(string setId, string startId, string title, string startLabel, string hint) {
+        return new RngSpot(setId, "Phase 2", title, RngShape.Choice, true, false,
+            mode => SetOptions(OldManGnomeRows(mode, startId).Length), hint) {
+            Available = mode => OldManGnomeRows(mode, startId).Length > 1,
+            CompoundWith = startId, Badge = RngBadgeKind.Order,
+            CompoundPrimaryLabel = "Pattern", CompoundSecondaryLabel = startLabel,
+            CompoundStartOptions = (mode, index) => OldManGnomeOptions(mode, startId, index)
+        };
+    }
+
+    private static string[] OldManGnomeRows(Level.Mode mode, string id) {
+        var gnomes = OldManState(mode, 1)?.dwarf;
+        if (gnomes == null) return new string[0];
+        if (id == OldManGnomePosition) return gnomes.arcAttackPosString;
+        if (id == OldManGnomeDelay) return gnomes.arcAttackDelayString;
+        return gnomes.arcShootHeightString;
+    }
+
+    private static RngOption[] OldManGnomeOptions(Level.Mode mode, string id, int row) {
+        string[] rows = OldManGnomeRows(mode, id);
+        if (row < 0 || row >= rows.Length) return new RngOption[0];
+        string[] entries = rows[row].Split(',');
+        for (int i = 0; i < entries.Length; i++) {
+            string value = entries[i].Trim();
+            if (id == OldManGnomePosition) {
+                value = (int.Parse(value, CultureInfo.InvariantCulture) + 1).ToString();
+            } else if (id == OldManGnomeDelay) {
+                value += "s";
+            }
+            entries[i] = value;
+        }
+        return NamedOptions(entries);
     }
 
     private static string PrettyOldMan(LevelProperties.OldMan.Pattern pattern) {

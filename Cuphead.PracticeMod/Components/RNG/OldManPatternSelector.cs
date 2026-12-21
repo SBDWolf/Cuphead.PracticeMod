@@ -248,12 +248,62 @@ internal class OldManPatternSelector : PluginComponent {
         __instance.sockPuppetRight.GetComponent<DamageReceiver>().OnDamageTaken += __instance.OnDamageTaken;
         __instance.sockPuppetLeft.GetComponent<DamageReceiver>().OnDamageTaken += __instance.OnDamageTaken;
         __instance.StartCoroutine(new_bounce_ball_cr(__instance));
-        __instance.StartCoroutine(__instance.dwarves_arc_cr());
+        __instance.StartCoroutine(GnomeSpawns(__instance));
         ((LevelPlayerController)PlayerManager.GetPlayer(PlayerId.PlayerOne)).motor.OnHitEvent += __instance.TriggerLaugh;
         if (PlayerManager.Multiplayer) {
             ((LevelPlayerController)PlayerManager.GetPlayer(PlayerId.PlayerTwo)).motor.OnHitEvent += __instance.TriggerLaugh;
         }
         return false;
+    }
+
+    private static IEnumerator GnomeSpawns(OldManLevelSockPuppetHandler handler) {
+        var p = handler.properties.CurrentState.dwarf;
+        var delays = GnomeCycle(p.arcAttackDelayString, RngSpots.OldManGnomeDelaySet, RngSpots.OldManGnomeDelay);
+        var positions = GnomeCycle(p.arcAttackPosString, RngSpots.OldManGnomePositionSet, RngSpots.OldManGnomePosition);
+        var heights = new PatternString(p.arcShootHeightString, true, true);
+        var parries = new PatternString(p.parryString, true);
+        bool typeA = Rand.Bool();
+        PinFlattened(heights, RngSpots.OldManGnomeHeight);
+        PinFlattened(parries, RngSpots.OldManGnomeParry);
+        yield return CupheadTime.WaitForSeconds(handler, 2f);
+        for (;;) {
+            var gnome = handler.dwarves[positions.PopInt()];
+            // A busy slot consumes only the position. Try the next one next frame.
+            if (gnome.inPlace) {
+                gnome.ShootInArc(heights.PopFloat(), p.arcApex, p.arcHealth, typeA,
+                    parries.PopLetter() == 'P', p.arcAttackWarningTime);
+                typeA = !typeA;
+                yield return CupheadTime.WaitForSeconds(handler, delays.PopFloat());
+            }
+            yield return null;
+        }
+    }
+
+    private static PatternString GnomeCycle(string[] rows, string setId, string startId) {
+        int set = rows.Length > 1 ? RngState.Index(setId, Mode, -1, rows.Length, false) : -1;
+        if (set < 0) {
+            var cycle = new PatternString(rows, true, true);
+            if (rows.Length == 1) {
+                PinFlattened(cycle, startId);
+            }
+            return cycle;
+        }
+
+        // Keep the main roll, but roll the entry using the selected set's actual length.
+        // Expert delay sets have different lengths, so a modulo remap would bias the pick.
+        var pattern = new PatternString(rows, true, false);
+        int count = rows[set].Split(',').Length;
+        int first = RngState.Index(startId, Mode, UnityEngine.Random.Range(0, count), count, false);
+        SetGnomeCursor(pattern, set, first);
+        return pattern;
+    }
+
+    private static void SetGnomeCursor(PatternString pattern, int set, int first) {
+        // Pop advances across sets. Entry zero follows the last entry of the previous set.
+        string[] rows = pattern.mainPatternString;
+        pattern.mainIndex = first == 0 ? (set + rows.Length - 1) % rows.Length : set;
+        pattern.subPatternString = rows[pattern.mainIndex].Split(',');
+        pattern.subIndex = first == 0 ? pattern.subPatternString.Length - 1 : first - 1;
     }
 
     private static IEnumerator new_bounce_ball_cr(OldManLevelSockPuppetHandler __instance) {
