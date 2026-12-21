@@ -15,20 +15,93 @@ internal class MousePatternSelector : PluginComponent {
 
     private static Level.Mode Mode => Level.ScoringData.difficulty;
 
-    // Act 1's attack cycle is decided once per fight when the level's State objects are
-    // constructed, and NextPattern only walks an index forward from there - so the start
-    // is pinned up-front (preIncrement). The later phases' cycles are not covered by the
-    // legacy settings and stay vanilla.
+    // Both attack cycles are rolled during state construction. NextPattern advances
+    // before reading, so the stored index precedes the chosen first attack.
     [HarmonyPatch(typeof(MouseLevel), nameof(MouseLevel.PartialInit))]
     [HarmonyPostfix]
-    private static void PhaseOnePatternManipulator(MouseLevel __instance) {
+    private static void AttackPatternManipulator(MouseLevel __instance) {
         LevelProperties.Mouse.State[] states = (LevelProperties.Mouse.State[])RngSpots.FindField(
             typeof(LevelProperties.Mouse), "states").GetValue(__instance.properties);
-        if (states == null || states.Length < 1 || states[0].patterns.Length < 2) {
-            return;
+        if (states == null) return;
+        foreach (var state in states) {
+            if (state.patterns.Length < 2) continue;
+            string id;
+            switch (state.stateName) {
+                case LevelProperties.Mouse.States.Main: id = RngSpots.MouseMainPattern; break;
+                case LevelProperties.Mouse.States.Cat: id = RngSpots.MouseCatPattern; break;
+                default: continue;
+            }
+            state.patternIndex = RngState.Index(id, Mode, state.patternIndex, state.patterns.Length, true);
         }
-        states[0].patternIndex = RngState.Index(
-            RngSpots.MouseMainPattern, Mode, states[0].patternIndex, states[0].patterns.Length, true);
+    }
+
+    // The roll uses the initial state's rows, then each claw advances before reading.
+    [HarmonyPatch(typeof(MouseLevelCat), nameof(MouseLevelCat.LevelInit))]
+    [HarmonyPostfix]
+    private static void TilePatternManipulator(MouseLevelCat __instance, LevelProperties.Mouse properties) {
+        if (Mode == Level.Mode.Easy) return;
+        __instance.fallingObjectsIndex = RngState.Index(RngSpots.MouseTilePattern, Mode,
+            __instance.fallingObjectsIndex, properties.CurrentState.claw.fallingObjectStrings.Length, true);
+    }
+
+    [HarmonyPatch(typeof(MouseLevelCat), "spawnGhostMice_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void GhostSpawnManipulator(ILContext il) {
+        HookGhostShuffle(new ILCursor(il), RngSpots.MouseGhostSpawnOrder);
+    }
+
+    [HarmonyPatch(typeof(MouseLevelCat), "manageGhostMice_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void GhostAttackManipulator(ILContext il) {
+        ILCursor cursor = new(il);
+        HookGhostShuffle(cursor, RngSpots.MouseGhostAttackOrder);
+        cursor.GotoNext(MoveType.After,
+            i => i.OpCode == OpCodes.Ldfld && i.Operand.ToString().Contains("GhostMouse::attackDelayRange"),
+            i => i.OpCode == OpCodes.Callvirt && i.Operand.ToString().Contains("MinMax::RandomFloat"));
+        cursor.Index--;
+        cursor.Emit(OpCodes.Dup);
+        cursor.Index++;
+        cursor.EmitDelegate<Func<MinMax, float, float>>((range, rolled) => {
+            float delay = RngState.Float(RngSpots.MouseGhostAttackDelay, Mode, rolled);
+            return delay >= range.min && delay <= range.max ? delay : rolled;
+        });
+    }
+
+    // Both iterators shuffle the same array in place, even during a partial resummon.
+    // Keep the original shuffle and only reorder its result when pinned.
+    private static void HookGhostShuffle(ILCursor cursor, string id) {
+        cursor.GotoNext(MoveType.Before, i => i.OpCode == OpCodes.Call &&
+            i.Operand.ToString().Contains("ListExtensions::Shuffle<MouseLevelGhostMouse>"));
+        cursor.Emit(OpCodes.Dup);
+        cursor.Index++;
+        cursor.EmitDelegate<Action<MouseLevelGhostMouse[]>>(ghosts => ApplyGhostOrder(ghosts, id));
+    }
+
+    private static void ApplyGhostOrder(MouseLevelGhostMouse[] ghosts, string id) {
+        if (ghosts.Length != 2 && ghosts.Length != 4) return;
+        var slots = (MouseLevelGhostMouse[])ghosts.Clone();
+        Array.Sort(slots, (a, b) => a.basePos.x.CompareTo(b.basePos.x));
+        int[][] orders = RngSpots.MouseGhostOrders(ghosts.Length);
+        int rolled = Array.FindIndex(orders, order => {
+            for (int i = 0; i < order.Length; i++) {
+                if (!ReferenceEquals(slots[order[i]], ghosts[i])) return false;
+            }
+            return true;
+        });
+        int chosen = RngState.Index(id, Mode, rolled, orders.Length, false);
+        if (chosen == rolled) return;
+        for (int i = 0; i < ghosts.Length; i++) {
+            ghosts[i] = slots[orders[chosen][i]];
+        }
+    }
+
+    [HarmonyPatch(typeof(MouseLevelGhostMouse), "spawn_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void GhostHeightManipulator(ILContext il) {
+        ILCursor cursor = new(il);
+        cursor.GotoNext(MoveType.After, i => i.OpCode == OpCodes.Call &&
+            i.Operand.ToString().Contains("UnityEngine.Random::Range(System.Single,System.Single)"));
+        cursor.EmitDelegate<Func<float, float>>(rolled => RngState.Float(RngSpots.MouseGhostSpawnHeight, Mode, rolled));
     }
 
     // The cherry bomb volley pattern is re-rolled once per cherry bomb attack and

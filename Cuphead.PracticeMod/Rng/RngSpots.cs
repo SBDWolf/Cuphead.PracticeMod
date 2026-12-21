@@ -553,6 +553,12 @@ internal static class RngSpots {
     public const string MouseBottlecapLeft = "Mouse/BrokenCan/BottlecapLeft";
     public const string MouseBottlecapRight = "Mouse/BrokenCan/BottlecapRight";
     public const string MouseFullWallDelay = "Mouse/BrokenCan/FullWallDelay";
+    public const string MouseCatPattern = "Mouse/Cat/Pattern";
+    public const string MouseGhostSpawnOrder = "Mouse/Cat/GhostSpawnOrder";
+    public const string MouseGhostSpawnHeight = "Mouse/Cat/GhostSpawnHeight";
+    public const string MouseGhostAttackOrder = "Mouse/Cat/GhostAttackOrder";
+    public const string MouseGhostAttackDelay = "Mouse/Cat/GhostAttackDelay";
+    public const string MouseTilePattern = "Mouse/Cat/TilePattern";
 
     // Captain Brineybeard. Phases number the fight's states in order, which differs per
     // difficulty (Simple plays many short single-attack states). Regular/Expert phases
@@ -619,6 +625,12 @@ internal static class RngSpots {
     public const string DiceHeart3 = "DicePalace/Board/Heart3";
     public const string DiceCigarSpit = "DicePalace/Cigar/SpitCount";
     public const string DiceChipsPattern = "DicePalace/Chips/Pattern";
+    public const string DiceDominoOverall = "DicePalace/Domino/Overall";
+    public const string DiceDominoAngle = "DicePalace/Domino/DiamondAngle";
+    public const string DiceDominoDirection = "DicePalace/Domino/DiamondDirection";
+    public const string DiceDominoParry = "DicePalace/Domino/DiamondParry";
+    public const string DiceDominoDiamondDelay = "DicePalace/Domino/DiamondRecovery";
+    public const string DiceDominoBirdDelay = "DicePalace/Domino/BirdRecovery";
     public const string DiceRabbitPattern = "DicePalace/Rabbit/Overall";
     public const string DiceRabbitParrySide = "DicePalace/Rabbit/ParrySide";
     public const string DiceRouletteOverall = "DicePalace/Roulette/Overall";
@@ -1509,7 +1521,35 @@ internal static class RngSpots {
         new RngSpot(MouseFullWallDelay, "Phase 2", "Full Wall Attack Delay", RngShape.Float, true,
             MouseFullWallRange,
             "Seconds from both walls resuming their patterns until the game picks the player's side. That wall waits for its moving bottlecaps to finish before attacking."
-        ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy }
+        ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(MouseCatPattern, "Phase 3", "Overall Pattern", RngShape.StartPool, true, true,
+            mode => NamedOptions(Array.ConvertAll(MouseCatState(mode)?.patterns ?? new LevelProperties.Mouse.Pattern[0], MousePatternLabel)),
+            "Choose where the cat's attack cycle begins. The cat skips Ghosts if no ghosts need to respawn."
+        ) { Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(MouseGhostSpawnOrder, "Phase 3", "Ghost Spawn Order", RngShape.Choice, true, false,
+            MouseGhostOrderOptions,
+            "One order per summon. Only missing ghosts spawn. " + MouseGhostLegend
+        ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(MouseGhostSpawnHeight, "Phase 3", "Ghost Spawn Height", RngShape.Float, true,
+            mode => new RngFloatRange(-35f, 35f, 1f, 0f),
+            "Vertical offset for each ghost that actually spawns, in spawn order. Negative values move it down and positive values move it up."
+        ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(MouseGhostAttackOrder, "Phase 3", "Ghost Attack Order", RngShape.Choice, true, false,
+            MouseGhostOrderOptions,
+            "One order per firing round. Unavailable ghosts are skipped. Every attack is pink on Regular and every second attack is pink on Expert. " + MouseGhostLegend
+        ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(MouseGhostAttackDelay, "Phase 3", "Ghost Attack Delay", RngShape.Float, true,
+            mode => {
+                MinMax delay = MouseCatState(mode)?.ghostMouse.attackDelayRange;
+                if (delay == null) return default(RngFloatRange);
+                return new RngFloatRange(delay.min, delay.max, 0.01f, (delay.min + delay.max) / 2f);
+            },
+            "Seconds to wait after each ghost finishes attacking before checking the next ghost."
+        ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(MouseTilePattern, "Phase 3", "Falling Tile Pattern", RngShape.StartPool, true, true,
+            MouseTileOptions,
+            "Direction of the first wave of falling tiles. The direction alternates with each paw swipe, regardless of which paw attacks."
+        ) { Available = mode => mode != Level.Mode.Easy }
     };
 
     public static readonly RngSpot[] Pirate = {
@@ -1698,6 +1738,31 @@ internal static class RngSpots {
             mode => DiceChipsOptions(mode),
             "The chip attack order Chips starts on (each entry is the chip positions of one volley); he then walks the rows in order."
         ),
+        new RngSpot(DiceDominoOverall, "Pip and Dot", "Overall Pattern", RngShape.StartPool, true, true,
+            mode => NamedOptions(Array.ConvertAll(DominoState(mode)?.patterns ?? new LevelProperties.DicePalaceDomino.Pattern[0],
+                attack => attack == LevelProperties.DicePalaceDomino.Pattern.BouncyBall ? "Diamond" : "Bird")),
+            "Choose the first attack in the repeating cycle. Bird attacks leave all three diamond patterns in place."
+        ) { Available = DominoAvailable },
+        new RngSpot(DiceDominoAngle, "Pip and Dot", "Diamond Angle Pattern", RngShape.StartPool, true, false,
+            mode => DominoDiamondOptions(mode, ball => ball.angleString, angle => angle + "°"),
+            "Launch angle from horizontal. Higher angles give steeper bounces. The cycle advances with each diamond."
+        ) { Available = DominoAvailable },
+        new RngSpot(DiceDominoDirection, "Pip and Dot", "Diamond Direction Pattern", RngShape.StartPool, true, false,
+            mode => DominoDiamondOptions(mode, ball => ball.upDownString, direction => direction == "U" ? "Up" : "Down"),
+            "Initial direction of each diamond before it bounces. This cycle is independent of angle and parryability."
+        ) { Available = DominoAvailable },
+        new RngSpot(DiceDominoParry, "Pip and Dot", "Diamond Parry Pattern", RngShape.StartPool, true, false,
+            mode => DominoDiamondOptions(mode, ball => ball.projectileTypeString, type => type == "P" ? "Pink" : "Regular"),
+            "Choose where the sequence of regular and parryable pink diamonds begins."
+        ) { Available = DominoAvailable },
+        new RngSpot(DiceDominoDiamondDelay, "Pip and Dot", "Diamond Recovery Delay", RngShape.Float, true,
+            mode => DominoRecoveryRange(mode, true),
+            "Seconds to wait after the diamond attack animation ends. The same delay applies after every diamond."
+        ) { Available = mode => mode != Level.Mode.Easy, OncePerFight = true, Badge = RngBadgeKind.Once },
+        new RngSpot(DiceDominoBirdDelay, "Pip and Dot", "Bird Recovery Delay", RngShape.Float, true,
+            mode => DominoRecoveryRange(mode, false),
+            "Seconds to wait after the bird attack animation ends. The same delay applies after every bird."
+        ) { Available = DominoAvailable, OncePerFight = true, Badge = RngBadgeKind.Once },
         new RngSpot(
             DiceRabbitPattern, "Hopus Pocus", "Overall Pattern", RngShape.StartPool, true, true,
             mode => DiceRabbitCycleOptions(mode),
@@ -2158,6 +2223,7 @@ internal static class RngSpots {
         switch (section) {
             case "Cigar": return DiceCigarPage;
             case "Chips": return DiceChipsPage;
+            case "Domino": return DiceDominoPage;
             case "Rabbit": return DiceRabbitPage;
             case "Roulette": return DiceRoulettePage;
             case "MrChimes": return DiceMemoryPage;
@@ -4099,6 +4165,12 @@ internal static class RngSpots {
                 return "Catapult";
             case LevelProperties.Mouse.Pattern.CherryBomb:
                 return "Cherry Bomb";
+            case LevelProperties.Mouse.Pattern.LeftClaw:
+                return "Left Paw";
+            case LevelProperties.Mouse.Pattern.RightClaw:
+                return "Right Paw";
+            case LevelProperties.Mouse.Pattern.GhostMouse:
+                return "Ghosts";
             default:
                 return pattern.ToString();
         }
@@ -4193,6 +4265,54 @@ internal static class RngSpots {
         MinMax delay = MouseBottlecaps(mode)?.fullAttackTime;
         if (delay == null) return default(RngFloatRange);
         return new RngFloatRange(delay.min, delay.max, 0.01f, (delay.min + delay.max) / 2f);
+    }
+
+    private static LevelProperties.Mouse.State MouseCatState(Level.Mode mode) {
+        return Array.Find(MouseStatesFor(mode), state => state.stateName == LevelProperties.Mouse.States.Cat);
+    }
+
+    private const string MouseGhostLegend = "On Expert, FL = Far Left, L = Left, R = Right and FR = Far Right.";
+    private static readonly int[][] TwoGhostOrders = BuildGhostOrders(2);
+    private static readonly int[][] FourGhostOrders = BuildGhostOrders(4);
+
+    // Both the menu and the shuffle hooks use the same permutations of left-to-right slots.
+    internal static int[][] MouseGhostOrders(int count) {
+        return count == 4 ? FourGhostOrders : TwoGhostOrders;
+    }
+
+    private static int[][] BuildGhostOrders(int count) {
+        var orders = new List<int[]>();
+        var order = new int[count];
+        void Fill(int index) {
+            if (index == count) {
+                orders.Add((int[])order.Clone());
+                return;
+            }
+            for (int slot = 0; slot < count; slot++) {
+                if (Array.IndexOf(order, slot, 0, index) >= 0) continue;
+                order[index] = slot;
+                Fill(index + 1);
+            }
+        }
+        Fill(0);
+        return orders.ToArray();
+    }
+
+    private static RngOption[] MouseGhostOrderOptions(Level.Mode mode) {
+        var state = MouseCatState(mode);
+        if (state == null) return new RngOption[0];
+        string[] names = state.ghostMouse.fourMice ? new[] { "FL", "L", "R", "FR" } : new[] { "Left", "Right" };
+        return NamedOptions(Array.ConvertAll(MouseGhostOrders(names.Length),
+            order => string.Join(", ", Array.ConvertAll(order, slot => names[slot]))));
+    }
+
+    private static RngOption[] MouseTileOptions(Level.Mode mode) {
+        var state = MouseCatState(mode);
+        if (state == null) return new RngOption[0];
+        return NamedOptions(Array.ConvertAll(state.claw.fallingObjectStrings, row => {
+            string[] positions = row.Split(',');
+            return int.Parse(positions[0]) < int.Parse(positions[positions.Length - 1]) ? "Left to Right" : "Right to Left";
+        }));
     }
 
     private static RngFloatRange MouseBrokenMoveRange(Level.Mode mode) {
@@ -5116,6 +5236,33 @@ internal static class RngSpots {
         } catch (Exception) {
         }
         return new RngOption[0];
+    }
+
+    internal static bool DominoAvailable(Level.Mode mode) {
+#if v1_0
+        // The original Simple state has empty attack strings and zero projectile speeds.
+        return mode != Level.Mode.Easy;
+#else
+        return true;
+#endif
+    }
+
+    private static LevelProperties.DicePalaceDomino.State DominoState(Level.Mode mode) {
+        return State<LevelProperties.DicePalaceDomino.State>(mode, typeof(LevelProperties.DicePalaceDomino), 0);
+    }
+
+    private static RngOption[] DominoDiamondOptions(Level.Mode mode,
+        Func<LevelProperties.DicePalaceDomino.BouncyBall, string> pattern, Converter<string, string> label) {
+        var state = DominoState(mode);
+        if (state == null) return new RngOption[0];
+        return NamedOptions(Array.ConvertAll(pattern(state.bouncyBall).Split(','), label));
+    }
+
+    private static RngFloatRange DominoRecoveryRange(Level.Mode mode, bool diamond) {
+        var state = DominoState(mode);
+        if (state == null) return default(RngFloatRange);
+        MinMax delay = diamond ? state.bouncyBall.attackDelayRange : state.boomerang.attackDelayRange;
+        return new RngFloatRange(delay.min, delay.max, 0.01f, (delay.min + delay.max) / 2f);
     }
 
     private static RngOption[] DiceMemoryRows(Level.Mode mode, Func<LevelProperties.DicePalaceFlyingMemory.State, string[]> pick) {

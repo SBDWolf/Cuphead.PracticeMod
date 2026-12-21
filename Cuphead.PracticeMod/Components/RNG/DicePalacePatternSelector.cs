@@ -28,6 +28,46 @@ public class DicePalacePatternSelector : PluginComponent {
         hearts[2] = 8 + RngState.Index(RngSpots.DiceHeart3, Mode, hearts[2] - 8, 3, false);
     }
 
+    // NextPattern increments before reading. Only the overall attack cycle needs
+    // this adjustment; the three diamond cycles read their indexes directly.
+    [HarmonyPatch(typeof(DicePalaceDominoLevel), nameof(DicePalaceDominoLevel.PartialInit))]
+    [HarmonyPostfix]
+    private static void DominoPatternManipulator(DicePalaceDominoLevel __instance) {
+        Level.Mode mode = __instance.mode;
+        if (!RngSpots.DominoAvailable(mode)) return;
+        var state = __instance.properties.CurrentState;
+        state.patternIndex = RngState.Index(RngSpots.DiceDominoOverall, mode,
+            state.patternIndex, state.patterns.Length, true);
+    }
+
+    // LevelInit rolls all five values before the intro. The game reuses both
+    // recovery delays for the whole fight and advances the cycles only on SpawnBall.
+    [HarmonyPatch(typeof(DicePalaceDominoLevelDomino), nameof(DicePalaceDominoLevelDomino.LevelInit))]
+    [HarmonyPostfix]
+    private static void DominoAttackManipulator(DicePalaceDominoLevelDomino __instance) {
+        Level.Mode mode = Mode;
+        if (!RngSpots.DominoAvailable(mode)) return;
+        var state = __instance.properties.CurrentState;
+        var diamond = state.bouncyBall;
+        __instance.happyAttackAngleIndex = RngState.Index(RngSpots.DiceDominoAngle, mode,
+            __instance.happyAttackAngleIndex, diamond.angleString.Split(',').Length, false);
+        __instance.happyAttackDirectionIndex = RngState.Index(RngSpots.DiceDominoDirection, mode,
+            __instance.happyAttackDirectionIndex, diamond.upDownString.Split(',').Length, false);
+        __instance.happyAttackBallTypeIndex = RngState.Index(RngSpots.DiceDominoParry, mode,
+            __instance.happyAttackBallTypeIndex, __instance.happyAttackBallTypePattern.Length, false);
+        __instance.happyAttackDelay = DominoRecovery(RngSpots.DiceDominoDiamondDelay, mode,
+            diamond.attackDelayRange, __instance.happyAttackDelay);
+        __instance.sadAttackDelay = DominoRecovery(RngSpots.DiceDominoBirdDelay, mode,
+            state.boomerang.attackDelayRange, __instance.sadAttackDelay);
+    }
+
+    private static float DominoRecovery(string id, Level.Mode mode, MinMax range, float rolled) {
+        if (range.min == range.max) return rolled;
+        float delay = RngState.Float(id, mode, rolled);
+        // A form copied from another difficulty can contain a delay outside this range.
+        return delay >= range.min && delay <= range.max ? delay : rolled;
+    }
+
     // Mr. Wheezy's first spit count is rolled when the cigar initializes, then walked.
     [HarmonyPatch(typeof(DicePalaceCigarLevelCigar), nameof(DicePalaceCigarLevelCigar.LevelInit))]
     [HarmonyPostfix]
