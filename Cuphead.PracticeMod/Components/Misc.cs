@@ -4,6 +4,7 @@ using System.Collections;
 using System.Reflection;
 using BepInEx.CupheadPracticeMod.Config;
 using BepInEx.CupheadPracticeMod.Menu;
+using DialoguerCore;
 using HarmonyLib;
 using MonoMod.Cil;
 using UnityEngine;
@@ -27,6 +28,7 @@ public class Misc : PluginComponent {
     private static readonly FieldInfo SceneLoaderLoadingField = AccessTools.Field(typeof(SceneLoader), "currentlyLoading");
     private static readonly FieldInfo SceneLoaderDoneLoadingField = AccessTools.Field(typeof(SceneLoader), "doneLoadingSceneAsync");
     private static readonly FieldInfo CupheadDidFullInitField = AccessTools.Field(typeof(Cuphead), "didFullInit");
+    private static readonly MethodInfo DialoguerResetMethod = AccessTools.Method(typeof(DialoguerDialogueManager), "reset");
     private Action keyUpdateHandler;
 
     private void Awake() {
@@ -216,7 +218,19 @@ public class Misc : PluginComponent {
             DicePalaceLoadOptions.ReapplyLoadedStats();
             return;
         }
+        ResetStaleDialogue();
         SceneLoader.ReloadLevel();
+    }
+
+    /// <summary>Clears any dialogue left active in Dialoguer's static manager before quick
+    /// restart reloads the scene. Otherwise the reloaded scene's StartDialogue sees the stale
+    /// dialogue and dispatches onSuddenlyEnded, firing the new dialogue's end handlers right
+    /// away (e.g. re-enabling player input during the Elder Kettle intro cutscene). Only the
+    /// mod's quick restart does this; vanilla scene reloads are left untouched.</summary>
+    private static void ResetStaleDialogue() {
+        if (DialoguerResetMethod != null) {
+            DialoguerResetMethod.Invoke(null, null);
+        }
     }
 
     /// <summary>Stops the vanilla end-sequence coroutines (LevelEnd.win_cr/lose_cr) so they cannot
@@ -281,6 +295,7 @@ public class Misc : PluginComponent {
             PerformQuickRetry();
             return;
         }
+        ResetStaleDialogue();
         SceneLoader.EndTransitionDelay = 0.6f;
         SceneLoader.LoadLevel(SceneLoader.CurrentLevel, SceneLoader.Transition.Iris,
             SceneLoader.Icon.Hourglass);
