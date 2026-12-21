@@ -1694,6 +1694,64 @@ internal sealed class RngPage {
         private sealed class FormRow {
             public int Index;
             public UiSliderField Slider;
+            public RectTransform Rect;
+            public Vector2 BasePosition;
+            public bool Sticky;
+        }
+
+        /// <summary>Keeps the expanded form's row pinned to the top of the scroll viewport once
+        /// it would scroll off, while still moving naturally before it reaches the top and
+        /// when scrolling back up (sticky section header behavior).</summary>
+        private sealed class StickyFormRow : MonoBehaviour {
+            private RectTransform row;
+            private RectTransform parent;
+            private RectTransform viewport;
+            private ScrollRect scroll;
+            private Vector2 basePosition;
+
+            public void Configure(RectTransform row, RectTransform parent, RectTransform viewport, ScrollRect scroll, Vector2 basePosition) {
+                this.row = row;
+                this.parent = parent;
+                this.viewport = viewport;
+                this.scroll = scroll;
+                this.basePosition = basePosition;
+                if (this.scroll != null) {
+                    this.scroll.onValueChanged.AddListener(OnScrollChanged);
+                }
+            }
+
+            private void OnDestroy() {
+                if (scroll != null) {
+                    scroll.onValueChanged.RemoveListener(OnScrollChanged);
+                }
+            }
+
+            private void OnScrollChanged(Vector2 normalizedPosition) {
+                Apply();
+            }
+
+            private void LateUpdate() {
+                Apply();
+            }
+
+            private void Apply() {
+                if (row == null || parent == null || viewport == null) {
+                    return;
+                }
+                Vector2 applied = row.anchoredPosition - basePosition;
+                Vector3 naturalPivot = row.position - parent.TransformVector(new Vector3(applied.x, applied.y, 0f));
+                Vector3 naturalTop = naturalPivot + row.TransformVector(new Vector3(0f, row.rect.yMax, 0f));
+                float viewportTop = viewport.TransformPoint(new Vector3(0f, viewport.rect.yMax, 0f)).y;
+                float shiftWorld = Mathf.Min(0f, viewportTop - naturalTop.y);
+                if (shiftWorld >= 0f) {
+                    if (row.anchoredPosition != basePosition) {
+                        row.anchoredPosition = basePosition;
+                    }
+                    return;
+                }
+                float shiftLocal = parent.InverseTransformVector(new Vector3(0f, shiftWorld, 0f)).y;
+                row.anchoredPosition = basePosition + new Vector2(0f, shiftLocal);
+            }
         }
 
         public FormSetCard(RngPage page, string stageId, Level.Mode mode) {
@@ -1752,6 +1810,19 @@ internal sealed class RngPage {
                 }
             }
             rowsRect.sizeDelta = new Vector2(0f, localY);
+
+            RectTransform viewport = content.parent as RectTransform;
+            ScrollRect scroll = content.GetComponentInParent<ScrollRect>();
+            for (int i = 0; i < this.rows.Count; i++) {
+                FormRow state = this.rows[i];
+                if (!state.Sticky || state.Rect == null) {
+                    continue;
+                }
+                // draw the pinned row above the rows and assignments that scroll under it
+                state.Rect.SetAsLastSibling();
+                StickyFormRow sticky = state.Rect.gameObject.AddComponent<StickyFormRow>();
+                sticky.Configure(state.Rect, rowsRect, viewport, scroll, state.BasePosition);
+            }
 
             CanvasGroup group = rowsGo.AddComponent<CanvasGroup>();
             bool setOn = set.Enabled;
@@ -1841,6 +1912,7 @@ internal sealed class RngPage {
                 ? MenuTheme.RowBgSelected
                 : (index % 2 == 0 ? MenuTheme.RowBg : MenuTheme.RowBgAlt);
             GameObject row = Ui.Row(content, "FormRow_" + setKey + "_" + index, rowBackground, y, 62f);
+            RectTransform rowRect = Ui.Rect(row);
 
             // per-form enable checkbox: disabled forms are kept but excluded from the draw
             UiCheck enabledCheck = UiCheck.Create(row.transform, "Enabled", MenuTheme.CheckSize, form.Enabled, on => {
@@ -1873,6 +1945,9 @@ internal sealed class RngPage {
             });
 
             rowState.Index = index;
+            rowState.Rect = rowRect;
+            rowState.BasePosition = rowRect.anchoredPosition;
+            rowState.Sticky = isExpanded;
             rowState.Slider = UiSliderField.Create(
                 row.transform, "Weight", 340f, 36f,
                 0f, 100f, 1f, 5f, 2, pct[index],
