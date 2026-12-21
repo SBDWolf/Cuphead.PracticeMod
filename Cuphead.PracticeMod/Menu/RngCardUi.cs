@@ -125,20 +125,45 @@ internal static class RngCardUi {
         int selected, Action<int> onSelect, float y, bool useOptionValues = true) {
         y = AddRandomRadioRow(content, key, y, selected, onSelect);
         float[] widths = MeasureColumnWidths(content, options);
+        int perLine = ColumnsPerLine(widths, content.rect.width - 46f - MenuTheme.Padding);
         for (int i = 0; i < options.Length; i++) {
             RngOption option = options[i];
             int value = useOptionValues ? option.Value : i;
             y = AddRadioRowCore(content, key, i + 1, option.Columns, widths,
-                option.Label, value, selected, onSelect, y, option.Selectable);
+                option.Label, value, selected, onSelect, y, option.Selectable, columnsPerLine: perLine);
         }
         return y;
     }
 
+    // Keep corresponding shots aligned across rows, including shorter patterns.
+    private static int ColumnsPerLine(float[] widths, float available) {
+        if (widths == null || available <= 0f) {
+            return int.MaxValue;
+        }
+        for (int lines = 1; lines < widths.Length; lines++) {
+            int count = (widths.Length + lines - 1) / lines;
+            float width = 0f;
+            int i = 0;
+            for (; i < widths.Length; i++) {
+                width = i % count == 0 ? widths[i] : width + MenuTheme.RadioSeparatorWidth + widths[i];
+                if (width > available) {
+                    break;
+                }
+            }
+            if (i == widths.Length) {
+                return count;
+            }
+        }
+        return 1;
+    }
+
     private static float AddRadioRowCore(RectTransform content, string key, int rowIndex,
         string[] columns, float[] columnWidths, string label, int value, int selected,
-        Action<int> onSelect, float y, bool selectable, bool isRandom = false) {
+        Action<int> onSelect, float y, bool selectable, bool isRandom = false, int columnsPerLine = int.MaxValue) {
+        int extraLines = columns == null ? 0 : (columns.Length - 1) / columnsPerLine;
+        float rowHeight = 40f + extraLines * MenuTheme.RadioLineHeight;
         GameObject row = Ui.Row(content, "Card_" + key + "_Opt" + rowIndex,
-            rowIndex % 2 == 0 ? MenuTheme.RowBg : MenuTheme.RowBgAlt, y, 40f);
+            rowIndex % 2 == 0 ? MenuTheme.RowBg : MenuTheme.RowBgAlt, y, rowHeight);
         int captured = value;
         UiCheck check = UiCheck.Create(row.transform, "Select", MenuTheme.CheckSize,
             selected == value, on => {
@@ -164,6 +189,10 @@ internal static class RngCardUi {
         if (columns != null && columnWidths != null && columns.Length > 1) {
             float x = 0f;
             for (int c = 0; c < columns.Length; c++) {
+                if (c % columnsPerLine == 0) {
+                    x = 0f;
+                }
+                float lineY = (extraLines * 0.5f - c / columnsPerLine) * MenuTheme.RadioLineHeight;
                 float width = c < columnWidths.Length ? columnWidths[c] : 60f;
                 GameObject columnGo = Ui.Create("Col" + c, labelGo.transform);
                 RectTransform columnRect = Ui.Rect(columnGo);
@@ -171,18 +200,18 @@ internal static class RngCardUi {
                 columnRect.anchorMax = new Vector2(0f, 0.5f);
                 columnRect.pivot = new Vector2(0.5f, 0.5f);
                 columnRect.sizeDelta = new Vector2(width, labelRect.rect.height);
-                columnRect.anchoredPosition = new Vector2(x + width / 2f, 0f);
+                columnRect.anchoredPosition = new Vector2(x + width / 2f, lineY);
                 Ui.Label(columnGo, columns[c], MenuTheme.FontSizeLabel, color, TextAnchor.MiddleCenter);
                 x += width;
 
-                if (c < columns.Length - 1) {
+                if (c < columns.Length - 1 && (c + 1) % columnsPerLine != 0) {
                     GameObject separatorGo = Ui.Create("Sep" + c, labelGo.transform);
                     RectTransform separatorRect = Ui.Rect(separatorGo);
                     separatorRect.anchorMin = new Vector2(0f, 0.5f);
                     separatorRect.anchorMax = new Vector2(0f, 0.5f);
                     separatorRect.pivot = new Vector2(0.5f, 0.5f);
                     separatorRect.sizeDelta = new Vector2(MenuTheme.RadioSeparatorWidth, labelRect.rect.height);
-                    separatorRect.anchoredPosition = new Vector2(x + MenuTheme.RadioSeparatorWidth / 2f, 0f);
+                    separatorRect.anchoredPosition = new Vector2(x + MenuTheme.RadioSeparatorWidth / 2f, lineY);
                     Ui.Label(separatorGo, "/", MenuTheme.FontSizeLabel, MenuTheme.TextDim, TextAnchor.MiddleCenter);
                     x += MenuTheme.RadioSeparatorWidth;
                 }
@@ -190,7 +219,7 @@ internal static class RngCardUi {
         } else {
             Ui.Label(labelGo, label, MenuTheme.FontSizeLabel, color, TextAnchor.MiddleLeft);
         }
-        return y + 40f + 2f;
+        return y + rowHeight + 2f;
     }
 
     public static float[] MeasureColumnWidths(RectTransform content, RngOption[] options) {

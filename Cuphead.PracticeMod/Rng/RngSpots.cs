@@ -105,12 +105,14 @@ internal struct RngFloatRange {
     public float Max;
     public float Step;
     public float Default;
+    public bool WholeNumbers;
 
-    public RngFloatRange(float min, float max, float step, float @default) {
+    public RngFloatRange(float min, float max, float step, float @default, bool wholeNumbers = false) {
         Min = min;
         Max = max;
         Step = step;
         Default = @default;
+        WholeNumbers = wholeNumbers;
     }
 }
 
@@ -698,6 +700,9 @@ internal static class RngSpots {
     // picked once per fight; movement delay re-rolls per movement group. The sock puppet
     // pop positions are flattened starts into the game's main/sub PatternString cycles.
     public const string OldManMainPattern = "OldMan/Phase1/Overall";
+    public const string OldManCauldronHeight = "OldMan/Phase1/CauldronHeight";
+    public const string OldManCauldronParry = "OldMan/Phase1/CauldronParry";
+    public const string OldManCauldronOffset = "OldMan/Phase1/CauldronOffset";
     public const string OldManPlatformRemoval = "OldMan/Phase1/PlatformRemoval";
     public const string OldManPlatformMovement = "OldMan/Phase1/PlatformMovement";
     public const string OldManPlatformMovementDelay = "OldMan/Phase1/PlatformMovementDelay";
@@ -1988,6 +1993,21 @@ internal static class RngSpots {
             mode => OldManCycleOptions(mode, 0),
             "Which attack Glumstone's fixed cycle begins with; the fight always opens on Cauldron or Geese, so Bear can never be first."
         ) { Badge = RngBadgeKind.Restricted },
+        new RngSpot(
+            OldManCauldronHeight, "Phase 1", "Cauldron Height Pattern", RngShape.StartPool, true, false,
+            OldManCauldronHeightOptions,
+            "Choose the first Cauldron row. Each number is one shot's target height at the end of its initial arc. Higher numbers aim higher. Each attack advances one row."
+        ),
+        new RngSpot(
+            OldManCauldronParry, "Phase 1", "Cauldron Parry Pattern", RngShape.Choice, true, true,
+            OldManCauldronParryOptions,
+            "Choose the first shot for each Cauldron attack. Shots follow the list downward and wrap to the top. Parry shots are pink."
+        ) { PerEvent = true, Badge = RngBadgeKind.CyclePerRound, RadioPlan = true },
+        new RngSpot(
+            OldManCauldronOffset, "Phase 1", "Cauldron Horizontal Offset", RngShape.Float, true,
+            mode => new RngFloatRange(-15f, 14f, 1f, 0f, wholeNumbers: true),
+            "Horizontal spawn offset per projectile. Negative moves left, positive moves right. The sequence continues across Cauldron attacks."
+        ) { PerEvent = true },
         new RngSpot(
             OldManPlatformRemoval, "Phase 1", "Platform Removal Order", RngShape.Choice, true, false,
             mode => OldManPlatformRemovalOptions(mode),
@@ -5613,6 +5633,31 @@ internal static class RngSpots {
 
     private static LevelProperties.OldMan.State OldManState(Level.Mode mode, int index) {
         return State<LevelProperties.OldMan.State>(mode, typeof(LevelProperties.OldMan), index);
+    }
+
+    private static RngOption[] OldManCauldronHeightOptions(Level.Mode mode) {
+        string[] rows = OldManState(mode, 0)?.spitAttack?.spitString;
+        if (rows == null) {
+            return new RngOption[0];
+        }
+        var options = new RngOption[rows.Length];
+        for (int i = 0; i < rows.Length; i++) {
+            options[i] = new RngOption(Array.ConvertAll(rows[i].Split(','), entry => entry.Trim()), i);
+        }
+        return options;
+    }
+
+    private static RngOption[] OldManCauldronParryOptions(Level.Mode mode) {
+        string pattern = OldManState(mode, 0)?.spitAttack?.spitParryString;
+        if (string.IsNullOrEmpty(pattern)) {
+            return new RngOption[0];
+        }
+        string[] cycle = pattern.Split(',');
+        var options = new RngOption[cycle.Length];
+        for (int i = 0; i < cycle.Length; i++) {
+            options[i] = new RngOption(cycle[i].Trim() == "P" ? "Parry" : "Normal", i);
+        }
+        return options;
     }
 
     private static string PrettyOldMan(LevelProperties.OldMan.Pattern pattern) {

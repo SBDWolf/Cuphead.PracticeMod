@@ -96,6 +96,7 @@ internal static class MenuTheme {
     public static readonly float LoadBossButtonWidth = 160f;
     public static readonly float BadgeSize = 26f;   // square type badge on spot cards
     public static readonly float RadioSeparatorWidth = 28f;   // gap between multi-column radio label columns (the "/" column)
+    public static readonly float RadioLineHeight = 28f;       // spacing for wrapped radio columns
     public static readonly float EquipmentViewHeight = ReferenceHeight * WindowHeightFraction -
         HeaderHeight - DifficultyTabsHeight - FooterHeight;
     public static readonly float EquipmentQuadrantGap = 16f;

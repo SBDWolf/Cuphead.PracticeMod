@@ -28,6 +28,70 @@ internal class OldManPatternSelector : PluginComponent {
             RngSpots.OldManMainPattern, Mode, state.patternIndex, state.patterns.Length, true);
     }
 
+    [HarmonyPatch(typeof(OldManLevelOldMan), nameof(OldManLevelOldMan.LevelInit))]
+    [HarmonyPostfix]
+    private static void CauldronHeight(OldManLevelOldMan __instance) {
+        // The first attack reads this row directly. Subsequent attacks advance it.
+        __instance.spitStringMainIndex = RngState.Index(RngSpots.OldManCauldronHeight, Mode,
+            __instance.spitStringMainIndex, __instance.properties.CurrentState.spitAttack.spitString.Length, false);
+    }
+
+    [HarmonyPatch(typeof(OldManLevelOldMan), nameof(OldManLevelOldMan.Spit))]
+    [HarmonyPrefix]
+    private static bool StartCauldron(OldManLevelOldMan __instance) {
+        __instance.StartCoroutine(Cauldron(__instance));
+        return false;
+    }
+
+    private static IEnumerator Cauldron(OldManLevelOldMan boss) {
+        AudioManager.FadeSFXVolume("sfx_dlc_omm_mouthcauldron_stirring_loop_start", 0f, 0.0001f);
+        boss.state = OldManLevelOldMan.State.Spit;
+        boss.animator.SetBool(OldManLevelOldMan.IsSpitAttackParameterID, true);
+        var p = boss.properties.CurrentState.spitAttack;
+        string[] heights = p.spitString[boss.spitStringMainIndex].Split(',');
+        var parries = new PatternString(p.spitParryString, true);
+        // PopLetter advances before reading. Keep the constructor's roll for Random.
+        parries.SetSubStringIndex(RngState.Index(RngSpots.OldManCauldronParry, Mode,
+            parries.GetSubStringIndex(), parries.SubStringLength(), true));
+        yield return boss.animator.WaitForAnimationToEnd(boss, "Spit_Intro_Continued", false, true);
+
+        float height = p.spitApexHeight;
+        float g = -2f * height / (p.spitApexTime * p.spitApexTime);
+        float viX = 2f * height / p.spitApexTime;
+        float viX2 = viX * viX;
+        float endPosX = boss.spitEndArc.position.x;
+        for (int i = 0; i < heights.Length && !boss.endPhaseOne; i++) {
+            Parser.FloatTryParse(heights[i], out float endPosY);
+            Vector3 origin = boss.spitRoot.transform.position;
+            int rolled = UnityEngine.Random.Range(-15, 15);
+            float offset = RngState.Float(RngSpots.OldManCauldronOffset, Mode, rolled);
+            int xOffset = offset >= -15f && offset <= 14f ? Mathf.RoundToInt(offset) : rolled;
+            Vector3 startPosition = origin + Vector3.right * xOffset;
+            float x = endPosX - startPosition.x;
+            float y = endPosY - startPosition.y;
+            float sqrtRooted = viX2 + 2f * g * x;
+            float tEnd = (-viX + Mathf.Sqrt(sqrtRooted)) / g;
+            float tEnd2 = (-viX - Mathf.Sqrt(sqrtRooted)) / g;
+            float velocityY = y / Mathf.Max(tEnd, tEnd2);
+            var projectile = (parries.PopLetter() == 'P' ? boss.spitProjectilePink : boss.spitProjectile)
+                .Create() as OldManLevelSpitProjectile;
+            projectile.Move(startPosition, viX, velocityY, boss.spitEndArc.position.x, g, p.spitApexTime, i % 4);
+            if (!boss.endPhaseOne) {
+                yield return CupheadTime.WaitForSeconds(boss, p.spitDelay);
+            }
+        }
+        boss.animator.SetBool(OldManLevelOldMan.IsSpitAttackParameterID, false);
+        boss.spitStringMainIndex = (boss.spitStringMainIndex + 1) % p.spitString.Length;
+        yield return boss.animator.WaitForAnimationToEnd(boss, "Spit_Outro", false, true);
+        float t = 0f;
+        while (t < p.attackCooldown && !boss.endPhaseOne) {
+            t += CupheadTime.Delta;
+            yield return null;
+        }
+        boss.state = OldManLevelOldMan.State.Idle;
+        yield return null;
+    }
+
     // LevelInit starts both platform coroutines while CurrentState is still phase 1.
     // Redirect their calls to wholesale replacements so the removal row and the flattened
     // movement-cycle start are resolved directly without iterator hooks.

@@ -1111,7 +1111,7 @@ internal sealed class RngPage {
                 Color background = block % 2 == 0 ? MenuTheme.RowBg : MenuTheme.RowBgAlt;
                 string summary = value >= 0 && value < options.Length ? options[value].Label : "Random";
                 y = RngCardUi.BuildBlockHeader(content, blockKey, y, background, expanded,
-                    (block == 0 ? "Every round: " : "Round " + (block + 1) + ": ") + summary,
+                    (blockCount == 1 && sequenceBackend.GetLoop() ? "Every round: " : "Round " + (block + 1) + ": ") + summary,
                     value < 0, isLast, sequenceBackend.GetLoop(),
                     () => {
                         if (page.expanded.Contains(blockKey)) {

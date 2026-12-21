@@ -254,7 +254,7 @@ internal static class SequenceUi {
         float width = Mathf.Clamp(contentWidth - 300f, 320f, MenuTheme.SliderWidth);
         slider = UiSliderField.Create(
             row.transform, name, width, 36f,
-            range.Min, range.Max, range.Step, range.Step, 2, value,
+            range.Min, range.Max, range.Step, range.Step, range.WholeNumbers ? 0 : 2, value,
             false, null, null,
             drag => {
                 // live dragging only moves the visuals; the value is committed on release
@@ -263,11 +263,12 @@ internal static class SequenceUi {
                 if (slider.Value < range.Min - 0.001f || slider.Value > range.Max + 0.001f) {
                     return;
                 }
+                float committed = range.WholeNumbers ? Mathf.Round(slider.Value) : slider.Value;
                 List<float> values = PaddedFloatValues(backend);
                 if (stepIndex < values.Count) {
-                    values[stepIndex] = slider.Value;
+                    values[stepIndex] = committed;
                 } else {
-                    values.Add(slider.Value);
+                    values.Add(committed);
                 }
                 backend.WriteValues(values, backend.GetLoop());
                 refresh();

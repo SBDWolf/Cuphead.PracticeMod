@@ -175,14 +175,19 @@ internal static class RngState {
 
             if (hasPin || hasSteps) {
                 int step = NextEventIndex(spotId);
+                // Radio plans always display round one, even when it is Random.
+                if (step == 0 && spot.RadioPlan && !hasPin) {
+                    return vanillaIndex;
+                }
                 if (step == 0 && hasPin) {
                     return MappedIndex(assigned.IntValue, count, preIncrement, vanillaIndex, out controlled);
                 }
-                int sequenceStep = step - (hasPin ? 1 : 0);
+                int sequenceStep = step - (hasPin || spot.RadioPlan ? 1 : 0);
                 if (hasSteps && sequenceStep >= 0 && sequenceStep < sequence.IntSteps.Count) {
                     return MappedIndex(sequence.IntSteps[sequenceStep], count, preIncrement, vanillaIndex, out controlled);
                 }
-                bool loops = hasSteps ? sequence.Loop : true;
+                // A single pin with Repeat off has an empty sequence carrying the flag.
+                bool loops = sequence == null || sequence.Loop;
                 if (loops) {
                     // the sequence tail if steps exist, otherwise the pinned value repeats
                     int last = hasSteps && sequence.IntSteps.Count > 0
@@ -212,10 +217,13 @@ internal static class RngState {
         // natural randomness.
         if (spot.PerEvent && (config.Pool.Count == 1 || config.Sequence.Count > 0)) {
             int step = NextEventIndex(spotId);
+            if (step == 0 && spot.RadioPlan && config.Pool.Count == 0) {
+                return vanillaIndex;
+            }
             if (step == 0 && config.Pool.Count == 1) {
                 return MappedIndex(config.Pool[0].IntValue, count, preIncrement, vanillaIndex, out controlled);
             }
-            int sequenceStep = step - (config.Pool.Count == 1 ? 1 : 0);
+            int sequenceStep = step - (config.Pool.Count == 1 || spot.RadioPlan ? 1 : 0);
             if (sequenceStep >= 0 && sequenceStep < config.Sequence.Count) {
                 return MappedIndex(config.Sequence[sequenceStep], count, preIncrement, vanillaIndex, out controlled);
             }
@@ -290,7 +298,7 @@ internal static class RngState {
                 if (hasSteps && sequenceStep >= 0 && sequenceStep < sequence.FloatSteps.Count) {
                     return ResolvedFloat(sequence.FloatSteps[sequenceStep], vanillaValue);
                 }
-                bool loops = hasSteps ? sequence.Loop : true;
+                bool loops = sequence == null || sequence.Loop;
                 if (loops) {
                     return ResolvedFloat(
                         hasSteps && sequence.FloatSteps.Count > 0
