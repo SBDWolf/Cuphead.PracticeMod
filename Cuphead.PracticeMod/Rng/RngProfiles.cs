@@ -981,8 +981,55 @@ internal static class RngProfiles {
         }
         GetOrCreateCustom();
         NormalizePerDifficultyKeys();
+#if v1_3
+        MigrateGnomeCycle(Level.Mode.Normal, RngSpots.OldManGnomePositionSet, RngSpots.OldManGnomePosition);
+        MigrateGnomeCycle(Level.Mode.Easy, RngSpots.OldManGnomeDelaySet, RngSpots.OldManGnomeDelay);
+        MigrateGnomeCycle(Level.Mode.Hard, RngSpots.OldManGnomeDelaySet, RngSpots.OldManGnomeDelay);
+#endif
         ClearOrphanedSequenceStarts();
     }
+
+#if v1_3
+    // Only the old compound editor writes a set key. Removing it makes this idempotent.
+    private static void MigrateGnomeCycle(Level.Mode mode, string setId, string id) {
+        string setKey = setId + "@" + RngSpot.ModeKey(mode);
+        RngSpot spot = RngSpots.FindForMode(id, mode);
+        string key = spot.Key(mode);
+        string[] rows = RngSpots.OldManGnomeRows(mode, id);
+        if (rows.Length < 2) return;
+        int[] offsets = new int[rows.Length + 1];
+        for (int i = 0; i < rows.Length; i++) {
+            offsets[i + 1] = offsets[i] + rows[i].Split(',').Length;
+        }
+        // A set with a Random start has no single equivalent entry. Reserve one
+        // value per set beyond the cycle so those existing selections keep working.
+        int ConvertStart(int set, int entry) {
+            if (set < 0 || set >= rows.Length) return -1;
+            return entry >= 0 && entry < offsets[set + 1] - offsets[set]
+                ? offsets[set] + entry : offsets[rows.Length] + set;
+        }
+        foreach (RngProfile profile in Profiles.Values) {
+            if (profile.BuiltIn) continue;
+            RngSpotConfig order = profile.GetSpot(setKey);
+            if (order != null && order.Pool.Count > 0) {
+                var start = profile.GetOrCreateSpot(key);
+                int flat = ConvertStart(order.Pool[0].IntValue, start.Pool.Count == 0 ? -1 : start.Pool[0].IntValue);
+                start.Pool.Clear();
+                if (flat >= 0) start.Pool.Add(new RngPoolEntry(flat, 1f));
+                else profile.RemoveSpot(key);
+                profile.RemoveSpot(setKey);
+            }
+            if (!profile.FormSets.TryGetValue(FormSetKey(spot.StageId, mode), out var forms)) continue;
+            foreach (RngForm form in forms.Forms) {
+                if (!form.Assignments.TryGetValue(setKey, out var set)) continue;
+                int flat = ConvertStart(set.IntValue, form.Assignments.TryGetValue(key, out var start) ? start.IntValue : -1);
+                if (flat >= 0) form.Assignments[key] = RngFormValue.Int(flat);
+                else form.Assignments.Remove(key);
+                form.Assignments.Remove(setKey);
+            }
+        }
+    }
+#endif
 
     // Older editors could leave a hidden starting location after the last pattern
     // was cleared. Repair both ordinary profiles and forms before the first roll.

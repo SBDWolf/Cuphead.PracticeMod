@@ -258,8 +258,8 @@ internal class OldManPatternSelector : PluginComponent {
 
     private static IEnumerator GnomeSpawns(OldManLevelSockPuppetHandler handler) {
         var p = handler.properties.CurrentState.dwarf;
-        var delays = GnomeCycle(p.arcAttackDelayString, RngSpots.OldManGnomeDelaySet, RngSpots.OldManGnomeDelay);
-        var positions = GnomeCycle(p.arcAttackPosString, RngSpots.OldManGnomePositionSet, RngSpots.OldManGnomePosition);
+        var delays = GnomeCycle(p.arcAttackDelayString, RngSpots.OldManGnomeDelay);
+        var positions = GnomeCycle(p.arcAttackPosString, RngSpots.OldManGnomePosition);
         var heights = new PatternString(p.arcShootHeightString, true, true);
         var parries = new PatternString(p.parryString, true);
         bool typeA = Rand.Bool();
@@ -279,31 +279,21 @@ internal class OldManPatternSelector : PluginComponent {
         }
     }
 
-    private static PatternString GnomeCycle(string[] rows, string setId, string startId) {
-        int set = rows.Length > 1 ? RngState.Index(setId, Mode, -1, rows.Length, false) : -1;
-        if (set < 0) {
-            var cycle = new PatternString(rows, true, true);
-            if (rows.Length == 1) {
-                PinFlattened(cycle, startId);
-            }
-            return cycle;
+    private static PatternString GnomeCycle(string[] rows, string id) {
+        // Preserve the two vanilla rolls, including unequal set lengths on Expert.
+        var cycle = new PatternString(rows, true, false);
+        int count = FlattenedLength(cycle);
+        int selected = RngState.Index(id, Mode, -1, count + (rows.Length > 1 ? rows.Length : 0), false);
+        if (selected >= count) {
+            // Legacy set-only selection. Roll uniformly inside that set.
+            int set = selected - count;
+            selected = UnityEngine.Random.Range(0, rows[set].Split(',').Length);
+            for (int i = 0; i < set; i++) selected += rows[i].Split(',').Length;
+        } else {
+            cycle.subIndex = UnityEngine.Random.Range(0, cycle.subPatternString.Length);
         }
-
-        // Keep the main roll, but roll the entry using the selected set's actual length.
-        // Expert delay sets have different lengths, so a modulo remap would bias the pick.
-        var pattern = new PatternString(rows, true, false);
-        int count = rows[set].Split(',').Length;
-        int first = RngState.Index(startId, Mode, UnityEngine.Random.Range(0, count), count, false);
-        SetGnomeCursor(pattern, set, first);
-        return pattern;
-    }
-
-    private static void SetGnomeCursor(PatternString pattern, int set, int first) {
-        // Pop advances across sets. Entry zero follows the last entry of the previous set.
-        string[] rows = pattern.mainPatternString;
-        pattern.mainIndex = first == 0 ? (set + rows.Length - 1) % rows.Length : set;
-        pattern.subPatternString = rows[pattern.mainIndex].Split(',');
-        pattern.subIndex = first == 0 ? pattern.subPatternString.Length - 1 : first - 1;
+        if (selected >= 0) ApplyFlattened(cycle, (selected + count - 1) % count);
+        return cycle;
     }
 
     private static IEnumerator new_bounce_ball_cr(OldManLevelSockPuppetHandler __instance) {
@@ -395,6 +385,122 @@ internal class OldManPatternSelector : PluginComponent {
                 __instance.sockPuppetLeft.animator.SetBool("IsCatching", false);
             }
             __instance.fromLeft = !__instance.fromLeft;
+            yield return null;
+        }
+    }
+
+    // The direction roll and the attack starter both run before moving_cr's main loop.
+    [HarmonyPatch(typeof(OldManLevelGnomeLeader), "moving_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void StomachMovement(ILContext il) {
+        var cursor = new ILCursor(il);
+        cursor.GotoNext(MoveType.After, i => i.OpCode == OpCodes.Call &&
+            i.Operand.ToString().Contains("MathUtils::RandomBool()"));
+        cursor.EmitDelegate<Func<bool, bool>>(BossMovesRight);
+        cursor.GotoNext(i => i.OpCode == OpCodes.Call &&
+            i.Operand.ToString().Contains("OldManLevelGnomeLeader::gnome_leader_cr()"));
+        cursor.Remove();
+        cursor.EmitDelegate<Func<OldManLevelGnomeLeader, IEnumerator>>(StomachAttacks);
+    }
+
+    private static bool BossMovesRight(bool rolledRight) {
+        return RngState.Index(RngSpots.OldManBossSide, Mode, rolledRight ? 1 : 0, 2, false) == 1;
+    }
+
+    private static bool FirstLeft(string id, bool rolledLeft) {
+        return RngState.Index(id, Mode, rolledLeft ? 0 : 1, 2, false) == 0;
+    }
+
+    private static IEnumerator StomachAttacks(OldManLevelGnomeLeader boss) {
+        var p = boss.properties.CurrentState.gnomeLeader;
+        var thresholds = new PatternString(p.platformParryString, true, true);
+        var delays = new PatternString(p.shotDelayString, true, true);
+        int rolled = UnityEngine.Random.Range(0, p.shotPlatformString.Length);
+        PinFlattened(thresholds, RngSpots.OldManBeforeBell);
+        PinFlattened(delays, RngSpots.OldManShotDelay);
+        boss.sequenceMainIndex = RngState.Index(RngSpots.OldManTargets, Mode, rolled, p.shotPlatformString.Length, true);
+
+        while (boss.isAlive) {
+            boss.restartSequence = false;
+            boss.currentTongue = -1;
+            boss.sequenceMainIndex = (boss.sequenceMainIndex + 1) % p.shotPlatformString.Length;
+            // Vanilla consumes this roll and then always reads the first platform.
+            var order = new PatternString(p.shotPlatformString[boss.sequenceMainIndex], true);
+            order.SetSubStringIndex(-1);
+            boss.sequenceIndex = 0;
+            for (int i = 0; i < 5; i++) {
+                boss.sequence[i] = order.PopInt();
+            }
+            int threshold = thresholds.PopInt();
+            while (!boss.restartSequence) {
+                yield return CupheadTime.WaitForSeconds(boss, delays.PopFloat());
+                if (boss.NontargetablePlatformCount() >= 5 || boss.restartSequence) continue;
+                while (boss.turning) {
+                    yield return null;
+                }
+                boss.animator.SetTrigger("Spit");
+                int attempts = 0;
+                int target;
+                do {
+                    target = boss.sequence[boss.sequenceIndex];
+                    boss.sequenceIndex = (boss.sequenceIndex + 1) % 5;
+                    attempts++;
+                } while ((!boss.stomachPlatforms[target].isActivated || boss.stomachPlatforms[target].isTargeted) && attempts < 5);
+
+                bool bone = boss.currentTongue == -1 && boss.NontargetablePlatformCount() >= threshold;
+                if (bone) {
+                    boss.currentTongue = target;
+                    boss.StartCoroutine(boss.wait_to_parry_cr());
+                }
+                boss.SFX_PreSpit();
+                while (!boss.readyToSpit) {
+                    yield return null;
+                }
+                yield return boss.StartCoroutine(boss.shoot_cr(boss.stomachPlatforms[target], bone));
+            }
+            yield return CupheadTime.WaitForSeconds(boss, 0.1f);
+        }
+    }
+
+    [HarmonyPatch(typeof(OldManLevelStomachPlatform), "activate_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void PlatformRecovery(ILContext il) {
+        var cursor = new ILCursor(il);
+        cursor.GotoNext(MoveType.After, i => i.OpCode == OpCodes.Call &&
+            i.Operand.ToString().Contains("UnityEngine.Random::Range(System.Single,System.Single)"));
+        cursor.EmitDelegate<Func<float, float>>(rolled => {
+            float delay = RngState.Float(RngSpots.OldManRecovery, Mode, rolled);
+            return delay >= 0f && delay <= 0.2f ? delay : rolled;
+        });
+    }
+
+    [HarmonyPatch(typeof(OldManLevel), "phase_3_trans_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void ScubaStarter(ILContext il) {
+        var cursor = new ILCursor(il);
+        cursor.GotoNext(i => i.OpCode == OpCodes.Call &&
+            i.Operand.ToString().Contains("OldManLevel::scuba_gnomes_cr()"));
+        cursor.Remove();
+        cursor.EmitDelegate<Func<OldManLevel, IEnumerator>>(ScubaSpawns);
+    }
+
+    private static IEnumerator ScubaSpawns(OldManLevel level) {
+        bool onLeft = Rand.Bool();
+        var p = level.properties.CurrentState.scubaGnomes;
+        var speeds = new PatternString(p.scubaTypeString, true, true);
+        var delays = new PatternString(p.spawnDelayString, true, true);
+        var parries = new PatternString(p.dartParryableString, true);
+        onLeft = FirstLeft(RngSpots.OldManScubaSide, onLeft);
+        PinFlattened(speeds, RngSpots.OldManDartSpeed);
+        PinFlattened(delays, RngSpots.OldManScubaDelay);
+        PinFlattened(parries, RngSpots.OldManDartParry);
+        for (;;) {
+            float x = onLeft ? CupheadLevelCamera.Current.Bounds.xMin + 50f : CupheadLevelCamera.Current.Bounds.xMax - 50f;
+            var gnome = level.scubaGnomePrefab.Spawn<OldManLevelScubaGnome>();
+            gnome.Init(new Vector3(x, CupheadLevelCamera.Current.Bounds.yMin), PlayerManager.GetNext(),
+                speeds.PopLetter() == 'A', onLeft, parries.PopLetter() == 'P', p, level.gnomeLeader);
+            yield return CupheadTime.WaitForSeconds(level, delays.PopFloat());
+            onLeft = !onLeft;
             yield return null;
         }
     }

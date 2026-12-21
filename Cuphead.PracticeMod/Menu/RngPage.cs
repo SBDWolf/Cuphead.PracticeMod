@@ -1188,11 +1188,17 @@ internal sealed class RngPage {
         /// grayed out.</summary>
         private float BuildRadioBody(RectTransform content, float y) {
             int selected = binding.Selected();
+            RngOption[] displayed = options;
+            if (selected >= options.Length && spot.LegacySelectionLabel != null) {
+                // Show the saved choice until the player replaces it with a current one.
+                Array.Resize(ref displayed, options.Length + 1);
+                displayed[options.Length] = new RngOption(spot.LegacySelectionLabel(selected - options.Length), selected);
+            }
             if (selected >= options.Length) {
-                selected = options.Length - 1;
+                selected = displayed.Length - 1;
             }
 
-            y = RngCardUi.AddRadioOptions(content, expansionKey, options, selected, picked => {
+            y = RngCardUi.AddRadioOptions(content, expansionKey, displayed, selected, picked => {
                 binding.Set(picked);
                 page.Refresh();
             }, y, false);
