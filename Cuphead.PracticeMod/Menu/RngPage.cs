@@ -102,6 +102,9 @@ internal sealed class RngPage {
         }
     }
 
+    /// <summary>True when the page currently renders spot cards whose badges carry tooltips.</summary>
+    public bool ShowsSpotCards => !Settings.EnablePatternForms.Value && HasRngSpots(SelectedStage);
+
     internal Level.Mode PreferredMode => selectedDifficulty;
 
     internal string DescribeLoad(SearchEntry entry) {
@@ -487,8 +490,6 @@ internal sealed class RngPage {
                 }
             }
         }
-
-        y = AddNote(y, "Hover over the badge on each card to see how its randomness works.");
 
         content.sizeDelta = new Vector2(0f, y + 12f);
         content.anchoredPosition = new Vector2(0f, Mathf.Clamp(scrollY, 0f, Mathf.Max(0f, content.sizeDelta.y)));

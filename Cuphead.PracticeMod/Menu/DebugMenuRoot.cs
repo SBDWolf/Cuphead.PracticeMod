@@ -342,7 +342,10 @@ public class DebugMenuRoot : PluginComponent {
         Ui.Rect(forms).sizeDelta = new Vector2(MenuTheme.PatternFormsWidth, MenuTheme.ControlSize);
         Ui.PlaceRight(forms, formsRight);
         Ui.AddCheckboxRow(forms, "EnablePatternForms", "Pattern Forms", Settings.EnablePatternForms.Value,
-            on => page.SetPatternForms(on));
+            on => {
+                page.SetPatternForms(on);
+                HighlightStage(scrollIntoView: false);
+            });
 
         copyToCustomButton = Ui.TextButton(profiles, "CopyToCustom", "Copy to Custom", 170f, MenuTheme.ControlSize, () => page.CopyToCustom(), MenuTheme.FontSizeSmall).GetComponent<Button>();
         searchRight = formsRight + MenuTheme.PatternFormsWidth + MenuTheme.Padding;
@@ -780,6 +783,8 @@ public class DebugMenuRoot : PluginComponent {
             footerHint.text = "F7 close - global settings save automatically to the BepInEx config";
         } else if (equipment) {
             footerHint.text = "Equipment changes apply to the selected player and save to the current save file";
+        } else if (page != null && page.ShowsSpotCards) {
+            footerHint.text = "Hover over the badge on each card to see how its randomness works.";
         } else {
             footerHint.text = "F7 close - edits save to BepInEx/config/Cuphead.PracticeMod/rng_profiles.cfg";
         }
@@ -864,7 +869,7 @@ public class DebugMenuRoot : PluginComponent {
         RectTransform scrollRect = Ui.Rect(scroll);
         scrollRect.anchorMin = new Vector2(0f, 0f);
         scrollRect.anchorMax = new Vector2(1f, 1f);
-        scrollRect.offsetMin = new Vector2(MenuTheme.SidebarWidth, MenuTheme.FooterHeight + MenuTheme.DifficultyTabsHeight);
+        scrollRect.offsetMin = new Vector2(MenuTheme.SidebarWidth, MenuTheme.FooterHeight);
         scrollRect.offsetMax = new Vector2(0f, -MenuTheme.HeaderHeight - MenuTheme.DifficultyTabsHeight);
 
         ScrollRect scrollRectComponent = scroll.AddComponent<ScrollRect>();
