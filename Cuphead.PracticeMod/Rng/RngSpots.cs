@@ -792,13 +792,29 @@ internal static class RngSpots {
     public const string RumSnoutPosition = "RumRunners/Phase3/SnoutPosition";
     public const string RumSnoutAction = "RumRunners/Phase3/SnoutAction";
 
-    // Chef Saltbaker. The table intro is rolled once per fight; the phase 1 cycle can
-    // never consume a Strawberry entry (the game skips it); the sugarcube parry walk
-    // starts at a rolled index; the phase 3 saw side is rolled once per phase.
+    // Chef Saltbaker. Keep the original SawSide key for existing profiles.
     public const string SaltTablePattern = "Saltbaker/Phase1/TablePattern";
     public const string SaltMainPattern = "Saltbaker/Phase1/Overall";
     public const string SaltSugarParry = "Saltbaker/Phase1/SugarcubeParry";
     public const string SaltSawSide = "Saltbaker/Phase3/SawSide";
+    public const string SaltBerryX = "Saltbaker/Phase1/BerryX";
+    public const string SaltBerryDelay = "Saltbaker/Phase1/BerryDelay";
+    public const string SaltSugarWave = "Saltbaker/Phase1/SugarWave";
+    public const string SaltSugarDelay = "Saltbaker/Phase1/SugarDelay";
+    public const string SaltLimeHeight = "Saltbaker/Phase1/LimeHeight";
+    public const string SaltLimeDelay = "Saltbaker/Phase1/LimeDelay";
+    public const string SaltDoughJump = "Saltbaker/Phase1/DoughJump";
+    public const string SaltDoughDelay = "Saltbaker/Phase1/DoughDelay";
+    public const string SaltShaker = "Saltbaker/Phase2/Shaker";
+    public const string SaltShakerDirection = "Saltbaker/Phase2/ShakerDirection";
+    public const string SaltShakerParry = "Saltbaker/Phase2/ShakerParry";
+    public const string SaltMintCount = "Saltbaker/Phase2/MintCount";
+    public const string SaltMintOffset = "Saltbaker/Phase2/MintOffset";
+    public const string SaltBounce = "Saltbaker/Phase3/Bounce";
+    public const string SaltPlatforms = "Saltbaker/Phase4/Platforms";
+    public const string SaltSize = "Saltbaker/Phase4/Size";
+    public const string SaltTransition = "Saltbaker/Phase4/Transition";
+    public const string SaltHeart = "Saltbaker/Phase4/Heart";
 #endif
 
     public static readonly RngSpot[] Devil = {
@@ -2388,23 +2404,113 @@ internal static class RngSpots {
         new RngSpot(
             SaltTablePattern, "Phase 1", "Table Pattern", RngShape.Choice, true, false,
             mode => Fixed("Sugarcubes", "Limes"),
-            "Whether the phase 1 table carries sugarcube platforms, decided once when the fight starts."
+            "The table attack that opens the fight."
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
         new RngSpot(
             SaltMainPattern, "Phase 1", "Overall Pattern", RngShape.StartPool, true, true,
             mode => SaltCycleOptions(mode, 0),
-            "Which attack the baker's fixed cycle begins with; the game never consumes a Strawberry entry, so those rows can never be first."
+            "Where to begin after the table intro. The opening skips Strawberries and repeats of the table attack. Strawberries can occur later."
         ) { Badge = RngBadgeKind.Restricted },
+        new RngSpot(
+            SaltBerryX, "Phase 1", "Strawberry Spawn Position", RngShape.StartPool, true, true,
+            mode => SaltEntries(SaltState(mode, 0).strawberries.locationSpawnString),
+            "Horizontal spawn coordinate before each strawberry travels diagonally."
+        ),
+        new RngSpot(
+            SaltBerryDelay, "Phase 1", "Strawberry Delay", RngShape.StartPool, true, true,
+            mode => SaltEntries(SaltState(mode, 0).strawberries.bulletDelayString, v => v + "s"),
+            "Seconds between strawberries. Each attack has a fixed first delay."
+        ),
+        new RngSpot(
+            SaltSugarWave, "Phase 1", "Sugarcube Trajectory", RngShape.StartPool, true, true,
+            mode => SaltEntries(SaltState(mode, 0).sugarcubes.phaseString, v => v + "°"),
+            "Wave angle of the first visible cube. Each attack skips one entry before spawning cubes."
+        ),
+        new RngSpot(
+            SaltSugarDelay, "Phase 1", "Sugarcube Delay", RngShape.StartPool, true, true,
+            mode => SaltEntries(SaltState(mode, 0).sugarcubes.bulletDelayString, v => v + "s"),
+            "Seconds between sugarcubes. The cycle continues across attacks."
+        ),
         new RngSpot(
             SaltSugarParry, "Phase 1", "Sugarcube Parry Pattern", RngShape.StartPool, true, true,
             mode => SaltPinkOptions(mode),
             "Where in the fixed regular/parryable sequence the sugarcubes' shots begin."
         ),
         new RngSpot(
-            SaltSawSide, "Phase 3", "Saw Side", RngShape.Choice, true, false,
+            SaltLimeHeight, "Phase 1", "Lime Height", RngShape.StartPool, true, true,
+            mode => SaltEntries(SaltState(mode, 0).limes.boomerangHeightString, v => v == "H" ? "High" : "Low"),
+            "Height of each lime, continuing across attacks."
+        ),
+        new RngSpot(
+            SaltLimeDelay, "Phase 1", "Lime Delay", RngShape.StartPool, true, true,
+            mode => SaltEntries(SaltState(mode, 0).limes.boomerangDelayString, v => v + "s"),
+            "Seconds between limes. Each attack has a fixed first delay."
+        ),
+        new RngSpot(
+            SaltDoughJump, "Phase 1", "Dough Trajectory", RngShape.StartPool, true, true,
+            mode => SaltEntries(SaltState(mode, 0).dough.doughSpawnTypeString, SaltDoughJumpName),
+            "Each animal uses a fixed combination of jump height, horizontal speed and gravity."
+        ),
+        new RngSpot(
+            SaltDoughDelay, "Phase 1", "Dough Delay", RngShape.StartPool, true, true,
+            mode => SaltEntries(SaltState(mode, 0).dough.doughDelayString, v => v + "s"),
+            "Seconds between dough animals. The cycle continues across attacks."
+        ),
+        new RngSpot(
+            SaltShaker, "Phase 2", "Starting Shaker", RngShape.Choice, true, false,
+            mode => Fixed("Top Left", "Top Right", "Bottom Right", "Bottom Left"),
+            "First shaker in the firing order. If it is inactive, the game moves to the next one."
+        ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
+        new RngSpot(
+            SaltShakerDirection, "Phase 2", "Shaker Firing Direction", RngShape.Choice, true, false,
+            mode => Fixed("Clockwise", "Counterclockwise"),
+            "Direction around the four corners, starting from the selected shaker. Inactive shakers are skipped."
+        ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
+        new RngSpot(
+            SaltShakerParry, "Phase 2", "Shaker Parry Pattern", RngShape.StartPool, true, true,
+            mode => SaltEntries(SaltState(mode, 1).turrets.bulletTypeString, v => v == "P" ? "Parry" : "Normal"),
+            "All shakers share this cycle. Skipped shakers use no entry. Canceling a shot during its warning still consumes the entry."
+        ),
+        new RngSpot(
+            SaltMintCount, "Phase 2", "Mint Leaf Count", RngShape.StartPool, true, true,
+            mode => SaltEntries(SaltState(mode, 1).leaf.leavesCountString),
+            "Number of leaves per wave, advancing once per wave."
+        ),
+        new RngSpot(
+            SaltMintOffset, "Phase 2", "Mint Leaf Position", RngShape.Float, true,
+            mode => SaltMintRange(mode),
+            "Horizontal offset for the whole wave. Negative values shift the leaves left and positive values shift them right."
+        ) { PerEvent = true },
+        new RngSpot(
+            SaltSawSide, "Phase 3", "Saw Direction", RngShape.Choice, true, false,
             mode => Fixed("Left", "Right"),
-            "Which side the first cutter saw enters from, decided once when the phase starts."
-        ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true }
+            "Initial movement of the first saw. Player positions determine where it spawns. A second saw moves in the opposite direction."
+        ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
+        new RngSpot(
+            SaltBounce, "Phase 3", "Bounce Direction", RngShape.Choice, true, false,
+            mode => Fixed("Left", "Right"),
+            "First bounce after the vertical drop. Walls reverse the direction. Each new formation rolls again after 24 bounces."
+        ) { PerEvent = true },
+        new RngSpot(
+            SaltPlatforms, "Phase 4", "Platform Position Pattern", RngShape.StartPool, true, true,
+            mode => SaltPlatformOptions(mode),
+            "Each row shows the starting position and first gap. The opening second overrides the side but still advances the cycle. Gaps change on later passes."
+        ),
+        new RngSpot(
+            SaltSize, "Phase 4", "Platform Size Pattern", RngShape.StartPool, true, true,
+            mode => SaltEntries(SaltState(mode, 3).doomPillar.platformSizeString, v => v == "S" ? "Small" : v == "M" ? "Medium" : "Large"),
+            "Size of each falling platform, including the transition platforms."
+        ),
+        new RngSpot(
+            SaltTransition, "Phase 4", "Transition Platform Side", RngShape.Choice, true, false,
+            mode => Fixed("Left", "Right"),
+            "Each platform during the first second spawns at a random edge while the position cycle keeps advancing."
+        ) { PerEvent = true },
+        new RngSpot(
+            SaltHeart, "Phase 4", "Heart Bounce Angle", RngShape.StartPool, true, true,
+            mode => SaltEntries(SaltState(mode, 3).darkHeart.angleOffsetString, v => (v == "0" || v.StartsWith("-") ? "" : "+") + v + "°"),
+            "Angle offset at each wall, floor or ceiling bounce. The initial flight angle is fixed."
+        ),
     };
 #endif
 
@@ -6686,6 +6792,42 @@ internal static class RngSpots {
         } catch (Exception) {
         }
         return new RngOption[0];
+    }
+
+    private static RngOption[] SaltEntries(string[] rows, Func<string, string> format = null) {
+        string[] entries = FlattenedEntries(rows);
+        return NamedOptions(format == null ? entries : Array.ConvertAll(entries, value => format(value)));
+    }
+
+    private static string SaltDoughJumpName(string value) {
+        switch (value) {
+            case "0": return "Medium Jump";
+            case "1": return "Highest Jump";
+            case "2": return "Lowest Jump";
+            case "3": return "High Jump";
+            default: return value;
+        }
+    }
+
+    private static RngFloatRange SaltMintRange(Level.Mode mode) {
+        MinMax range = SaltState(mode, 1).leaf.leavesOffset;
+        return new RngFloatRange(range.min, range.max, 1f, 0f);
+    }
+
+    private static RngOption[] SaltPlatformOptions(Level.Mode mode) {
+        var pillars = SaltState(mode, 3).doomPillar;
+        string[] positions = FlattenedEntries(pillars.platformXSpawnString);
+        string[] gaps = FlattenedEntries(pillars.platformYSpawnString);
+        var options = new RngOption[positions.Length];
+        for (int i = 0; i < positions.Length; i++) {
+            float x = float.Parse(positions[i], CultureInfo.InvariantCulture);
+            string label = x == 0f ? "Center" : Mathf.RoundToInt(Mathf.Abs(x) * 100f) + (x < 0f ? "% Left" : "% Right");
+            // Y copies X's pre-pop cursor, then pops twice before the first gap.
+            // For the first X entry this crosses into the second Y row.
+            int cursor = (i + positions.Length - 1) % positions.Length;
+            options[i] = new RngOption(new[] { label, "Gap " + gaps[(cursor + 2) % gaps.Length] }, i);
+        }
+        return options;
     }
 
     private static RngOption[] SaltPinkOptions(Level.Mode mode) {
