@@ -708,6 +708,7 @@ internal static class RngSpots {
     public const string OldManCauldronHeight = "OldMan/Phase1/CauldronHeight";
     public const string OldManCauldronParry = "OldMan/Phase1/CauldronParry";
     public const string OldManCauldronOffset = "OldMan/Phase1/CauldronOffset";
+    public const string OldManGeese = "OldMan/Phase1/GeeseSpawnPattern";
     public const string OldManPlatformRemoval = "OldMan/Phase1/PlatformRemoval";
     public const string OldManPlatformMovement = "OldMan/Phase1/PlatformMovement";
     public const string OldManPlatformMovementDelay = "OldMan/Phase1/PlatformMovementDelay";
@@ -2076,6 +2077,11 @@ internal static class RngSpots {
             mode => new RngFloatRange(-15f, 14f, 1f, 0f, wholeNumbers: true),
             "Horizontal spawn offset per projectile. Negative moves left, positive moves right. The sequence continues across Cauldron attacks."
         ) { PerEvent = true },
+        new RngSpot(
+            OldManGeese, "Phase 1", "Geese Spawn Pattern", RngShape.StartPool, true, false,
+            OldManGeeseOptions,
+            "Choose the first goose by type, height and delay. Higher numbers fly higher. Only Normal and Small geese can hit you. The list continues across attacks and wraps to the top."
+        ),
         new RngSpot(
             OldManPlatformRemoval, "Phase 1", "Platform Removal Order", RngShape.Choice, true, false,
             mode => OldManPlatformRemovalOptions(mode),
@@ -6005,6 +6011,27 @@ internal static class RngSpots {
 
     private static RngOption[] OldManCauldronParryOptions(Level.Mode mode) {
         return OldManParryOptions(OldManState(mode, 0)?.spitAttack?.spitParryString);
+    }
+
+    private static RngOption[] OldManGeeseOptions(Level.Mode mode) {
+        string[] rows = OldManState(mode, 0)?.gooseAttack?.gooseSpawnString;
+        if (rows == null || rows.Length == 0) return new RngOption[0];
+
+        // Regular and Expert each contain two identical copies of the same cycle.
+        string[] cycle = rows[0].Split(',');
+        var options = new RngOption[cycle.Length];
+        for (int i = 0; i < cycle.Length; i++) {
+            string[] fields = cycle[i].Trim().Split(':');
+            string type = fields[1];
+            switch (type) {
+                case "B": type = "Background"; break;
+                case "M": type = "Small"; break;
+                case "C": type = "Normal"; break;
+                case "F": type = "Foreground"; break;
+            }
+            options[i] = new RngOption(new[] { type, fields[2], fields[0] + "s" }, i);
+        }
+        return options;
     }
 
     private static RngOption[] OldManParryOptions(string pattern) {

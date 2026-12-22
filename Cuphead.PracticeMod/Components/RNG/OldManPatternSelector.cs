@@ -30,10 +30,20 @@ internal class OldManPatternSelector : PluginComponent {
 
     [HarmonyPatch(typeof(OldManLevelOldMan), nameof(OldManLevelOldMan.LevelInit))]
     [HarmonyPostfix]
-    private static void CauldronHeight(OldManLevelOldMan __instance) {
+    private static void PhaseOneAttackPatterns(OldManLevelOldMan __instance) {
         // The first attack reads this row directly. Subsequent attacks advance it.
         __instance.spitStringMainIndex = RngState.Index(RngSpots.OldManCauldronHeight, Mode,
             __instance.spitStringMainIndex, __instance.properties.CurrentState.spitAttack.spitString.Length, false);
+        PinGeese(__instance.gooseSpawnString);
+    }
+
+    private static void PinGeese(PatternString geese) {
+        // Keep the rolled copy of the cycle. Goose_cr reads the cached delay,
+        // type and height before IncrementString refreshes them for the next bird.
+        int start = RngState.Index(RngSpots.OldManGeese, Mode, geese.subIndex, geese.SubStringLength(), false);
+        if (start == geese.subIndex) return;
+        geese.subIndex = start;
+        geese.subsubPatternString = geese.subPatternString[start].Split(geese.subSubStringSplitter);
     }
 
     [HarmonyPatch(typeof(OldManLevelOldMan), nameof(OldManLevelOldMan.Spit))]
