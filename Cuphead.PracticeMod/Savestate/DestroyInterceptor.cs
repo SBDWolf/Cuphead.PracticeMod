@@ -46,8 +46,8 @@ internal static class DestroyInterceptor {
     }
 
     public static void Prune() {
-        ParkedGameObjects.RemoveWhere(gameObject => gameObject == null);
-        ParkedComponents.RemoveWhere(component => component == null);
+        UnityObjectSet.PruneDestroyed(ParkedGameObjects);
+        UnityObjectSet.PruneDestroyed(ParkedComponents);
         for (int i = DontDestroyRoots.Count - 1; i >= 0; i--) {
             if (DontDestroyRoots[i] == null) {
                 DontDestroyRoots.RemoveAt(i);
@@ -324,12 +324,26 @@ internal static class DestroyInterceptor {
             return;
         }
         List<Object> due = null;
+        bool hasDestroyedKeys = false;
         foreach (var pair in Delayed) {
-            if (pair.Key == null || pair.Value <= Time.time) {
+            if (pair.Key == null) {
+                hasDestroyedKeys = true;
+            } else if (pair.Value <= Time.time) {
                 if (due == null) {
                     due = new List<Object>();
                 }
                 due.Add(pair.Key);
+            }
+        }
+        // A dead key's instance ID can change to zero, so Remove(key) can
+        // never find its original bucket. Preserve all live deadlines.
+        if (hasDestroyedKeys) {
+            var entries = new List<KeyValuePair<Object, float>>(Delayed);
+            Delayed.Clear();
+            foreach (var pair in entries) {
+                if (pair.Key != null) {
+                    Delayed.Add(pair.Key, pair.Value);
+                }
             }
         }
         if (due == null) {

@@ -32,6 +32,7 @@ public class DebugMenuRoot : PluginComponent {
     private GameObject profileControls;
     private Button copyToCustomButton;
     private bool open;
+    private Action pendingStageLoad;
     private bool menuPausedTimeScale;
     private float timeScaleBeforeMenu = 1f;
     private bool prevCursorVisible;
@@ -122,6 +123,17 @@ public class DebugMenuRoot : PluginComponent {
     }
 
     private void Update() {
+        // Keep F7 from pausing the outgoing transition again. The closed
+        // menu also keeps the selected load options unchanged while we wait.
+        if (pendingStageLoad != null) {
+            if (!SceneLoader.CurrentlyLoading) {
+                Action load = pendingStageLoad;
+                pendingStageLoad = null;
+                load();
+            }
+            return;
+        }
+
         // While listening, even the menu shortcut belongs to the binding editor.
         if (open && page.Controls != null && page.Controls.Listening) {
             ApplyMenuTimeScale();
@@ -720,9 +732,21 @@ public class DebugMenuRoot : PluginComponent {
 
     private void LoadStage(string stageId, Level.Mode mode, StageLoadOptions options) {
         StageDefinition stage;
-        if (!StageCatalog.TryGet(stageId, out stage)) {
+        if (!open || !StageCatalog.TryGet(stageId, out stage)) {
             return;
         }
+        // The loader silently drops requests during a transition. Restore
+        // scaled time first, and defer all changes to the current level.
+        Close();
+        if (SceneLoader.CurrentlyLoading) {
+            pendingStageLoad = () => StartStageLoad(stage, mode, options);
+            return;
+        }
+        StartStageLoad(stage, mode, options);
+    }
+
+    private static void StartStageLoad(StageDefinition stage, Level.Mode mode, StageLoadOptions options) {
+        string stageId = stage.Id;
         Level.Mode loadMode = stage.FixedMode ?? mode;
         bool sameScene = stage.GameLevel.HasValue && Level.Current != null &&
             Level.Current.CurrentLevel == stage.GameLevel.Value;
@@ -779,7 +803,6 @@ public class DebugMenuRoot : PluginComponent {
         }
 
         PrepareDirectStageLoad();
-        Close();
         if (stage.DicePalace && sameScene && stage.GameLevel.HasValue) {
             LoopLastScene.RunUnlooped(() => DicePalaceLoadOptions.LoadWithRetryTiming(stage.GameLevel.Value));
             return;

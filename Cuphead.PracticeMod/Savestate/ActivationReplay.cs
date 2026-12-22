@@ -56,11 +56,11 @@ internal static class ActivationReplay {
     }
 
     public static void Prune() {
-        AwokenEver.RemoveWhere(gameObject => gameObject == null);
-        Started.RemoveWhere(component => component == null);
-        Pending.RemoveWhere(gameObject => gameObject == null);
-        PendingAwake.RemoveWhere(gameObject => gameObject == null);
-        PendingStarts.RemoveWhere(component => component == null);
+        UnityObjectSet.PruneDestroyed(AwokenEver);
+        UnityObjectSet.PruneDestroyed(Started);
+        UnityObjectSet.PruneDestroyed(Pending);
+        UnityObjectSet.PruneDestroyed(PendingAwake);
+        UnityObjectSet.PruneDestroyed(PendingStarts);
     }
 
     public static void CaptureAwokenPreCapture(Snapshot snapshot) {

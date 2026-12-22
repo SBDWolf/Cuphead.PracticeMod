@@ -177,7 +177,7 @@ internal sealed class CrossFadeRecord {
     }
 }
 
-/// <summary>Identity comparer for Unity objects that survives fake-null comparisons.</summary>
+/// <summary>Matches live Unity objects by native instance ID, even across managed wrappers.</summary>
 internal sealed class ObjectIdComparer<T> : IEqualityComparer<T> where T : Object {
     public bool Equals(T a, T b) {
         if (ReferenceEquals(a, b)) {
