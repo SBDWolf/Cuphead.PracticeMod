@@ -262,6 +262,7 @@ internal sealed class MenuSearch {
             SearchEntry e = row.Entry;
             root.GetComponent<Image>().color = selected ? MenuTheme.SearchSelected : MenuTheme.RowBg;
             title.text = row.Form >= 0 ? "      " + row.Detail : e.Title;
+            title.color = AdvancedRngControls.IsAdvanced(e.Spot) ? MenuTheme.AdvancedRngTitle : MenuTheme.Text;
             context.text = e.Context + (row.Form >= 0 ? " / " + e.Title : string.IsNullOrEmpty(row.Detail) ? "" : "   -   " + row.Detail);
             load.SetActive(e.IsStage);
             if (e.IsStage) loadHint.HintText = page.DescribeLoad(e);

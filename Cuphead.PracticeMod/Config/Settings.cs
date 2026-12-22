@@ -76,6 +76,7 @@ public class Settings : PluginComponent {
 
     public static ConfigEntry<KeyboardShortcut> RngMenu;
     public static ConfigEntry<bool> EnablePatternForms;
+    public static ConfigEntry<bool> ShowMoreRngControls;
 
     public static ConfigEntry<KeyboardShortcut> SavestateSlotDecrement;
     public static ConfigEntry<KeyboardShortcut> SavestateSlotIncrement;
@@ -161,6 +162,7 @@ public class Settings : PluginComponent {
         // BepInEx/config/Cuphead.PracticeMod/rng_profiles.cfg); the legacy entries are gone.
         RngMenu = config.Bind("Menu", "In-game Menu", new KeyboardShortcut(KeyCode.F7), --order);
         EnablePatternForms = config.Bind("Menu", "Enable Pattern Forms", false, --order, browsable: false);
+        ShowMoreRngControls = config.Bind("Menu", "Show more RNG controls", false, --order, browsable: false);
 
         SavestateSlotDecrement = config.Bind("Savestate", "Decrement Save State Slot", new KeyboardShortcut(KeyCode.F8), --order, browsable: false);
         SavestateSlotIncrement = config.Bind("Savestate", "Increment Save State Slot", new KeyboardShortcut(KeyCode.F9), --order, browsable: false);

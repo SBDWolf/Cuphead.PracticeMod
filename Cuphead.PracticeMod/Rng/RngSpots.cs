@@ -1018,7 +1018,7 @@ internal static class RngSpots {
             "How many tears pass between parryable tears in the left side of the screen."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
         new RngSpot(
-            VeggiesOnionPinkCadenceRight, "Onion", "Pink Tear Cadence (Right)", RngShape.Choice, true, false,
+            VeggiesOnionPinkCadenceRight, "Onion", "Tear Parry Cadence (Right)", RngShape.Choice, true, false,
             mode => VeggiesPinkOptions(mode),
             "How many tears pass between parryable tears in the right side of the screen."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy }

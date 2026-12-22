@@ -41,6 +41,10 @@ DLC stages and types do not exist before 1.3. Wrap DLC catalog entries, selector
   - `RngSpot`: one controllable RNG point
   - `RngOption`: label/value/selectability, optionally multi-column
   - Per-boss spot arrays, stage labels, option enumeration, and `BuildAll()`
+- Register **every new RNG control**, including additions to existing bosses, in [`Menu/AdvancedRngControls.cs`](Cuphead.PracticeMod/Menu/AdvancedRngControls.cs) in the same change.
+  - Keep one `Card(...)` line per menu card in sidebar and phase order. Set the first argument to `false` for standard controls or `true` for advanced controls. Include the phase and visible label in the comment.
+  - List all IDs for a compound card on the same line, including standalone radio variants. Register each generated card explicitly and match the version guards in `RngSpots.cs`.
+  - When adding, renaming or removing spots, check that each distinct ID in `RngSpots.All` is registered exactly once for each supported build and that no obsolete IDs remain.
 - Enumerate labels/counts from `LevelProperties.*.GetMode()` whenever possible. Labels must not drift from the game data.
 - Use `OnlyFor` when a setting exists only on some difficulties.
 - Use `PerDifficulty` when the game data or user-facing setting differs by difficulty.
@@ -316,7 +320,7 @@ For every boss/setting:
 
 1. Research all relevant rolls and data across `Disassembly_1.0` through `Disassembly_1.3`.
 2. Draft the per-spot UI classification and per-difficulty split.
-3. Add constants and spot definitions to `RngSpots.cs`.
+3. Add constants and spot definitions to `RngSpots.cs` and register every card in `Menu/AdvancedRngControls.cs` with its standard or advanced flag.
 4. Add live option/range helpers.
 5. Add or rewrite the boss selector in `Components/RNG/`.
 6. Route every roll through `RngState.Index` or `RngState.Float`.

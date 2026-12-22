@@ -59,9 +59,11 @@ internal static class RngCardUi {
         labelRect.pivot = new Vector2(0f, 0.5f);
         labelRect.offsetMin = new Vector2(40f, 0f);
         labelRect.offsetMax = new Vector2(-labelRight, 0f);
+        Color titleColor = AdvancedRngControls.IsAdvanced(spot)
+            ? (isConfigured ? MenuTheme.AdvancedRngTitle : MenuTheme.AdvancedRngTitleDim)
+            : (isConfigured ? MenuTheme.Text : MenuTheme.TextDim);
         Ui.Label(labelGo, (titleOverride ?? spot.Label) + RandomSuffix(isConfigured),
-            MenuTheme.FontSizeLabel, isConfigured ? MenuTheme.Text : MenuTheme.TextDim,
-            TextAnchor.MiddleLeft);
+            MenuTheme.FontSizeLabel, titleColor, TextAnchor.MiddleLeft);
         return header;
     }
 

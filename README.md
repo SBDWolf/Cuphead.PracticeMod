@@ -22,6 +22,9 @@ and benefits from the built-in config manager it is easy to change hotkeys and s
 ## In-game RNG, stage loader, Equipment, and Globals menu
 Press `F7` to open the in-game RNG menu built on uGUI.
 
+* **Show more RNG controls** reveals advanced settings with purple titles on boss pages and in pattern forms. Hidden settings remain active. Search includes all controls and turns this option on when you open an advanced result. The menu remembers your choice.
+* To change which controls are advanced, edit [AdvancedRngControls.cs](Cuphead.PracticeMod/Menu/AdvancedRngControls.cs) and rebuild. Find the boss and change the first value on a card's line to `true` for advanced or `false` for always visible. Compound controls share one switch.
+
 * **Search** has focus when the menu opens. Type a stage, setting, option, form name, item, or shortcut. Combine terms such as `cala p1 fish` or `king dice hp`. Use Up/Down and Enter to open a result, or click a difficulty to jump directly to that version of the setting. If a fight has multiple forms, select the form to inspect. Click **Back to results** or press Ctrl+F to resume your search. Esc clears the query, then closes the menu.
 * **Load Stage** in search uses the highlighted difficulty and the stage's current load options. Hover to preview them. Use the All/Simple/Regular/Expert filter to narrow matches and choose the load difficulty. With All selected, search prefers your current difficulty, then Regular, Expert, and Simple in that order. Opening a result with Enter only navigates.
 * To name a pattern form, click its name or **Rename** and type a description such as `Ghosts then yellow fish`. Press Enter, click **Done**, or click outside the field to save. Escape cancels the edit. Blank names keep the previous name. You can search for the new name while Pattern Forms is enabled.

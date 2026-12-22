@@ -24,6 +24,7 @@ public class DebugMenuRoot : PluginComponent {
     private RngPage page;
     private MenuSearch search;
     private float searchRight;
+    private UiCheck moreRngCheck;
     private Text titleLabel;
     private Text profileLabel;
     private Text footerStatus;
@@ -218,12 +219,14 @@ public class DebugMenuRoot : PluginComponent {
         // time, so the page has to rebuild for the new content width
         if (page != null) {
             page.ContentWidth = windowRect.sizeDelta.x - MenuTheme.SidebarWidth;
-            float width = Mathf.Clamp(windowRect.sizeDelta.x - searchRight - 400f, 190f, MenuTheme.SearchWidth);
+            float width = Mathf.Clamp(windowRect.sizeDelta.x - searchRight - MenuTheme.HeaderTitleWidth -
+                2f * MenuTheme.Padding, 190f, MenuTheme.SearchWidth);
             search.Layout(width);
             float copyRight = searchRight + width + MenuTheme.Padding;
+            float copyWidth = Mathf.Clamp(windowRect.sizeDelta.x - copyRight - MenuTheme.Padding, 0f, MenuTheme.CopyProfileWidth);
+            Ui.Rect(copyToCustomButton.gameObject).sizeDelta = new Vector2(copyWidth, MenuTheme.ControlSize);
             Ui.PlaceRight(copyToCustomButton.gameObject, copyRight);
-            titleLabel.rectTransform.offsetMax = new Vector2(-copyRight - 180f, MenuTheme.HeaderHeight / 2f);
-            titleLabel.enabled = titleLabel.rectTransform.rect.width >= 160f;
+            SetCopyVisible(copyToCustomButton.gameObject.activeSelf);
             if (open) {
                 page.Refresh();
             }
@@ -287,6 +290,15 @@ public class DebugMenuRoot : PluginComponent {
         UpdateCanvasScale();
     }
 
+    private void SetCopyVisible(bool visible) {
+        copyToCustomButton.gameObject.SetActive(visible);
+        RectTransform copy = Ui.Rect(copyToCustomButton.gameObject);
+        float right = copy.anchoredPosition.x;
+        if (visible) right -= copy.sizeDelta.x + MenuTheme.Padding;
+        titleLabel.rectTransform.offsetMax = new Vector2(right, MenuTheme.HeaderHeight / 2f);
+        titleLabel.enabled = titleLabel.rectTransform.rect.width >= 160f;
+    }
+
     private void BuildHeader(GameObject window) {
         GameObject header = Ui.Create("Header", window.transform);
         Ui.Band(header, 0f, MenuTheme.HeaderHeight);
@@ -298,12 +310,12 @@ public class DebugMenuRoot : PluginComponent {
         titleRect.anchorMax = new Vector2(1f, 0.5f);
         titleRect.pivot = new Vector2(0f, 0.5f);
         titleRect.offsetMin = new Vector2(MenuTheme.Padding, -MenuTheme.HeaderHeight / 2f);
-        titleRect.offsetMax = new Vector2(-530f - MenuTheme.PatternFormsWidth, MenuTheme.HeaderHeight / 2f);
+        titleRect.offsetMax = new Vector2(0f, MenuTheme.HeaderHeight / 2f);
         titleLabel = Ui.Label(title, "Cuphead PracticeMod - Stages", MenuTheme.FontSizeTitle, MenuTheme.Accent, TextAnchor.MiddleLeft);
 
-        titleLabel.resizeTextForBestFit = true;
-        titleLabel.resizeTextMinSize = MenuTheme.FontSizeSmall;
-        titleLabel.resizeTextMaxSize = MenuTheme.FontSizeTitle;
+        // Keep the same font size across pages, even when Copy to Custom takes a second line's worth of space.
+        titleLabel.lineSpacing = MenuTheme.HeaderTitleLineSpacing;
+        titleLabel.verticalOverflow = VerticalWrapMode.Truncate;
 
         profileControls = Ui.Create("ProfileControls", header.transform);
         Ui.Stretch(profileControls);
@@ -339,16 +351,36 @@ public class DebugMenuRoot : PluginComponent {
 
         float formsRight = 300f + MenuTheme.ControlSize + MenuTheme.Padding;
         GameObject forms = Ui.Create("PatternForms", profiles);
-        Ui.Rect(forms).sizeDelta = new Vector2(MenuTheme.PatternFormsWidth, MenuTheme.ControlSize);
+        Ui.Rect(forms).sizeDelta = new Vector2(MenuTheme.PatternFormsWidth, MenuTheme.HeaderHeight);
         Ui.PlaceRight(forms, formsRight);
-        Ui.AddCheckboxRow(forms, "EnablePatternForms", "Pattern Forms", Settings.EnablePatternForms.Value,
+        UiCheck formsCheck = UiCheck.Create(forms.transform, "EnablePatternForms", MenuTheme.CheckSize, Settings.EnablePatternForms.Value,
             on => {
                 page.SetPatternForms(on);
                 HighlightStage(scrollIntoView: false);
             });
+        Ui.PlaceLeft(formsCheck.Root, MenuTheme.Padding);
+        Ui.RowLabel(forms, "Pattern\nForms", MenuTheme.HeaderCheckFontSize, MenuTheme.Text,
+            MenuTheme.CheckSize + 2f * MenuTheme.Padding, 0f);
 
-        copyToCustomButton = Ui.TextButton(profiles, "CopyToCustom", "Copy to Custom", 170f, MenuTheme.ControlSize, () => page.CopyToCustom(), MenuTheme.FontSizeSmall).GetComponent<Button>();
-        searchRight = formsRight + MenuTheme.PatternFormsWidth + MenuTheme.Padding;
+        float moreRight = formsRight + MenuTheme.PatternFormsWidth + MenuTheme.Padding;
+        GameObject more = Ui.Create("MoreRngControls", profiles);
+        Ui.Rect(more).sizeDelta = new Vector2(MenuTheme.MoreRngWidth, MenuTheme.HeaderHeight);
+        Ui.PlaceRight(more, moreRight);
+        moreRngCheck = UiCheck.Create(more.transform, "ShowMore", MenuTheme.CheckSize, Settings.ShowMoreRngControls.Value,
+            on => {
+                // Search can already have enabled the setting before it rebuilt the page.
+                if (Settings.ShowMoreRngControls.Value == on) return;
+                Settings.ShowMoreRngControls.Value = on;
+                page.Refresh();
+            });
+        Ui.PlaceLeft(moreRngCheck.Root, MenuTheme.Padding);
+        moreRngCheck.Root.AddComponent<UiTooltip>().HintText =
+            "Show advanced controls in purple. Hidden controls still apply their saved settings.";
+        Ui.RowLabel(more, "Show more\nRNG controls", MenuTheme.HeaderCheckFontSize, MenuTheme.Text,
+            MenuTheme.CheckSize + 2f * MenuTheme.Padding, 0f);
+
+        copyToCustomButton = Ui.TextButton(profiles, "CopyToCustom", "Copy to Custom", MenuTheme.CopyProfileWidth, MenuTheme.ControlSize, () => page.CopyToCustom(), MenuTheme.FontSizeSmall).GetComponent<Button>();
+        searchRight = moreRight + MenuTheme.MoreRngWidth + MenuTheme.Padding;
         copyToCustomButton.gameObject.SetActive(false);
 
         GameObject close = Ui.Create("Close", header.transform);
@@ -913,11 +945,12 @@ public class DebugMenuRoot : PluginComponent {
         scrollRectComponent.viewport = viewport.GetComponent<RectTransform>();
         scrollRectComponent.content = contentRect;
 
-        page = new RngPage(contentRect, tabsRect, stageHeaderRect, stageHeaderLabel, profileLabel, footerStatus, copyToCustomButton, LoadStage);
+        page = new RngPage(contentRect, tabsRect, stageHeaderRect, stageHeaderLabel, profileLabel, footerStatus, SetCopyVisible, LoadStage);
         search = new MenuSearch(window, profileControls.transform.parent, searchRight, tabs, scroll, page, OnSearchJump);
     }
 
     private void OnSearchJump() {
+        moreRngCheck.Set(Settings.ShowMoreRngControls.Value);
         if (!page.ShowingGlobals && !page.ShowingEquipment && !page.ShowingControls) {
             foreach (StageGroup group in StageCatalog.Groups) {
                 foreach (StageDefinition stage in group.Stages) {

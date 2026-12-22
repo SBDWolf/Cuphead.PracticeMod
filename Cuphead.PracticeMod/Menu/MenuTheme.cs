@@ -24,6 +24,9 @@ internal static class MenuTheme {
     public static readonly Color Accent = new Color(1.00f, 0.81f, 0.06f);   // Cuphead gold
     public static readonly Color Text = new Color(0.95f, 0.95f, 0.96f);
     public static readonly Color TextDim = new Color(0.70f, 0.70f, 0.75f);
+    // Advanced RNG card titles and search matches. Random cards use the dimmer shade.
+    public static readonly Color AdvancedRngTitle = new Color(0.87f, 0.74f, 1.00f);
+    public static readonly Color AdvancedRngTitleDim = new Color(0.70f, 0.58f, 0.83f);
     public static readonly Color Warning = new Color(0.90f, 0.38f, 0.10f);   // non-vanilla configuration warnings
     public static readonly Color ButtonBg = new Color(0.24f, 0.24f, 0.30f);
     public static readonly Color DisabledButtonBg = new Color(0.18f, 0.18f, 0.22f);
@@ -76,7 +79,12 @@ internal static class MenuTheme {
     public static readonly Color SearchField = WindowBg;
     public static readonly Color SearchSelected = GlobalsButtonSelectedBg;
 
-    public static readonly float PatternFormsWidth = 210f;
+    public static readonly float PatternFormsWidth = 120f;
+    public static readonly float MoreRngWidth = 176f;
+    public static readonly int HeaderCheckFontSize = 18;
+    public static readonly float HeaderTitleWidth = 490f;
+    public static readonly float HeaderTitleLineSpacing = 0.9f;
+    public static readonly float CopyProfileWidth = 170f;
     public static readonly float HeaderHeight = 60f;
     public static readonly float DifficultyTabsHeight = 58f;
     public static readonly float FooterHeight = 40f;
@@ -111,7 +119,7 @@ internal static class MenuTheme {
     public static readonly float EquipmentNoneHeight = 34f;
 
     // Text
-    public static readonly int FontSizeTitle = 28;
+    public static readonly int FontSizeTitle = 26;
     public static readonly int FontSizeLabel = 21;
     public static readonly int FontSizeSidebarStage = 18;
     public static readonly int FontSizeSmall = 16;

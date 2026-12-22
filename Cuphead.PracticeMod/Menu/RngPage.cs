@@ -25,7 +25,7 @@ internal sealed class RngPage {
     private readonly Text profileLabel;
     private RectTransform scrollRectTransform;
     private readonly Text footerStatus;
-    private readonly Button copyButton;
+    private readonly Action<bool> setCopyVisible;
     private readonly Action<string, Level.Mode, StageLoadOptions> loadStage;
     private readonly Dictionary<string, StageLoadOptions> stageLoadOptionsByStage =
         new Dictionary<string, StageLoadOptions>(StringComparer.Ordinal);
@@ -66,14 +66,14 @@ internal sealed class RngPage {
 
     public RngPage(RectTransform content, RectTransform tabs, RectTransform stageHeader, Text stageHeaderLabel,
         Text profileLabel, Text footerStatus,
-        Button copyButton, Action<string, Level.Mode, StageLoadOptions> loadStage) {
+        Action<bool> setCopyVisible, Action<string, Level.Mode, StageLoadOptions> loadStage) {
         this.content = content;
         this.tabs = tabs;
         this.stageHeader = stageHeader;
         this.stageHeaderLabel = stageHeaderLabel;
         this.profileLabel = profileLabel;
         this.footerStatus = footerStatus;
-        this.copyButton = copyButton;
+        this.setCopyVisible = setCopyVisible;
         this.loadStage = loadStage;
 
         canvasGroup = content.GetComponent<CanvasGroup>();
@@ -143,6 +143,8 @@ internal sealed class RngPage {
     private GameObject searchHighlight;
 
     internal void Jump(SearchEntry entry, int form) {
+        // Global search keeps advanced cards discoverable even in the compact view.
+        if (AdvancedRngControls.IsHidden(entry.Spot)) Settings.ShowMoreRngControls.Value = true;
         string target = entry.Target;
         bool header = false;
         if (entry.Stage == null) {
@@ -305,7 +307,7 @@ internal sealed class RngPage {
     private void UpdateProfileHeader() {
         if (ShowingGlobals || ShowingControls) {
             profileLabel.text = ShowingControls ? "Controls" : "Globals";
-            copyButton.gameObject.SetActive(false);
+            setCopyVisible(false);
             footerStatus.text = ShowingControls ? "Menu shortcut editable in F1" : "Global settings - changes save automatically";
             canvasGroup.interactable = true;
             canvasGroup.alpha = 1f;
@@ -313,7 +315,7 @@ internal sealed class RngPage {
         }
         if (currentPage == PageKind.Equipment) {
             profileLabel.text = "Equipment";
-            copyButton.gameObject.SetActive(false);
+            setCopyVisible(false);
             footerStatus.text = (selectedEquipmentPlayer == PlayerId.PlayerOne ? "Player 1" : "Player 2") +
                 " equipment - changes save to the current save file";
             canvasGroup.interactable = true;
@@ -325,7 +327,7 @@ internal sealed class RngPage {
         profileLabel.text = active != null ? active.Name : "?";
 
         bool builtIn = active != null && active.BuiltIn;
-        copyButton.gameObject.SetActive(builtIn);
+        setCopyVisible(builtIn);
 
         int modified = CountModified(active);
         int formCount = 0;
@@ -424,6 +426,12 @@ internal sealed class RngPage {
         content.anchoredPosition = new Vector2(0f, Mathf.Clamp(scrollY, 0f, maxScroll));
     }
 
+    // Apply the same visibility rules before creating phase headings in both editors.
+    private static bool ShowCard(RngSpot spot, Level.Mode mode) {
+        return spot.IsAvailable(mode) && !AdvancedRngControls.IsHidden(spot) &&
+            (!spot.CompoundSecondary || spot.UiFor(mode) == RngUi.Radio);
+    }
+
     private void RebuildContent() {
         float scrollY = content.anchoredPosition.y;
 
@@ -479,8 +487,7 @@ internal sealed class RngPage {
             return;
         }
 
-        // advanced mode works entirely on forms; every spot is edited inside them, so
-        // there are no spot cards and therefore no phase group headers either
+        // Pattern Forms already renders cards and phase headings inside each form.
         if (!Settings.EnablePatternForms.Value) {
             string lastGroup = null;
             Level.Mode mode = EffectiveMode;
@@ -488,7 +495,7 @@ internal sealed class RngPage {
                 if (RngSpots.PageOf(spot.Id) != SelectedStage) {
                     continue;
                 }
-                if (!spot.IsAvailable(mode)) {
+                if (!ShowCard(spot, mode)) {
                     continue;
                 }
 
@@ -500,10 +507,6 @@ internal sealed class RngPage {
                 if (spot.Group != lastGroup) {
                     y = AddPhaseRow(y, spot.Group);
                     lastGroup = spot.Group;
-                }
-
-                if (spot.CompoundSecondary && spot.UiFor(mode) != RngUi.Radio) {
-                    continue; // edited inside its primary's compound card
                 }
 
                 y = AddSpotCard(y, spot, options);
@@ -1795,7 +1798,7 @@ internal sealed class RngPage {
             setKey = stageId + "@" + RngSpot.ModeKey(mode);
 
             foreach (RngSpot spot in RngSpots.All) {
-                if (RngSpots.StageOf(spot.Id) != stageId || !spot.IsAvailable(mode)) {
+                if (RngSpots.StageOf(spot.Id) != stageId || !ShowCard(spot, mode)) {
                     continue;
                 }
                 RngOption[] options = spot.Options != null ? spot.Options(mode) : null;
@@ -2023,10 +2026,6 @@ internal sealed class RngPage {
                     Ui.RowLabel(phaseRow, spot.Group, MenuTheme.FontSizeSmall, MenuTheme.TextDim, 14f, 0f);
                     y += 32f + 2f;
                     lastPhase = spot.Group;
-                }
-
-                if (spot.CompoundSecondary && spot.UiFor(mode) != RngUi.Radio) {
-                    continue; // edited inside its primary's compound card
                 }
 
                 string expansionKey = "form:" + setKey + ":" + formIndex + ":" + spot.Id;
