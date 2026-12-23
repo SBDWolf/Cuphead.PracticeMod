@@ -1,10 +1,10 @@
-using System;
-using System.Collections;
 using UnityEngine;
 
 namespace BepInEx.CupheadPracticeMod.Components;
 
-public class HitboxRenderer : MonoBehaviour {
+// Cache the color classification only while the collider is in view. Geometry
+// and enabled state come from the live physics query on every frame.
+internal sealed class HitboxRenderer {
     public static class Colors {
         public static Color Secret = ColorUtils.HexToColor("6aff00");
 
@@ -41,712 +41,66 @@ public class HitboxRenderer : MonoBehaviour {
         public static Color PlatformSolidCeiling = ColorUtils.HexToColor("081d70");
     }
 
-    public enum UpdateType {
-        Parryable,
-        Damageable
-    }
+    private readonly Collider2D collider;
+    private readonly GameObject gameObject;
+    private readonly Transform transform;
+    private readonly string tag;
+    private readonly Color initial;
+    private readonly AbstractLevelEntity entity;
+    private readonly AbstractParryEffect parry;
+    private readonly AbstractProjectile projectile;
+    private readonly ParrySwitch parrySwitch;
+    private readonly DamageReceiver receiver;
+    private readonly DamageReceiverChild child;
+    private readonly bool nonHurting;
+    private bool dynamicColor;
+    private float hitboxTransparency = 1f;
+    internal bool IsPlatform { get; private set; }
+    internal int LastSeen;
 
-    private CircleCollider2D[] circleColliders;
-
-    private LineRenderer[] circleCollidersLines;
-
-    private BoxCollider2D[] boxColliders;
-
-    private LineRenderer[] boxCollidersLines;
-
-    private PolygonCollider2D[] polygonColliders;
-
-    private LineRenderer[] polygonCollidersLines;
-
-    private EdgeCollider2D[] edgeColliders;
-
-    private LineRenderer[] edgeCollidersLines;
-
-    /// <summary>Temporary Wally-hitbox diagnostics: flip to true to re-arm every probe below.</summary>
-    internal static bool DiagnosticsEnabled = false;
-    private static int boxDiagnoses;
-    private static int boxCatchDiagnoses;
-    private static int visDiagnoses;
-    private static int lateUpdateDiagnoses;
-    private static int setDiagnoses;
-    private static int healDiagnoses;
-
-    /// <summary>Temporary: re-arms all diagnostic budgets at each savestate restore.</summary>
-    /// <summary>
-    /// Renderers added after a capture (and their enabled flags) survive a restore
-    /// un-restored; re-assert the session-wide show state over every renderer, including
-    /// ones on inactive GameObjects that FindObjectsOfType would miss.
-    /// </summary>
-    public static void ReapplyAfterRestore() {
-        System.Collections.Generic.List<Component> renderers = new System.Collections.Generic.List<Component>();
-        foreach (GameObject root in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects()) {
-            CollectComponentsOfTypeStatic(root.transform, typeof(HitboxRenderer), renderers);
-        }
-        foreach (Component component in renderers) {
-            HitboxRenderer renderer = (HitboxRenderer)component;
-            renderer.SetEnabled(show);
-        }
-    }
-
-    private static void CollectComponentsOfTypeStatic(Transform transform, System.Type type, System.Collections.Generic.List<Component> found) {
-        Component component = transform.GetComponent(type);
-        if (component != null) {
-            found.Add(component);
-        }
-        for (int i = 0; i < transform.childCount; i++) {
-            CollectComponentsOfTypeStatic(transform.GetChild(i), type, found);
-        }
-    }
-
-    public static void ResetDiagnostics() {
-        boxDiagnoses = 0;
-        boxCatchDiagnoses = 0;
-        visDiagnoses = 0;
-        lateUpdateDiagnoses = 0;
-        setDiagnoses = 0;
-    }
-    private bool active;
-
-    private bool colorUpdate;
-
-    private bool lineUpdate;
-
-    private float hitboxTransparency;
-
-    private bool updateLinesOnce;
-
-    private AbstractLevelEntity compAbstractLevelEntity;
-
-    private AbstractParryEffect compAbstractParryEffect;
-
-    private AbstractProjectile compAbstractProjectile;
-
-    private ParrySwitch compParrySwitch;
-
-    private AbstractCollidableObject compAbstractCollidableObject;
-
-    private DamageReceiver compDamageReceiver;
-
-    private DamageReceiverChild compDamageReceiverChild;
-
-    private CollisionChild compCollisionChild;
-
-    public static bool show;
-
-    private static AbstractCupheadGameCamera camera;
-
-    private UpdateType updateType;
-
-    public static LineRenderer blackScreen;
-
-    public static bool obscureScreen;
-
-    private static readonly float MAX_UPDATE_DISTANCE;
-
-    private static SpriteLayer renderLayer;
-
-    public bool isPlatformElement;
-
-    private bool updateOnEnable;
-
-    private bool updateColorOnce;
-
-    public static bool hidePlatforms;
-
-    private bool nonHurting;
-
-    private void Start() {
-#if v1_0 || v1_1
-        renderLayer = SpriteLayer.Top;
-#else
-        renderLayer = Map.Current != null ? SpriteLayer.ForegroundEffects : SpriteLayer.Top;
-#endif
-
-        active = true;
-        hitboxTransparency = 1f;
-        if (Level.Current != null && Level.Current.CurrentLevel == Levels.ShmupTutorial && gameObject.layer == 5) {
-            gameObject.layer = 0;
-        }
-
-        lineUpdate = true;
-        colorUpdate = false;
-        if (gameObject.layer == 18 || gameObject.layer == 19 || gameObject.layer == 20) {
-            lineUpdate = false;
-        }
-
-        for (int i = 0; i < 1; i++) {
-            if (gameObject.tag == "PlayerProjectile") {
-                break;
-            }
-
-            if (!CanChangeColor()) {
-                continue;
-            }
-
-            FindComponents();
-            if (compAbstractLevelEntity != null || compAbstractParryEffect != null || compAbstractProjectile != null ||
-                compParrySwitch != null) {
-                updateType = UpdateType.Parryable;
-            } else if (compDamageReceiver != null || compDamageReceiverChild != null) {
-                updateType = UpdateType.Damageable;
-                if (compDamageReceiverChild != null &&
-                    compDamageReceiverChild.Receiver.gameObject.GetComponent<TrainLevelEngineBoss>() != null) {
-                    nonHurting = true;
-                }
-            }
-
-            colorUpdate = true;
-            if ((bool) gameObject.GetComponent<FlyingBirdLevelBirdFeather>() ||
-                (bool) gameObject.GetComponent<RobotLevelGemProjectile>()) {
-                lineUpdate = false;
-                colorUpdate = false;
-                updateColorOnce = true;
-                updateOnEnable = true;
-            }
-        }
-
-        SetupBoxColliders();
-        SetupCircleColliders();
-        SetupPolygonColliders();
-        SetupEdgeColliders();
-        if (!lineUpdate) {
-            StartCoroutine(waitUntilUpdate_cr(0.035f));
-        }
-    }
-
-    private void LateUpdate() {
-        if (DiagnosticsEnabled && lateUpdateDiagnoses < 6 && name == "Sprite") {
-            lateUpdateDiagnoses++;
-            BepInEx.CupheadPracticeMod.Plugin.Log.LogInfo($"Savestate-HBX4 ['{name}' parent={transform.parent.name}] LateUpdate entered: enabled={enabled} goActive={gameObject.activeInHierarchy} show={show} frame={Time.frameCount}");
-        }
-        if (!show) {
-            SetEnabled(enabled: false);
+    internal HitboxRenderer(Collider2D collider) {
+        this.collider = collider;
+        gameObject = collider.gameObject;
+        transform = collider.transform;
+        tag = gameObject.tag;
+        if (tag == "PlayerProjectile" || gameObject.GetComponent<LevelPlayerWeaponFiringHitbox>() != null ||
+            (collider.attachedRigidbody != null && collider.attachedRigidbody.CompareTag("PlayerProjectile"))) {
+            initial = Colors.PlayerAttack;
             return;
         }
 
-        if (hidePlatforms && isPlatformElement) {
-            SetEnabled(enabled: false);
-            return;
-        }
-
-        if (camera != null) {
-            active = Vector2.Distance(transform.position, camera.transform.position) < MAX_UPDATE_DISTANCE;
-        }
-
-        if (active && CupheadTime.GlobalSpeed != 0f) {
-            if (updateLinesOnce) {
-                lineUpdate = true;
-            }
-
-            if (updateColorOnce) {
-                colorUpdate = true;
-            }
-
-            if ((object)boxColliders == null || (object)circleColliders == null ||
-                (object)polygonColliders == null || (object)edgeColliders == null) {
-                // Post-restore component copies can miss their setup; rebuild arrays. A
-                // throwing Setup must not kill the frame - the next frame retries.
-                try {
-                    SetupBoxColliders();
-                    SetupCircleColliders();
-                    SetupPolygonColliders();
-                    SetupEdgeColliders();
-                } catch (System.Exception healException) {
-                    if (DiagnosticsEnabled && healDiagnoses < 4) {
-                        healDiagnoses++;
-                        BepInEx.CupheadPracticeMod.Plugin.Log.LogInfo($"Savestate-HBX6 ['{name}'] setup retry failed: {healException.Message}");
-                    }
-                }
-            }
-            if (DiagnosticsEnabled && visDiagnoses < 12 && (object)boxColliders != null && (object)boxCollidersLines != null && boxColliders.Length > 0) {
-                string reason;
-                if ((object)boxColliders[0] == null || (boxColliders[0] != null && boxColliders[0] == null)) {
-                    reason = "collider-entry-missing";
-                } else if ((object)boxCollidersLines[0] == null || (boxCollidersLines[0] != null && boxCollidersLines[0] == null)) {
-                    reason = "line-entry-missing";
-                } else if (!boxColliders[0].enabled) {
-                    reason = "collider-disabled";
-                } else if (show && (!boxCollidersLines[0].enabled || !boxCollidersLines[0].gameObject.activeInHierarchy)) {
-                    reason = "line-hidden";
-                } else {
-                    reason = null;
-                }
-                if (reason != null) {
-                    visDiagnoses++;
-                    LineRenderer firstLine = (object)boxCollidersLines[0] != null && boxCollidersLines[0] != null ? boxCollidersLines[0] : null;
-                    BepInEx.CupheadPracticeMod.Plugin.Log.LogInfo($"Savestate-HBX3 ['{name}'] {reason} show={show} active={active} compEnabled={enabled} goActive={gameObject.activeInHierarchy} colliderEnabled={(reason == "collider-entry-missing" ? "?" : boxColliders[0].enabled.ToString())} lineEnabled={(firstLine != null ? firstLine.enabled.ToString() : "?")} lineGoActive={(firstLine != null ? firstLine.gameObject.activeInHierarchy.ToString() : "?")}");
-                }
-            }
-            if (DiagnosticsEnabled && lateUpdateDiagnoses <= 7 && (object)boxColliders != null && (object)boxCollidersLines != null && boxColliders.Length > 0 &&
-                (object)boxCollidersLines[0] != null && boxCollidersLines[0] != null) {
-                LineRenderer fl = boxCollidersLines[0];
-                BepInEx.CupheadPracticeMod.Plugin.Log.LogInfo($"Savestate-HBX5 ['{name}'] line: isVisible={fl.isVisible} enabled={fl.enabled} pos={fl.gameObject.transform.position} localPos={fl.gameObject.transform.localPosition} parent={(fl.transform.parent != null ? fl.transform.parent.name : "null")} sorting={fl.sortingLayerName} width={fl.startWidth} matNull={(fl.material == null)} posCount={fl.positionCount} scale={fl.gameObject.transform.localScale}");
-            }
-            UpdateBoxColliders();
-            UpdateCircleColliders();
-            UpdatePolygonColliders();
-            UpdateEdgeColliders();
-            if (updateLinesOnce) {
-                lineUpdate = false;
-                updateLinesOnce = false;
-            }
-
-            if (updateColorOnce) {
-                colorUpdate = false;
-                updateColorOnce = false;
-            }
-        }
+        receiver = gameObject.GetComponent<DamageReceiver>();
+        child = gameObject.GetComponent<DamageReceiverChild>();
+        projectile = gameObject.GetComponent<AbstractProjectile>();
+        entity = gameObject.GetComponent<AbstractLevelEntity>();
+        parry = gameObject.GetComponent<AbstractParryEffect>();
+        parrySwitch = gameObject.GetComponent<ParrySwitch>();
+        nonHurting = child != null && child.Receiver != null && child.Receiver.GetComponent<TrainLevelEngineBoss>() != null;
+        dynamicColor = Map.Current == null && (tag == "EnemyProjectile" || receiver != null ||
+            child != null || parrySwitch != null || entity != null || projectile != null);
+        initial = GetColor(collider);
     }
 
-    private void SetupCircleColliders() {
-        CircleCollider2D[] components = gameObject.GetComponents<CircleCollider2D>();
-        if (circleColliders == null) {
-            circleColliders = new CircleCollider2D[components.Length];
-            circleCollidersLines = new LineRenderer[components.Length];
-        } else {
-            CircleCollider2D[] array = circleColliders;
-            LineRenderer[] array2 = circleCollidersLines;
-            circleColliders = new CircleCollider2D[components.Length];
-            circleCollidersLines = new LineRenderer[components.Length];
-            if ((object)array2 != null) {
-                for (int i = 0; i < array.Length && i < circleColliders.Length; i++) {
-                    if ((object)array[i] != null && array[i] == null) {
-                        continue; // destroyed: the recreate pass below rebuilds it
-                    }
-                    circleColliders[i] = array[i];
-                    circleCollidersLines[i] = array2[i];
-                }
-            }
-        }
-
-        for (int j = 0; j < components.Length; j++) {
-            if (!(circleColliders[j] != null) || (object)circleCollidersLines[j] == null || (circleCollidersLines[j] != null && circleCollidersLines[j] == null)) {
-                circleColliders[j] = components[j];
-                LineRenderer reclaimed = gameObject.GetComponent<LineRenderer>();
-                circleCollidersLines[j] = reclaimed != null ? reclaimed :
-                    gameObject.GetComponents<Collider2D>().Length == 1 && components.Length == 1
-                        ? gameObject.AddComponent<LineRenderer>()
-                        : new GameObject().AddComponent<LineRenderer>();
-                circleCollidersLines[j].gameObject.transform
-                    .SetParent(gameObject.transform, worldPositionStays: false);
-                float radius = circleColliders[j].radius;
-                Vector2 offset = circleColliders[j].offset;
-                Vector3[] array3 = new Vector3[(int) radius / 3 + 5 * (!(GameObject.Find("Map") != null) ? 1 : 6)];
-                for (int k = 1; k < array3.Length + 1; k++) {
-                    float f = (float) Math.PI / 180f * (float) j;
-                    array3[k - 1] = new Vector3(offset.x + Mathf.Sin(f) * radius, offset.y + Mathf.Cos(f) * radius, 0f);
-                }
-
-                circleCollidersLines[j].material = new Material(Shader.Find("Sprites/Default"));
-                circleCollidersLines[j].positionCount = array3.Length;
-                circleCollidersLines[j].SetPositions(array3);
-                Color color = GetColor(circleColliders[j]);
-                color.a = hitboxTransparency;
-                circleCollidersLines[j].startColor = color;
-                circleCollidersLines[j].endColor = color;
-                circleCollidersLines[j].startWidth = Map.Current != null ? 0.05f : 5f;
-                circleCollidersLines[j].endWidth = Map.Current != null ? 0.05f : 5f;
-                circleCollidersLines[j].sortingLayerName = renderLayer.ToString();
-                circleCollidersLines[j].sortingOrder = 20000;
-                circleCollidersLines[j].material.renderQueue = 5000;
-                circleCollidersLines[j].useWorldSpace = false;
-                circleCollidersLines[j].loop = true;
-                circleCollidersLines[j].enabled = circleColliders[j].enabled && show;
-            }
-        }
+    internal Color ColorForFrame() {
+        if (parrySwitch != null && !parrySwitch.enabled) return Color.clear;
+        Color color = dynamicColor ? CurrentColor() : initial;
+        color.a = hitboxTransparency;
+        return color;
     }
 
-    private void SetupBoxColliders() {
-        BoxCollider2D[] components = gameObject.GetComponents<BoxCollider2D>();
-        if (boxColliders == null) {
-            boxColliders = new BoxCollider2D[components.Length];
-            boxCollidersLines = new LineRenderer[components.Length];
-        } else {
-            BoxCollider2D[] array = boxColliders;
-            LineRenderer[] array2 = boxCollidersLines;
-            boxColliders = new BoxCollider2D[components.Length];
-            boxCollidersLines = new LineRenderer[components.Length];
-            if ((object)array2 != null) {
-                for (int i = 0; i < array.Length && i < boxColliders.Length; i++) {
-                    if ((object)array[i] != null && array[i] == null) {
-                        continue; // destroyed: the recreate pass below rebuilds it
-                    }
-                    boxColliders[i] = array[i];
-                    boxCollidersLines[i] = array2[i];
-                }
+    private Color CurrentColor() {
+        if (HitboxParryElement()) return HitboxParryEnemy() ? Colors.ParryEnemy : Colors.Parry;
+        if (receiver != null || child != null) {
+            var target = receiver != null ? receiver : child.Receiver;
+            if (target != null && target.type == DamageReceiver.Type.Enemy) {
+                if (target.enabled && (child == null || child.enabled) && collider.attachedRigidbody != null)
+                    return Colors.Damageable;
+                if (collider.attachedRigidbody != null) return nonHurting ? Colors.UndefinedSolid : Colors.HurtSolid;
+                return nonHurting ? Colors.Undefined : Colors.Hurt;
             }
         }
-
-        for (int j = 0; j < components.Length; j++) {
-            if (!(boxColliders[j] != null) || (object)boxCollidersLines[j] == null || (boxCollidersLines[j] != null && boxCollidersLines[j] == null)) {
-                boxColliders[j] = components[j];
-                LineRenderer reclaimed = gameObject.GetComponent<LineRenderer>();
-                boxCollidersLines[j] = reclaimed != null ? reclaimed :
-                    gameObject.GetComponents<Collider2D>().Length == 1 && components.Length == 1
-                        ? gameObject.AddComponent<LineRenderer>()
-                        : new GameObject().AddComponent<LineRenderer>();
-                boxCollidersLines[j].gameObject.transform
-                    .SetParent(gameObject.transform, false);
-                Vector2 size = boxColliders[j].size;
-                Vector2 offset = boxColliders[j].offset;
-                size *= 0.5f;
-                Vector3[] array3 = new Vector3[4] {
-                    new Vector3(0f - size.x + offset.x, 0f - size.y + offset.y, 1000f),
-                    new Vector3(0f - size.x + offset.x, size.y + offset.y, 1000f),
-                    new Vector3(size.x + offset.x, size.y + offset.y, 1000f),
-                    new Vector3(size.x + offset.x, 0f - size.y + offset.y, 1000f)
-                };
-                boxCollidersLines[j].material = new Material(Shader.Find("Sprites/Default"));
-                boxCollidersLines[j].positionCount = array3.Length;
-                boxCollidersLines[j].SetPositions(array3);
-                Color color = GetColor(boxColliders[j]);
-                color.a = hitboxTransparency;
-                boxCollidersLines[j].startColor = color;
-                boxCollidersLines[j].endColor = color;
-                boxCollidersLines[j].startWidth = Map.Current != null ? 0.05f : 5f;
-                boxCollidersLines[j].endWidth = Map.Current != null ? 0.05f : 5f;
-                boxCollidersLines[j].sortingLayerName = renderLayer.ToString();
-                boxCollidersLines[j].sortingOrder = 20000;
-                boxCollidersLines[j].material.renderQueue = 5000;
-                boxCollidersLines[j].useWorldSpace = false;
-                boxCollidersLines[j].loop = true;
-                boxCollidersLines[j].enabled = boxColliders[j].enabled && show;
-            }
-        }
-    }
-
-    private void SetupPolygonColliders() {
-        PolygonCollider2D[] components = gameObject.GetComponents<PolygonCollider2D>();
-        if (polygonColliders == null) {
-            polygonColliders = new PolygonCollider2D[components.Length];
-            polygonCollidersLines = new LineRenderer[components.Length];
-        } else {
-            PolygonCollider2D[] array = polygonColliders;
-            LineRenderer[] array2 = polygonCollidersLines;
-            polygonColliders = new PolygonCollider2D[components.Length];
-            polygonCollidersLines = new LineRenderer[components.Length];
-            for (int i = 0; i < array.Length; i++) {
-                polygonColliders[i] = array[i];
-                polygonCollidersLines[i] = array2[i];
-            }
-        }
-
-        for (int j = 0; j < components.Length; j++) {
-            if (!(polygonColliders[j] != null) || (object)polygonCollidersLines[j] == null || (polygonCollidersLines[j] != null && polygonCollidersLines[j] == null)) {
-                polygonColliders[j] = components[j];
-                polygonCollidersLines[j] =
-                    gameObject.GetComponents<Collider2D>().Length == 1 && components.Length == 1
-                        ? gameObject.AddComponent<LineRenderer>()
-                        : new GameObject().AddComponent<LineRenderer>();
-                polygonCollidersLines[j].gameObject.transform
-                    .SetParent(gameObject.transform, worldPositionStays: false);
-                Vector3[] array3 = new Vector3[polygonColliders[j].points.Length];
-                _ = polygonColliders[j].offset;
-                for (int k = 0; k < array3.Length; k++) {
-                    array3[k] = polygonColliders[j].points[k] + polygonColliders[j].offset;
-                }
-
-                polygonCollidersLines[j].material = new Material(Shader.Find("Sprites/Default"));
-                polygonCollidersLines[j].positionCount = array3.Length;
-                polygonCollidersLines[j].SetPositions(array3);
-                Color color = GetColor(polygonColliders[j]);
-                color.a = hitboxTransparency;
-                polygonCollidersLines[j].startColor = color;
-                polygonCollidersLines[j].endColor = color;
-                polygonCollidersLines[j].startWidth = Map.Current != null ? 0.05f : 5f;
-                polygonCollidersLines[j].endWidth = Map.Current != null ? 0.05f : 5f;
-                polygonCollidersLines[j].sortingLayerName = renderLayer.ToString();
-                polygonCollidersLines[j].sortingOrder = 20000;
-                polygonCollidersLines[j].material.renderQueue = 5000;
-                polygonCollidersLines[j].useWorldSpace = false;
-                polygonCollidersLines[j].loop = true;
-                polygonCollidersLines[j].enabled = polygonColliders[j].enabled && show;
-            }
-        }
-    }
-
-    private void SetupEdgeColliders() {
-        EdgeCollider2D[] components = gameObject.GetComponents<EdgeCollider2D>();
-        if (edgeColliders == null) {
-            edgeColliders = new EdgeCollider2D[components.Length];
-            edgeCollidersLines = new LineRenderer[components.Length];
-        } else {
-            EdgeCollider2D[] array = edgeColliders;
-            LineRenderer[] array2 = edgeCollidersLines;
-            edgeColliders = new EdgeCollider2D[components.Length];
-            edgeCollidersLines = new LineRenderer[components.Length];
-            for (int i = 0; i < array.Length; i++) {
-                edgeColliders[i] = array[i];
-                edgeCollidersLines[i] = array2[i];
-            }
-        }
-
-        for (int j = 0; j < components.Length; j++) {
-            if (!(edgeColliders[j] != null) || (object)edgeCollidersLines[j] == null || (edgeCollidersLines[j] != null && edgeCollidersLines[j] == null)) {
-                edgeColliders[j] = components[j];
-                edgeCollidersLines[j] =
-                    gameObject.GetComponents<Collider2D>().Length == 1 && components.Length == 1
-                        ? gameObject.AddComponent<LineRenderer>()
-                        : new GameObject().AddComponent<LineRenderer>();
-                edgeCollidersLines[j].gameObject.transform
-                    .SetParent(gameObject.transform, worldPositionStays: false);
-                Vector3[] array3 = new Vector3[edgeColliders[j].points.Length];
-                _ = edgeColliders[j].offset;
-                for (int k = 0; k < array3.Length; k++) {
-                    array3[k] = edgeColliders[j].points[k] + edgeColliders[j].offset;
-                }
-
-                edgeCollidersLines[j].material = new Material(Shader.Find("Sprites/Default"));
-                edgeCollidersLines[j].positionCount = array3.Length;
-                edgeCollidersLines[j].SetPositions(array3);
-                Color color = GetColor(edgeColliders[j]);
-                color.a = hitboxTransparency;
-                edgeCollidersLines[j].startColor = color;
-                edgeCollidersLines[j].endColor = color;
-                edgeCollidersLines[j].startWidth = Map.Current != null ? 0.05f : 5f;
-                edgeCollidersLines[j].endWidth = Map.Current != null ? 0.05f : 5f;
-                edgeCollidersLines[j].sortingLayerName = renderLayer.ToString();
-                edgeCollidersLines[j].sortingOrder = 20000;
-                edgeCollidersLines[j].material.renderQueue = 5000;
-                edgeCollidersLines[j].useWorldSpace = false;
-                edgeCollidersLines[j].loop = false;
-                edgeCollidersLines[j].enabled = edgeColliders[j].enabled && show;
-            }
-        }
-    }
-
-    private void UpdateBoxColliders() {
-        if (DiagnosticsEnabled && boxDiagnoses < 8) {
-            bool boxArrayNull = (object)boxColliders == null;
-            bool lineArrayNull = (object)boxCollidersLines == null;
-            bool lengthMismatch = !boxArrayNull && !lineArrayNull && boxColliders.Length != boxCollidersLines.Length;
-            if (boxArrayNull || lineArrayNull || lengthMismatch) {
-                boxDiagnoses++;
-                BepInEx.CupheadPracticeMod.Plugin.Log.LogInfo($"Savestate-HBX2 ['{name}'] arrays: boxColliders={(boxArrayNull ? "NULL" : boxColliders.Length.ToString())} lines={(lineArrayNull ? "NULL" : boxCollidersLines.Length.ToString())}");
-            }
-        }
-        try {
-            UpdateBoxCollidersInner();
-        } catch (System.Exception hbxCatch) {
-            if (DiagnosticsEnabled && boxCatchDiagnoses < 4) {
-                boxCatchDiagnoses++;
-                BepInEx.CupheadPracticeMod.Plugin.Log.LogError($"Savestate-HBX2 ['{name}'] caught at [{hbxCatch.StackTrace.Split('\n')[0].Trim()}]");
-                string[] stackFrames = hbxCatch.StackTrace.Split('\n');
-                int frameCount = stackFrames.Length < 4 ? stackFrames.Length : 4;
-                for (int f = 0; f < frameCount; f++) {
-                    BepInEx.CupheadPracticeMod.Plugin.Log.LogError($"Savestate-HBX2 ['{name}'] frame{f}: {stackFrames[f].Trim()}");
-                }
-            }
-        }
-    }
-
-    private void UpdateBoxCollidersInner() {
-        for (int i = 0; i < boxColliders.Length; i++) {
-            bool colliderGone = (object)boxColliders[i] == null || ((object)boxColliders[i] != null && boxColliders[i] == null);
-            bool lineGone = (object)boxCollidersLines[i] == null || ((object)boxCollidersLines[i] != null && boxCollidersLines[i] == null);
-            if (colliderGone || lineGone) {
-                if (DiagnosticsEnabled && boxDiagnoses < 6) {
-                    boxDiagnoses++;
-                    BepInEx.CupheadPracticeMod.Plugin.Log.LogInfo($"Savestate-HBX ['{name}'] box[{i}]: collider={(colliderGone ? (object)boxColliders[i] == null ? "genuine-null" : "destroyed" : "alive")} line={(lineGone ? (object)boxCollidersLines[i] == null ? "genuine-null" : "destroyed" : "alive")} parentActive={gameObject.activeInHierarchy}");
-                }
-                continue;
-            }
-            boxCollidersLines[i].enabled = boxColliders[i].enabled;
-            if (boxCollidersLines[i].enabled) {
-                Color color = boxCollidersLines[i].startColor;
-                if (colorUpdate) {
-                    color = UpdateColor(boxColliders[i]);
-                }
-
-                color.a = hitboxTransparency;
-                if (compParrySwitch != null && !compParrySwitch.enabled) {
-                    color.a = 0f;
-                }
-
-                boxCollidersLines[i].startColor = color;
-                boxCollidersLines[i].endColor = color;
-                if (lineUpdate) {
-                    Vector3[] positions = new Vector3[4] {
-                        new Vector3((0f - boxColliders[i].size.x) * 0.5f + boxColliders[i].offset.x,
-                            (0f - boxColliders[i].size.y) * 0.5f + boxColliders[i].offset.y, 1000f),
-                        new Vector3((0f - boxColliders[i].size.x) * 0.5f + boxColliders[i].offset.x,
-                            boxColliders[i].size.y * 0.5f + boxColliders[i].offset.y, 1000f),
-                        new Vector3(boxColliders[i].size.x * 0.5f + boxColliders[i].offset.x,
-                            boxColliders[i].size.y * 0.5f + boxColliders[i].offset.y, 1000f),
-                        new Vector3(boxColliders[i].size.x * 0.5f + boxColliders[i].offset.x,
-                            (0f - boxColliders[i].size.y) * 0.5f + boxColliders[i].offset.y, 1000f)
-                    };
-                    boxCollidersLines[i].SetPositions(positions);
-                }
-            }
-        }
-    }
-
-    private void UpdateCircleColliders() {
-        for (int i = 0; i < circleColliders.Length; i++) {
-            circleCollidersLines[i].enabled = circleColliders[i].enabled;
-            if (!circleCollidersLines[i].enabled) {
-                continue;
-            }
-
-            Color color = circleCollidersLines[i].startColor;
-            if (colorUpdate) {
-                color = UpdateColor(circleColliders[i]);
-            }
-
-            color.a = hitboxTransparency;
-            if (compParrySwitch != null && !compParrySwitch.enabled) {
-                color.a = 0f;
-            }
-
-            circleCollidersLines[i].startColor = color;
-            circleCollidersLines[i].endColor = color;
-            if (lineUpdate) {
-                Vector3[] array =
-                    new Vector3[(int) circleColliders[i].radius /
-                                (Time.deltaTime > 1f / (float) Application.targetFrameRate * 1.1f ? 6 : 3) +
-                                5 * (!(Map.Current != null) ? 1 : 6)];
-                for (int j = 1; j < array.Length + 1; j++) {
-                    float f = (float) Math.PI / 180f * ((float) j * (360f / (float) array.Length));
-                    array[j - 1] = new Vector3(circleColliders[i].offset.x + Mathf.Sin(f) * circleColliders[i].radius,
-                        circleColliders[i].offset.y + Mathf.Cos(f) * circleColliders[i].radius, 0f);
-                }
-
-                circleCollidersLines[i].positionCount = array.Length;
-                circleCollidersLines[i].SetPositions(array);
-            }
-        }
-    }
-
-    private void UpdatePolygonColliders() {
-        for (int i = 0; i < polygonColliders.Length; i++) {
-            polygonCollidersLines[i].enabled = polygonColliders[i].enabled;
-            if (!polygonCollidersLines[i].enabled) {
-                continue;
-            }
-
-            Color color = polygonCollidersLines[i].startColor;
-            if (colorUpdate) {
-                color = UpdateColor(polygonColliders[i]);
-            }
-
-            color.a = hitboxTransparency;
-            polygonCollidersLines[i].startColor = color;
-            polygonCollidersLines[i].endColor = color;
-            if (lineUpdate) {
-                Vector3[] array = new Vector3[polygonColliders[i].points.Length];
-                for (int j = 0; j < array.Length; j++) {
-                    array[j] = polygonColliders[i].points[j] + polygonColliders[i].offset;
-                }
-
-                polygonCollidersLines[i].SetPositions(array);
-            }
-        }
-    }
-
-    private void UpdateEdgeColliders() {
-        for (int i = 0; i < edgeColliders.Length; i++) {
-            edgeCollidersLines[i].enabled = edgeColliders[i].enabled;
-            if (!edgeCollidersLines[i].enabled) {
-                continue;
-            }
-
-            Color color = edgeCollidersLines[i].startColor;
-            if (colorUpdate) {
-                color = UpdateColor(edgeColliders[i]);
-            }
-
-            color.a = hitboxTransparency;
-            edgeCollidersLines[i].startColor = color;
-            edgeCollidersLines[i].endColor = color;
-            if (lineUpdate) {
-                Vector3[] array = new Vector3[edgeColliders[i].points.Length];
-                for (int j = 0; j < array.Length; j++) {
-                    array[j] = edgeColliders[i].points[j] + edgeColliders[i].offset;
-                }
-
-                edgeCollidersLines[i].SetPositions(array);
-            }
-        }
-    }
-
-    private void OnDestroy() {
-        if (boxCollidersLines != null) {
-            foreach (LineRenderer renderer in boxCollidersLines) {
-                Destroy(renderer);
-            }
-        }
-
-        if (edgeCollidersLines != null) {
-            foreach (LineRenderer renderer in edgeCollidersLines) {
-                Destroy(renderer);
-            }
-        }
-
-        if (polygonCollidersLines != null) {
-            foreach (LineRenderer renderer in polygonCollidersLines) {
-                Destroy(renderer);
-            }
-        }
-
-        if (circleCollidersLines != null) {
-            foreach (LineRenderer renderer in circleCollidersLines) {
-                Destroy(renderer);
-            }
-        }
-    }
-
-    private Color UpdateColor(Collider2D collider) {
-        if (updateType == UpdateType.Parryable) {
-            return UpdateColorParry(collider);
-        }
-
-        return UpdateColorDamageable(collider);
-    }
-
-    private void FindComponents() {
-        try {
-            compAbstractProjectile = gameObject.GetComponent<AbstractProjectile>();
-        } catch (Exception) { }
-
-        try {
-            compAbstractCollidableObject = gameObject.GetComponent<AbstractCollidableObject>();
-        } catch (Exception) { }
-
-        try {
-            compAbstractLevelEntity = gameObject.GetComponent<AbstractLevelEntity>();
-        } catch (Exception) { }
-
-        try {
-            compAbstractParryEffect = gameObject.GetComponent<AbstractParryEffect>();
-        } catch (Exception) { }
-
-        try {
-            compDamageReceiver = gameObject.GetComponent<DamageReceiver>();
-        } catch (Exception) { }
-
-        try {
-            compDamageReceiverChild = gameObject.GetComponent<DamageReceiverChild>();
-        } catch (Exception) { }
-
-        try {
-            compParrySwitch = gameObject.GetComponent<ParrySwitch>();
-        } catch (Exception) { }
-
-        try {
-            compCollisionChild = gameObject.GetComponent<CollisionChild>();
-        } catch (Exception) { }
-    }
-
-    private bool CanChangeColor() {
-        if (!(gameObject.tag == "EnemyProjectile") && !(gameObject.GetComponent<ParrySwitch>() != null) &&
-            !(gameObject.GetComponent<DamageReceiver>() != null) &&
-            !(gameObject.GetComponent<DamageReceiverChild>() != null) &&
-            !(gameObject.GetComponentInParent<TutorialLevelParryNext>() != null)) {
-            return gameObject.GetComponent<TutorialShmupLevelParryNext>() != null;
-        }
-
-        return true;
+        if (tag == "EnemyProjectile") return Colors.Hurt;
+        return initial;
     }
 
     private bool HitboxOther(Collider2D collider) {
@@ -758,7 +112,6 @@ public class HitboxRenderer : MonoBehaviour {
             !collider.gameObject.GetComponent<MountainPlatformingLevelFanBlow>() &&
             !collider.gameObject.GetComponent<CircusPlatformingLevelDunkPlatform>() &&
             !collider.gameObject.GetComponent<PlatformingLevelJumpTrigger>() &&
-            !collider.gameObject.GetComponent<FlyingMermaidLevelSplashManager>() &&
             !collider.gameObject.GetComponent<FlyingMermaidLevelEelSegment>() &&
             !collider.gameObject.GetComponent<FlyingMermaidLevelSplashManager>() &&
             !collider.gameObject.GetComponent<TreePlatformingLevelMosquito>() &&
@@ -772,79 +125,34 @@ public class HitboxRenderer : MonoBehaviour {
     }
 
     private bool HitboxPlayerAttack(Collider2D collider) {
-        if (!(collider.gameObject.GetComponentInParent<AbstractPlaneSuper>() != null) &&
-            !collider.gameObject.GetComponentInParent<AbstractPlayerSuper>()) {
-            if ((collider.gameObject.GetComponent<LevelPlayerParryEffect>() != null ||
-                 collider.gameObject.GetComponent<PlanePlayerParryEffect>() != null) &&
-                collider.gameObject.GetComponentInParent<AbstractPlayerController>().stats.Loadout.charm ==
-                Charm.charm_parry_attack) {
-                if (collider.gameObject.GetComponentInParent<AbstractPlayerController>().GetComponent<IParryAttack>()
-                    .AttackParryUsed) {
-                    return Level.Current.playerMode == PlayerMode.Plane;
-                }
-
-                return true;
-            }
-
-            return false;
-        }
-
-        return true;
+        if (collider.GetComponentInParent<AbstractPlaneSuper>() != null ||
+            collider.GetComponentInParent<AbstractPlayerSuper>() != null) return true;
+        if (parry == null) return false;
+        var player = collider.GetComponentInParent<AbstractPlayerController>();
+        if (player == null || player.stats == null || player.stats.Loadout == null ||
+            player.stats.Loadout.charm != Charm.charm_parry_attack) return false;
+        var attack = player.GetComponent<IParryAttack>();
+        return attack != null && (!attack.AttackParryUsed || Level.Current != null && Level.Current.playerMode == PlayerMode.Plane);
     }
 
     private bool HitboxPlayer() {
-        if (!gameObject.GetComponent<PlayerInput>()) {
-            if ((bool) gameObject.GetComponent<DamageReceiver>()) {
-                return gameObject.GetComponent<DamageReceiver>().type == DamageReceiver.Type.Player;
-            }
-
-            return false;
-        }
-
-        return true;
+        return gameObject.GetComponent<PlayerInput>() != null ||
+            receiver != null && receiver.type == DamageReceiver.Type.Player;
     }
 
     private bool HitboxParryElement() {
-        if ((!gameObject.GetComponent<AbstractLevelEntity>() ||
-             !gameObject.GetComponent<AbstractLevelEntity>().canParry) &&
-            !gameObject.GetComponent<AbstractParryEffect>() &&
-            (!gameObject.GetComponent<AbstractProjectile>() ||
-             !gameObject.GetComponent<AbstractProjectile>().CanParry)) {
-            return gameObject.GetComponent<ParrySwitch>();
-        }
-
-        return true;
+        return entity != null && entity.canParry || parry != null ||
+            projectile != null && projectile.CanParry ||
+#if v1_0 || v1_1
+            parrySwitch != null;
+#else
+            parrySwitch != null && parrySwitch.IsParryable;
+#endif
     }
 
     private bool HitboxParryEnemy() {
-        if (gameObject.tag == "Enemy" || gameObject.GetComponent<Collider2D>().attachedRigidbody != null ||
-            transform.parent != null && transform.parent.gameObject.tag == "Enemy" ||
-            (bool) gameObject.GetComponent<AbstractCollidableObject>() &&
-            gameObject.GetComponent<AbstractCollidableObject>().allowCollisionPlayer &&
-            (gameObject.tag == "EnemyProjectile" || gameObject.tag == "Enemy")) {
-            return !gameObject.GetComponent<AbstractParryEffect>();
-        }
-
-        return false;
-    }
-
-    private bool HitboxDamageableEnemy(Collider2D collider) {
-        if ((bool) gameObject.GetComponent<DamageReceiver>() && collider.attachedRigidbody != null &&
-            gameObject.GetComponent<DamageReceiver>().type == DamageReceiver.Type.Enemy) {
-            return gameObject.GetComponent<DamageReceiver>().enabled;
-        }
-
-        return false;
-    }
-
-    private bool HitboxDamageableEnemyChildComponent(Collider2D collider) {
-        if (collider.attachedRigidbody != null && (bool) collider.gameObject.GetComponent<DamageReceiverChild>() &&
-            collider.gameObject.GetComponent<DamageReceiverChild>().enabled &&
-            collider.gameObject.GetComponent<DamageReceiverChild>().Receiver.enabled) {
-            return collider.gameObject.GetComponent<DamageReceiverChild>().Receiver.type == DamageReceiver.Type.Enemy;
-        }
-
-        return false;
+        return parry == null && (tag == "Enemy" || collider.attachedRigidbody != null ||
+            transform.parent != null && transform.parent.CompareTag("Enemy") || tag == "EnemyProjectile");
     }
 
     private bool HitboxPlatformElement() {
@@ -858,88 +166,29 @@ public class HitboxRenderer : MonoBehaviour {
         return true;
     }
 
-    private bool HitboxBulletBlocker(Collider2D collider) {
-        if (gameObject.tag != "EnemyProjectile" && collider.attachedRigidbody != null &&
-            (collider.attachedRigidbody.gameObject.tag != "Wall" &&
-             collider.attachedRigidbody.gameObject.tag != "Ceiling" &&
-             collider.attachedRigidbody.gameObject.tag != "Ground" &&
-             collider.attachedRigidbody.gameObject.tag != "Enemy" &&
-             collider.attachedRigidbody.gameObject.tag != "EnemyProjectile" &&
-             collider.attachedRigidbody.gameObject.tag != "Player" &&
-             collider.attachedRigidbody.gameObject.tag != "PlayerProjectile" &&
-             collider.attachedRigidbody.gameObject.layer == 0 ||
-             collider.attachedRigidbody.gameObject.tag != "EnemyProjectile" &&
-             collider.attachedRigidbody.gameObject.layer == 12 ||
-             collider.attachedRigidbody.gameObject.tag == "Enemy" &&
-             collider.attachedRigidbody.gameObject.layer != 13 ||
-             collider.attachedRigidbody.gameObject.transform.parent != null &&
-             collider.attachedRigidbody.gameObject.transform.parent.gameObject.tag == "Enemy" &&
-             collider.attachedRigidbody.gameObject.transform.parent.gameObject.layer != 13) &&
-            collider.gameObject.layer != 13) {
-            if (Level.Current.playerMode == PlayerMode.Plane) {
-                if (Level.Current.playerMode == PlayerMode.Plane) {
-                    if (!collider.isTrigger &&
-                        collider.attachedRigidbody.constraints != RigidbodyConstraints2D.FreezeRotation) {
-                        return collider.attachedRigidbody.constraints == RigidbodyConstraints2D.FreezeAll;
-                    }
-
-                    return true;
-                }
-
-                return false;
-            }
-
-            return true;
-        }
-
-        return false;
-    }
-
-    private bool HitboxOtherBulletBlocker(Collider2D collider) {
-        if (collider.attachedRigidbody != null &&
-            (collider.gameObject.tag != "Wall" && collider.gameObject.tag != "Ceiling" &&
-             collider.gameObject.tag != "Ground" && collider.gameObject.tag != "Enemy" &&
-             collider.gameObject.tag != "EnemyProjectile" && collider.gameObject.tag != "Player" &&
-             collider.gameObject.tag != "PlayerProjectile" && gameObject.layer == 0 ||
-             collider.gameObject.tag != "EnemyProjectile" && collider.gameObject.layer == 12 ||
-             collider.gameObject.tag == "Enemy" && collider.gameObject.layer != 13 ||
-             collider.gameObject.transform.parent != null &&
-             collider.gameObject.transform.parent.gameObject.tag == "Enemy" &&
-             collider.gameObject.transform.parent.gameObject.layer != 13)) {
-            if (Level.Current.playerMode == PlayerMode.Plane) {
-                if (Level.Current.playerMode == PlayerMode.Plane) {
-                    if (!collider.isTrigger &&
-                        collider.attachedRigidbody.constraints != RigidbodyConstraints2D.FreezeRotation) {
-                        return collider.attachedRigidbody.constraints == RigidbodyConstraints2D.FreezeAll;
-                    }
-
-                    return true;
-                }
-
-                return false;
-            }
-
-            return true;
-        }
-
-        return false;
+    private bool BlocksBullets(GameObject obj) {
+        var body = collider.attachedRigidbody;
+        if (body == null) return false;
+        int layer = obj.layer;
+        string kind = obj.tag;
+        Transform parent = obj.transform.parent;
+        bool blocks = layer == 0 && kind != "Wall" && kind != "Ceiling" && kind != "Ground" &&
+                kind != "Enemy" && kind != "EnemyProjectile" && kind != "Player" && kind != "PlayerProjectile" ||
+            layer == 12 && kind != "EnemyProjectile" ||
+            layer != 13 && kind == "Enemy" ||
+            parent != null && parent.CompareTag("Enemy") && parent.gameObject.layer != 13;
+        return blocks && (Level.Current == null || Level.Current.playerMode != PlayerMode.Plane ||
+            collider.isTrigger || body.constraints == RigidbodyConstraints2D.FreezeRotation ||
+            body.constraints == RigidbodyConstraints2D.FreezeAll);
     }
 
     private bool HitboxPlayerHurting() {
-        if (!(tag == "EnemyProjectile") &&
-            (!gameObject.GetComponent<CollisionChild>() ||
-             !(gameObject.GetComponent<CollisionChild>().collisionParent != null) ||
-             !gameObject.GetComponent<CollisionChild>().collisionParent.allowCollisionPlayer) &&
-            (!gameObject.GetComponent<AbstractCollidableObject>() ||
-             !gameObject.GetComponent<AbstractCollidableObject>().allowCollisionPlayer)) {
-            if ((bool) gameObject.GetComponent<AbstractProjectile>()) {
-                return gameObject.GetComponent<AbstractProjectile>().DamagesType.Player;
-            }
-
-            return false;
-        }
-
-        return true;
+        var collision = gameObject.GetComponent<CollisionChild>();
+        var collidable = gameObject.GetComponent<AbstractCollidableObject>();
+        return tag == "EnemyProjectile" ||
+            collision != null && collision.collisionParent != null && collision.collisionParent.allowCollisionPlayer ||
+            collidable != null && collidable.allowCollisionPlayer ||
+            projectile != null && projectile.DamagesType.Player;
     }
 
     private bool HitboxMapElementOther() {
@@ -954,132 +203,13 @@ public class HitboxRenderer : MonoBehaviour {
         return true;
     }
 
-    private bool HitboxMapElement() {
-        if (gameObject.name != "Colliders" &&
-            (!(transform.parent != null) ||
-             !(transform.GetComponentInParent<MapDialogueInteraction>() != null) &&
-             transform.parent.gameObject.name != "Colliders") &&
-            !(gameObject.GetComponent<MapDialogueInteraction>() != null) &&
-            !(gameObject.GetComponent<MapLevelLoader>() != null) &&
-            !(gameObject.GetComponent<MapFlagpole>() != null) &&
-            !(gameObject.GetComponent<MapShopLoader>() != null) &&
-            !(gameObject.GetComponent<MapDiceGateSceneLoader>() != null) &&
-            !(gameObject.GetComponent<MapTutorialLoader>() != null) &&
-            (!(transform.parent != null) ||
-             !(gameObject.GetComponentInParent<MapLevelDependentObstacle>() != null)) &&
-            !(gameObject.GetComponent<MapSceneLoader>() != null)) {
-            return gameObject.GetComponent<MapLevelMausoleumEntity>() != null;
-        }
-
-        return true;
-    }
-
-    private Color UpdateColorParry(Collider2D collider) {
-        if (compAbstractLevelEntity != null && compAbstractLevelEntity.canParry || compAbstractParryEffect != null ||
-            compAbstractProjectile != null && compAbstractProjectile.CanParry ||
-#if v1_0 || v1_1
-            compParrySwitch != null) {
-#else
-            compParrySwitch != null && compParrySwitch.IsParryable) {
-#endif
-            if ((gameObject.tag == "Enemy" || collider.attachedRigidbody != null ||
-                 compAbstractCollidableObject != null && compAbstractCollidableObject.allowCollisionPlayer &&
-                 (gameObject.tag == "EnemyProjectile" || gameObject.tag == "Enemy")) &&
-                compAbstractParryEffect == null) {
-                return Colors.ParryEnemy;
-            }
-
-            return Colors.Parry;
-        }
-
-        if (compDamageReceiver != null || compDamageReceiverChild != null) {
-            return UpdateColorDamageable(collider);
-        }
-
-        if (HitboxOtherBulletBlocker(collider) && collider.gameObject.layer != 12) {
-            if (nonHurting) {
-                return Colors.UndefinedSolid;
-            }
-
-            return Colors.HurtSolid;
-        }
-
-        if (tag == "EnemyProjectile" ||
-            compCollisionChild != null && compCollisionChild.collisionParent != null &&
-            compCollisionChild.collisionParent.allowCollisionPlayer || compAbstractCollidableObject != null &&
-            compAbstractCollidableObject
-                .allowCollisionPlayer) {
-            return Colors.Hurt;
-        }
-
-        if (collider.gameObject.layer == 13) {
-            return Colors.Hurt;
-        }
-
-        return Colors.Parry;
-    }
-
-    private Color UpdateColorDamageable(Collider2D collider) {
-        if (compAbstractLevelEntity != null && compAbstractLevelEntity.canParry || compAbstractParryEffect != null ||
-            compAbstractProjectile != null && compAbstractProjectile.CanParry || compParrySwitch != null) {
-            updateType = UpdateType.Parryable;
-            return UpdateColorParry(collider);
-        }
-
-        if (compDamageReceiver != null && collider.attachedRigidbody != null &&
-            compDamageReceiver.type == DamageReceiver.Type.Enemy && compDamageReceiver.enabled) {
-            return Colors.Damageable;
-        }
-
-        if (collider.attachedRigidbody != null && compDamageReceiverChild != null && compDamageReceiverChild.enabled &&
-            compDamageReceiverChild.Receiver.enabled &&
-            compDamageReceiverChild.Receiver.type == DamageReceiver.Type.Enemy) {
-            return Colors.Damageable;
-        }
-
-        if (collider.attachedRigidbody != null) {
-            if (nonHurting) {
-                return Colors.UndefinedSolid;
-            }
-
-            return Colors.HurtSolid;
-        }
-
-        if (nonHurting) {
-            return Colors.Undefined;
-        }
-
-        return Colors.Hurt;
-    }
-
-    private IEnumerator waitUntilUpdate_cr(float time) {
-        yield return CupheadTime.WaitForSeconds(this, time);
-        updateLinesOnce = true;
-    }
-
-    static HitboxRenderer() {
-        MAX_UPDATE_DISTANCE = 1300f;
-        renderLayer = SpriteLayer.Top;
-        show = true;
-    }
-
     private Color GetColor(Collider2D collider) {
-        if (collider.gameObject.tag == "PlayerProjectile" && collider.transform.parent == null) {
-            return Colors.PlayerAttack;
-        }
-
-        if (collider.gameObject.GetComponent<LevelPlayerWeaponFiringHitbox>() != null) {
-            lineUpdate = false;
-            return Colors.PlayerAttack;
-        }
-
         if (HitboxPlayer()) {
-            colorUpdate = false;
+            dynamicColor = false;
             return Colors.Player;
         }
 
         if (Map.Current != null) {
-            lineUpdate = false;
             if (gameObject.GetComponent<MapSecretAchievementUnlocker>() != null ||
                 gameObject.GetComponent<MapCoin>() != null) {
                 return Colors.Secret;
@@ -1094,62 +224,38 @@ public class HitboxRenderer : MonoBehaviour {
         }
 
         if (HitboxPlayerAttack(collider)) {
+            dynamicColor = false;
             return Colors.PlayerAttack;
         }
 
         if ((bool) collider.gameObject.GetComponent<FlyingMermaidLevelLaser>()) {
-            colorUpdate = false;
+            dynamicColor = false;
             return Colors.Petrify;
         }
 
         if (HitboxOther(collider)) {
+            dynamicColor = false;
             hitboxTransparency =
                 collider.attachedRigidbody != null && collider.gameObject.layer != 11 ? 0.75f : 0.375f;
-            colorUpdate = false;
             return Colors.Other;
         }
 
-        if (HitboxParryElement()) {
-            updateType = UpdateType.Parryable;
-            if (gameObject.GetComponent<ParrySwitch>() != null &&
-                !gameObject.GetComponent<ParrySwitch>().enabled) {
-                return Color.clear;
-            }
-
-            if (HitboxParryEnemy()) {
-                return Colors.ParryEnemy;
-            }
-
-            return Colors.Parry;
-        }
+        if (parry != null) return Colors.Parry;
 
         if (collider.gameObject.GetComponentInParent<HarbourPlatformingLevelOctopus>() != null &&
             collider.gameObject.GetComponent<CollisionChild>() != null) {
-            colorUpdate = false;
-            lineUpdate = false;
             return Colors.Other;
         }
 
-        if (HitboxDamageableEnemy(collider)) {
-            updateType = UpdateType.Damageable;
-            return Colors.Damageable;
-        }
-
-        if (HitboxDamageableEnemyChildComponent(collider)) {
-            updateType = UpdateType.Damageable;
-            return Colors.Damageable;
-        }
-
         if (HitboxPlatformElement()) {
-            isPlatformElement = true;
-            lineUpdate = false;
-            colorUpdate = false;
+            dynamicColor = false;
+            IsPlatform = true;
             hitboxTransparency = collider.attachedRigidbody != null ? 1f : 0.65f;
             if (collider.gameObject.GetComponent<BasicDamageDealingObject>() != null) {
                 return Colors.HurtSolid;
             }
 
-            if (Level.Current.playerMode == PlayerMode.Plane && collider.gameObject.layer != 19 &&
+            if (Level.Current != null && Level.Current.playerMode == PlayerMode.Plane && collider.gameObject.layer != 19 &&
                 collider.gameObject.layer != 20) {
                 hitboxTransparency = 0.375f;
                 return Colors.Other;
@@ -1168,7 +274,8 @@ public class HitboxRenderer : MonoBehaviour {
             };
         }
 
-        if (HitboxBulletBlocker(collider)) {
+        if (tag != "EnemyProjectile" && gameObject.layer != 13 && collider.attachedRigidbody != null &&
+            BlocksBullets(collider.attachedRigidbody.gameObject)) {
             return Colors.HurtSolid;
         }
 
@@ -1177,7 +284,7 @@ public class HitboxRenderer : MonoBehaviour {
                 return Colors.Hurt;
             }
 
-            if (HitboxOtherBulletBlocker(collider)) {
+            if (BlocksBullets(gameObject)) {
                 return Colors.HurtSolid;
             }
 
@@ -1191,79 +298,4 @@ public class HitboxRenderer : MonoBehaviour {
         return Colors.Undefined;
     }
 
-    public static void Setup() {
-#if v1_0 || v1_1
-        renderLayer = SpriteLayer.Top;
-#else
-        renderLayer = Map.Current != null ? SpriteLayer.ForegroundEffects : SpriteLayer.Top;
-#endif
-        Collider2D[] array = FindObjectsOfType<Collider2D>();
-        foreach (Collider2D collider2D in array) {
-            if (collider2D.gameObject.GetComponent<HitboxRenderer>() == null) {
-                collider2D.gameObject.AddComponent<HitboxRenderer>();
-            }
-        }
-
-        if (camera == null) {
-            camera = FindObjectOfType<AbstractCupheadGameCamera>();
-        }
-
-        if (blackScreen == null && ShopScene.Current == null && (Level.Current != null || Map.Current != null)) {
-            blackScreen = new GameObject().AddComponent<LineRenderer>();
-            blackScreen.gameObject.transform.SetParent(camera.gameObject.transform, worldPositionStays: false);
-            float num = 2000f / (Map.Current != null ? 100f : 1f);
-            Vector3[] array2 = new Vector3[2] {
-                new Vector3(0f - num, 0f, 0f),
-                new Vector3(num, 0f, 0f)
-            };
-            blackScreen.material = new Material(Shader.Find("Sprites/Default"));
-            blackScreen.positionCount = array2.Length;
-            blackScreen.SetPositions(array2);
-            Color black = Color.black;
-            black.a = 0.75f;
-            blackScreen.startColor = black;
-            blackScreen.endColor = black;
-            blackScreen.startWidth = num;
-            blackScreen.endWidth = num;
-            blackScreen.sortingLayerName = renderLayer.ToString();
-            blackScreen.sortingOrder = 10000;
-            blackScreen.material.renderQueue = 5000;
-            blackScreen.useWorldSpace = false;
-            blackScreen.loop = false;
-            blackScreen.enabled = obscureScreen && show;
-        }
-    }
-
-    private void OnEnable() {
-        if (updateOnEnable) {
-            updateColorOnce = true;
-            updateLinesOnce = true;
-        }
-    }
-
-    public void SetEnabled(bool enabled) {
-        if (DiagnosticsEnabled && setDiagnoses < 8) {
-            setDiagnoses++;
-            BepInEx.CupheadPracticeMod.Plugin.Log.LogInfo($"Savestate-HBX4 ['{name}'] SetEnabled({enabled}) was={this.enabled} goActive={gameObject.activeInHierarchy}");
-        }
-        // Post-restore arrays can hold destroyed line references; skipping them keeps the
-        // toggle and the enable passes from throwing.
-        SetLinesEnabled(boxCollidersLines, enabled);
-        SetLinesEnabled(circleCollidersLines, enabled);
-        SetLinesEnabled(edgeCollidersLines, enabled);
-        SetLinesEnabled(polygonCollidersLines, enabled);
-        this.enabled = enabled;
-    }
-
-    private static void SetLinesEnabled(LineRenderer[] lines, bool enabled) {
-        if ((object)lines == null) {
-            return;
-        }
-        for (int i = 0; i < lines.Length; i++) {
-            if ((object)lines[i] == null || (lines[i] != null && lines[i] == null)) {
-                continue;
-            }
-            lines[i].enabled = enabled;
-        }
-    }
 }
