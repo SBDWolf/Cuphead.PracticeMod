@@ -64,6 +64,7 @@ Press `F7` to open the in-game RNG menu built on uGUI.
 * **Pip and Dot** lets you choose the first attack and independent starting positions for diamond angle, direction and parry patterns. Bird attacks leave the diamond cycles unchanged. Each attack type has one recovery delay for the whole fight. Simple has a fixed diamond delay, and version 1.0 has no Simple controls for this fight.
 * **Djimmi the Great → Phase 4 → Puppet Shot Pattern** picks the first row in the puppet's firing cycle. For example, **3, 5** means three shots, an extra pause, then five shots. Identical rows can lead to different patterns on the next attack.
 * **Rumor Honeybottoms → Phase 1 → Police Bee Attack Delay** controls how long the guard moves before each bomb attack. Each plan step sets one movement duration in seconds. Turns and hit pauses can change where he stops.
+* **Dr. Kahl's Robot → Final Phase** has separate plans for **Gem Attack Duration** (8–12 seconds) and **Gem Attack Delay** (1–2 seconds) on Regular and Expert. The first delay starts when the first gem stops firing. The next gem's windup adds time to the visible gap.
 * RNG controls are available for the migrated boss pages; Glumstone The Giant, Esther Winchester, Mortimer Freeze, The Howling Aces, The Moonshine Mob and Chef Saltbaker are wired for the 1.3+ build only (DLC stages).
 
 ## Savestates

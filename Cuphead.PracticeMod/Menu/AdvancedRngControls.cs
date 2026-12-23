@@ -153,6 +153,8 @@ internal static class AdvancedRngControls {
         // Dr. Kahl's Robot
         Card(false, RobotHeadHeight);                       // Phase 2 - Head Height
         Card(false, RobotGemColor);                         // Final Phase - Gem Color
+        Card(false, RobotGemDuration);                      // Final Phase - Gem Attack Duration
+        Card(false, RobotGemDelay);                         // Final Phase - Gem Attack Delay
 
         // Sally Stage Play
         Card(false, SallyMainPattern);                      // Phase 1 - Overall Pattern

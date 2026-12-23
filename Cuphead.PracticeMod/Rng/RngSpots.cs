@@ -536,6 +536,8 @@ internal static class RngSpots {
     // Expert; both cycles are rolled once per fight and walked)
     public const string RobotHeadHeight = "Robot/HeliHead/Height";
     public const string RobotGemColor = "Robot/Inventor/GemColor";
+    public const string RobotGemDuration = "Robot/Inventor/GemDuration";
+    public const string RobotGemDelay = "Robot/Inventor/GemDelay";
 
     // Sally Stage Play (act 1 and phase 2 attack cycles, plus Sally's jump/teleport
     // cycles, are rolled once per fight and walked)
@@ -1493,7 +1495,7 @@ internal static class RngSpots {
         new RngSpot(
             BeePlatform, "Platforms", "Missing Platform", RngShape.Choice, true, false,
             mode => Fixed("0", "1", "2", "3"),
-            "Which platform (0 = leftmost) goes missing, one row at a time, starting with the first row that spawns after the initial filled-in set. Rows alternate between having 3 and 4 platforms, so the valid range alternates between 0-2 and 0-3. There are also rules very complicated rules that make some platforms not actually go missing. You can either build a sequence with the cyclers, or head to https://myekul.com/runner-resources/#rumorTool to generate a platform sequence through a UI to then paste into the textbox below."
+            "Which platform (0 = leftmost) goes missing, one row at a time, starting with the first row that spawns after the initial filled-in set. Rows alternate between having 3 and 4 platforms, so the valid range alternates between 0-2 and 0-3. There are also very complicated rules that make some platforms not actually go missing. You can either build a sequence with the cyclers, or head to https://myekul.com/runner-resources/#rumorTool to generate a platform sequence through a UI to then paste into the textbox below."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy, PasteSteps = true,
             // platform rows alternate between 3 and 4 platforms, starting with 3
             StepMaxIndex = e => e % 2 == 0 ? 2 : 3 }
@@ -1509,7 +1511,17 @@ internal static class RngSpots {
             RobotGemColor, "Final Phase", "Gem Color", RngShape.StartPool, true, false,
             mode => RobotGemOptions(mode),
             "The color of the first gem attack."
-        ) { Available = mode => mode != Level.Mode.Easy }
+        ) { Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(
+            RobotGemDuration, "Final Phase", "Gem Attack Duration", RngShape.Float, true,
+            mode => RobotGemTimerRange(mode, delay: false),
+            "How long each gem attack last for in seconds."
+        ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
+        new RngSpot(
+            RobotGemDelay, "Final Phase", "Gem Attack Delay", RngShape.Float, true,
+            mode => RobotGemTimerRange(mode, delay: true),
+            "The delay between gem attacks."
+        ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy }
     };
 
     public static readonly RngSpot[] SallyStagePlay = {
@@ -4289,6 +4301,16 @@ internal static class RngSpots {
         } catch (Exception) {
         }
         return new RngOption[0];
+    }
+
+    private static RngFloatRange RobotGemTimerRange(Level.Mode mode, bool delay) {
+        foreach (var state in RobotStatesFor(mode)) {
+            if (state.stateName != LevelProperties.Robot.States.Inventor) continue;
+            MinMax range = delay ? state.inventor.attackDelay : state.inventor.attackDuration;
+            return new RngFloatRange(range.min, range.max, 0.01f, (range.min + range.max) * 0.5f);
+        }
+        // Regular and Expert use the same bounds in all four versions.
+        return delay ? new RngFloatRange(1f, 2f, 0.01f, 1.5f) : new RngFloatRange(8f, 12f, 0.01f, 10f);
     }
 
     /// <summary>One option per entry of the gem color cycle ("Red" / "Blue").</summary>

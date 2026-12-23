@@ -1,5 +1,8 @@
 ﻿using BepInEx.CupheadPracticeMod.Rng;
 using HarmonyLib;
+using System;
+using MonoMod.Cil;
+using OpCodes = Mono.Cecil.Cil.OpCodes;
 
 namespace BepInEx.CupheadPracticeMod.Components.RNG;
 
@@ -9,6 +12,22 @@ namespace BepInEx.CupheadPracticeMod.Components.RNG;
 public class RobotPatternSelector : PluginComponent {
 
     private static Level.Mode Mode => Level.ScoringData.difficulty;
+
+    // Both colors roll a duration when firing starts and a delay when firing ends.
+    [HarmonyPatch(typeof(RobotLevelHelihead), "easeValues_cr", MethodType.Enumerator)]
+    [HarmonyILManipulator]
+    private static void GemTimingManipulator(ILContext il) {
+        ILCursor cursor = new(il);
+        HookGemTimer(cursor, "attackDuration", RngSpots.RobotGemDuration);
+        HookGemTimer(cursor, "attackDelay", RngSpots.RobotGemDelay);
+    }
+
+    private static void HookGemTimer(ILCursor cursor, string field, string spotId) {
+        cursor.GotoNext(MoveType.After,
+            i => i.OpCode == OpCodes.Ldfld && i.Operand.ToString().EndsWith("Inventor::" + field),
+            i => (i.OpCode == OpCodes.Call || i.OpCode == OpCodes.Callvirt) && i.Operand.ToString().Contains("MinMax::RandomFloat"));
+        cursor.EmitDelegate<Func<float, float>>(rolled => RngState.Float(spotId, Mode, rolled));
+    }
 
     // Both cycles are rolled once per fight when the head spawns, and consumed directly
     // (each read uses the index as-is; the walk advances it only after the attack/height
