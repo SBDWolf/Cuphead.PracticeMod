@@ -341,7 +341,7 @@ public class DebugInfo : PluginComponent {
             GUILayout.Label("Multiplayer?: " + PlayerManager.Multiplayer);
             GUILayout.Label("Coins count: " + pdCoins);
             GUILayout.Label("Percentage: " + pdPercentage + "%");
-            GUILayout.Label("Savegame slot: " + PlayerData.CurrentSaveFileIndex);
+            GUILayout.Label(PracticeSave.Active ? "Savegame slot: Practice" : "Savegame slot: " + PlayerData.CurrentSaveFileIndex);
             GUILayout.Label("Vsync mode: " + QualitySettings.vSyncCount);
             GUILayout.Label("Current scene: " + CurrentSceneName);
             GUILayout.EndVertical();

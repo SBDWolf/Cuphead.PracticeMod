@@ -1,4 +1,5 @@
-﻿using System;
+using System;
+using BepInEx.CupheadPracticeMod.Components;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -26,9 +27,7 @@ internal sealed class EquipmentPage {
         float gap = MenuTheme.EquipmentQuadrantGap;
         float quadrantWidth = (contentWidth - padding * 2f - gap) * 0.5f;
         float quadrantHeight = (height - padding * 2f - gap) * 0.5f;
-        PlayerData.PlayerLoadouts.PlayerLoadout loadout = PlayerData.Data != null
-            ? PlayerData.Data.Loadouts.GetPlayerLoadout(player)
-            : null;
+        var loadout = PracticeSave.EquipmentData?.Loadouts.GetPlayerLoadout(player);
 
         RectTransform weapon1 = CreateQuadrant("Weapon1", padding, padding,
             quadrantWidth, quadrantHeight, "Weapon 1");
@@ -197,34 +196,26 @@ internal sealed class EquipmentPage {
     }
 
     private void SetWeapon(bool primary, Weapon weapon) {
-        if (PlayerData.Data == null || !PlayerData.Initialized) {
-            return;
-        }
-        PlayerData.PlayerLoadouts.PlayerLoadout loadout = PlayerData.Data.Loadouts.GetPlayerLoadout(player);
-        if (primary) {
-            loadout.primaryWeapon = weapon;
-        } else {
-            loadout.secondaryWeapon = weapon;
-        }
-        PlayerData.SaveCurrentFile();
-        refresh();
+        EditLoadout(loadout => {
+            if (primary) loadout.primaryWeapon = weapon;
+            else loadout.secondaryWeapon = weapon;
+        });
     }
 
     private void SetSuper(Super super) {
-        if (PlayerData.Data == null || !PlayerData.Initialized) {
-            return;
-        }
-        PlayerData.Data.Loadouts.GetPlayerLoadout(player).super = super;
-        PlayerData.SaveCurrentFile();
-        refresh();
+        EditLoadout(loadout => loadout.super = super);
     }
 
     private void SetCharm(Charm charm) {
-        if (PlayerData.Data == null || !PlayerData.Initialized) {
-            return;
-        }
-        PlayerData.Data.Loadouts.GetPlayerLoadout(player).charm = charm;
-        PlayerData.SaveCurrentFile();
+        EditLoadout(loadout => loadout.charm = charm);
+    }
+
+    private void EditLoadout(Action<PlayerData.PlayerLoadouts.PlayerLoadout> edit) {
+        if (!PlayerData.Initialized) return;
+        var data = PracticeSave.EquipmentData;
+        if (data == null) return;
+        edit(data.Loadouts.GetPlayerLoadout(player));
+        PracticeSave.SaveEquipment();
         refresh();
     }
 

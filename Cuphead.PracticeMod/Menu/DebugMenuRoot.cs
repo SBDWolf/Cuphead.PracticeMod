@@ -725,9 +725,6 @@ public class DebugMenuRoot : PluginComponent {
             UnityEngine.Object.Destroy(StartScreenAudio.Instance.gameObject);
         }
         Level.ResetPreviousLevelInfo();
-#if v1_3
-        DLCManager.RefreshDLC();
-#endif
     }
 
     private void LoadStage(string stageId, Level.Mode mode, StageLoadOptions options) {
@@ -735,17 +732,24 @@ public class DebugMenuRoot : PluginComponent {
         if (!open || !StageCatalog.TryGet(stageId, out stage)) {
             return;
         }
+        bool practice = PracticeSave.AtSlotSelect;
         // The loader silently drops requests during a transition. Restore
         // scaled time first, and defer all changes to the current level.
         Close();
         if (SceneLoader.CurrentlyLoading) {
-            pendingStageLoad = () => StartStageLoad(stage, mode, options);
+            pendingStageLoad = () => StartStageLoad(stage, mode, options, practice);
             return;
         }
-        StartStageLoad(stage, mode, options);
+        StartStageLoad(stage, mode, options, practice);
     }
 
-    private static void StartStageLoad(StageDefinition stage, Level.Mode mode, StageLoadOptions options) {
+    private static void StartStageLoad(StageDefinition stage, Level.Mode mode, StageLoadOptions options, bool practice) {
+#if v1_3
+        DLCManager.RefreshDLC();
+#endif
+        if (practice) {
+            PracticeSave.Begin();
+        }
         string stageId = stage.Id;
         Level.Mode loadMode = stage.FixedMode ?? mode;
         bool sameScene = stage.GameLevel.HasValue && Level.Current != null &&
@@ -842,7 +846,9 @@ public class DebugMenuRoot : PluginComponent {
         } else if (globals) {
             footerHint.text = "F7 close - global settings save automatically to the BepInEx config";
         } else if (equipment) {
-            footerHint.text = "Equipment changes apply to the selected player and save to the current save file";
+            footerHint.text = PracticeSave.Active || PracticeSave.AtSlotSelect
+                ? "Practice equipment is remembered between sessions and kept separate from your save files"
+                : "Equipment changes apply to the selected player and save to the current save file";
         } else if (page != null && page.ShowsSpotCards) {
             footerHint.text = "Hover over the badge on each card to see how its randomness works.";
         } else {

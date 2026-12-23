@@ -1147,37 +1147,37 @@ internal static class RngSpots {
         new RngSpot(
             BaronessMiniboss1, "Phase 1", "Miniboss 1", RngShape.Choice, true, false,
             mode => BaronessMinibossOptions(mode),
-            "The first miniboss"
+            "The first miniboss."
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
         new RngSpot(
             BaronessMiniboss2, "Phase 1", "Miniboss 2", RngShape.Choice, true, false,
             mode => BaronessMinibossOptions(mode),
-            "The second miniboss"
+            "The second miniboss."
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
         new RngSpot(
             BaronessMiniboss3, "Phase 1", "Miniboss 3", RngShape.Choice, true, false,
             mode => BaronessMinibossOptions(mode),
-            "The third miniboss"
+            "The third miniboss."
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
         new RngSpot(
             BaronessWafflePath, "Phase 1", "Waffle Direction", RngShape.Choice, false, false,
             mode => Fixed("Up", "Down"),
-            "Whether the Waffle will start flying Up or Down after spawning"
+            "Whether the Waffle will start flying Up or Down after spawning."
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
         new RngSpot(
             BaronessWaffleSplitDelay, "Phase 1", "Waffle Split Delay", RngShape.Float, true,
             mode => BaronessWaffleSplitDelayRange(mode),
-            "The delay before the Waffle decides to split"
+            "The delay before the Waffle decides to split."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
         new RngSpot(
             BaronessWaffleSplitOrder, "Phase 1", "Waffle Split Order", RngShape.Choice, true, false,
             mode => Fixed("Diagonal First", "Straight First"),
-            "Whether the Waffle splits on its diagonal chunk or its cardinal ones first"
+            "Whether the Waffle splits on its diagonal chunk or its cardinal ones first."
         ) { PerEvent = true, OnlyFor = Level.Mode.Hard },
         new RngSpot(
             BaronessShotgunPattern, "Phase 1", "Shotgun Pop-Up Delay", RngShape.Choice, true, false,
             mode => BaronessShotgunPatternOptions(mode),
-            "The delay before Baroness will come out for the Shotgun attack"
+            "The delay before Baroness will come out for the Shotgun attack."
         ) { CompoundWith = BaronessShotgunStart, Badge = RngBadgeKind.Order,
             CompoundStartOptions = (mode, patternIndex) => BaronessShotgunStartOptions(mode, patternIndex),
             CompoundPrimaryLabel = "Pattern", CompoundSecondaryLabel = "Start at" },
@@ -1375,17 +1375,17 @@ internal static class RngSpots {
         new RngSpot(
             ClownBumperDelay, "Phase 1", "Bumper Dash Delay", RngShape.StartPool, true, false,
             mode => ClownBumperDelayOptions(mode),
-            "The delay before the bumper car's next dash, tagged in beats; the car rolls where this delay cycle begins once per fight and then walks it dash by dash."
+            "The delay before Beppi dashes across the screen. This is marked in terms of the number of scoots. A '+' or a '++' indicates that the next scoot is starting, but not finishing (with '++' lasting longer than '+')."
         ),
         new RngSpot(
             ClownBumperCarDriftDirection, "Phase 1", "Bumper Car Drift Direction", RngShape.StartPool, true, false,
             mode => ClownDriftOptions(mode),
-            "The way the car drifts between dashes. Rolled once per fight and then walked; the drift direction inverts every time the car dashes, because it ends up facing the other way."
+            "The direction the car drifts between dashes."
         ),
         new RngSpot(
             ClownDuckTypePatternString, "Phase 1", "Duck Type Pattern", RngShape.Choice, true, false,
             mode => ClownDuckPatternOptions(mode),
-            "The duck type sequence the bumper car phase spawns (R = regular, B = bomb, P = pink parryable); the game picks one of these rows per fight, and the start below chooses where it begins."
+            "The duck type."
         ) { CompoundWith = ClownDuckTypePattern, Badge = RngBadgeKind.Order,
             CompoundStartOptions = (mode, patternIndex) => ClownDuckStartOptions(mode, patternIndex),
             CompoundPrimaryLabel = "Pattern", CompoundSecondaryLabel = "Start at",
@@ -1395,8 +1395,8 @@ internal static class RngSpots {
             mode => ClownDuckTypeOptions(mode),
             null
         ) { CompoundSecondary = true, UiEasy = RngUi.Radio },
-        DogSetSpot(ClownDogSpawnSet, ClownDogSpawnPosition, "Dog Spawn Pattern", "Starting location",
-            "Each row shows the pipes that release dogs together. The pattern repeats in order."),
+        DogSetSpot(ClownDogSpawnSet, ClownDogSpawnPosition, "Dog Balloons Spawn Pattern", "Starting location",
+            "The pipe(s) that dog balloons come out from."),
         new RngSpot(ClownDogSpawnPosition, "Phase 2", "Dog Spawn Position", RngShape.Choice, true, false,
             mode => new RngOption[0], null) { CompoundSecondary = true },
         DogSetSpot(ClownDogDelaySet, ClownDogDelay, "Dog Delay Pattern", "First delay", DogDelayHint),
@@ -1408,12 +1408,12 @@ internal static class RngSpots {
         new RngSpot(
             ClownHorseType, "Phase 3", "Horse Type", RngShape.StartPool, true, false,
             mode => ClownHorseTypeOptions(mode),
-            "The carousel horse's attack cycle (green horses throw horseshoes in waves, yellow ones drop them from above). The cycle start is rolled once when the horse appears and then walked attack by attack."
+            "The horse type."
         ),
         new RngSpot(
             ClownHorseSide, "Phase 3", "Horse Side", RngShape.Choice, true, false,
             mode => Fixed("Left", "Right"),
-            "The side the carousel horse enters from, re-rolled on every attack."
+            "The side the horse appears at."
         ) { PerEvent = true },
         CoasterDelaySpot("Phase 3", LevelProperties.Clown.States.CarouselHorse, true),
         CoasterDelaySpot("Phase 3", LevelProperties.Clown.States.CarouselHorse, false),
@@ -1425,47 +1425,47 @@ internal static class RngSpots {
         new RngSpot(
             DragonMainPattern, "Phase 1", "Overall Pattern", RngShape.StartPool, true, true,
             mode => DragonTailCycleOptions(mode, LevelProperties.Dragon.States.Main, 0),
-            "Which attack the dragon's fixed cycle begins with; it then repeats the cycle in order. Simple and Regular only ever roll the first entry here."
+            "The Phase 1 pattern."
         ),
         new RngSpot(
             DragonMainPeashot, "Phase 1", "Peashot Pattern", RngShape.Choice, true, false,
             mode => DragonPeashotOptions(mode, LevelProperties.Dragon.States.Main, 0),
-            "The zinger volley for one peashot attack, re-rolled per attack (P = a burst of zingers, numbers = waits between them)."
+            "The pattern for the peashot attack. A 'P' means a burst of rings, while a number means the delay between them."
         ) { PerEvent = true },
         new RngSpot(
             DragonMainMeteor, "Phase 1", "Meteor Pattern", RngShape.Choice, true, false,
             mode => DragonMeteorOptions(mode, LevelProperties.Dragon.States.Main, 0),
-            "The meteor directions for one meteor attack, re-rolled per attack (U = up, D = down, B = both sides; a comma between letters makes an extra up meteor fall - a vanilla quirk). The game's list repeats rows, so some sequences are more likely than others."
+            "The pattern for the meteor attack."
         ) { PerEvent = true, Available = mode => DragonCycleHas(mode, LevelProperties.Dragon.States.Main, 0, LevelProperties.Dragon.Pattern.Meteor) },
         new RngSpot(
             DragonGeneric1Pattern, "Phase 2", "Overall Pattern", RngShape.StartPool, true, true,
             mode => DragonTailCycleOptions(mode, LevelProperties.Dragon.States.Generic, 0),
-            "Which attack this phase's fixed cycle begins with; it then repeats the cycle in order."
+            "The Phase 2 pattern."
         ),
         new RngSpot(
             DragonGeneric1Peashot, "Phase 2", "Peashot Pattern", RngShape.Choice, true, false,
             mode => DragonPeashotOptions(mode, LevelProperties.Dragon.States.Generic, 0),
-            "The zinger volley for one peashot attack, re-rolled per attack (P = a burst of zingers, numbers = waits between them)."
+            "The pattern for the peashot attack. A 'P' means a burst of rings, while a number means the delay between them."
         ) { PerEvent = true, Available = mode => DragonCycleHas(mode, LevelProperties.Dragon.States.Generic, 0, LevelProperties.Dragon.Pattern.Peashot) },
         new RngSpot(
             DragonGeneric1Meteor, "Phase 2", "Meteor Pattern", RngShape.Choice, true, false,
             mode => DragonMeteorOptions(mode, LevelProperties.Dragon.States.Generic, 0),
-            "The meteor directions for one meteor attack, re-rolled per attack (U = up, D = down, B = both sides). The game's list repeats rows, so some sequences are more likely than others."
+            "The pattern for the meteor attack."
         ) { PerEvent = true },
         new RngSpot(
             DragonGeneric2Pattern, "Phase 3", "Overall Pattern", RngShape.StartPool, false, true,
             mode => DragonTailCycleOptions(mode, LevelProperties.Dragon.States.Generic, 1),
-            "Which attack this phase's fixed cycle begins with; it then repeats the cycle in order."
+            "The Phase 3 pattern."
         ) { OnlyFor = Level.Mode.Normal },
         new RngSpot(
             DragonGeneric2Peashot, "Phase 3", "Peashot Pattern", RngShape.Choice, false, false,
             mode => DragonPeashotOptions(mode, LevelProperties.Dragon.States.Generic, 1),
-            "The zinger volley for one peashot attack, re-rolled per attack (P = a burst of zingers, numbers = waits between them)."
+            "The pattern for the peashot attack. A 'P' means a burst of rings, while a number means the delay between them."
         ) { PerEvent = true, OnlyFor = Level.Mode.Normal },
         new RngSpot(
             DragonGeneric2Meteor, "Phase 3", "Meteor Pattern", RngShape.Choice, false, false,
             mode => DragonMeteorOptions(mode, LevelProperties.Dragon.States.Generic, 1),
-            "The meteor directions for one meteor attack, re-rolled per attack (U = up, D = down, B = both sides)."
+            "The pattern for the meteor attack."
         ) { PerEvent = true, OnlyFor = Level.Mode.Normal }
     };
 
@@ -1473,27 +1473,27 @@ internal static class RngSpots {
         new RngSpot(
             BeeGuardAttackDelay, "Phase 1", "Police Bee Attack Delay", RngShape.Float, true,
             BeeGuardAttackRange,
-            "Movement time in seconds before each bomb attack. Turns and hit pauses can affect the stopping position."
+            "The delay before the police bee's attack."
         ) { PerEvent = true },
         new RngSpot(
             BeeGenericPattern, "Phase 2", "Overall Pattern", RngShape.StartPool, true, true,
             mode => BeeCycleOptions(mode),
-            "Which attack the queen's fixed cycle begins with; it then repeats the cycle in order."
+            "The phase 2 pattern."
         ),
         new RngSpot(
             BeeOrbsDirection, "Phase 2", "Orbs Direction", RngShape.Choice, true, false,
             mode => Fixed("Left", "Right"),
-            "The side the orb-spitting bee enters from, re-rolled on every orb attack."
+            "The side that Rumor comes from on the Orbs attack."
         ) { PerEvent = true },
         new RngSpot(
             BeeTrianglesDirection, "Phase 2", "Triangles Direction", RngShape.Choice, true, false,
             mode => Fixed("Left", "Right"),
-            "The side the triangle spell enters from, re-rolled on every triangle attack."
+            "The side that Rumor comes from on the Triangles attack."
         ) { PerEvent = true },
         new RngSpot(
             BeePlatform, "Platforms", "Missing Platform", RngShape.Choice, true, false,
             mode => Fixed("0", "1", "2", "3"),
-            "Which platform (0 = leftmost) goes missing, one row at a time, starting with the first row you see at the bottom of the climb. Rows alternate between 3 and 4 platforms, so the valid range alternates between 0-2 and 0-3, and the game's own rules can leave a row intact when the same edge would go missing twice in a row. Paste your rows below (one number per line, bottom-up) and press Fill to replace the whole sequence with them."
+            "Which platform (0 = leftmost) goes missing, one row at a time, starting with the first row that spawns after the initial filled-in set. Rows alternate between having 3 and 4 platforms, so the valid range alternates between 0-2 and 0-3. There are also rules very complicated rules that make some platforms not actually go missing. You can either build a sequence with the cyclers, or head to https://myekul.com/runner-resources/#rumorTool to generate a platform sequence through a UI to then paste into the textbox below."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy, PasteSteps = true,
             // platform rows alternate between 3 and 4 platforms, starting with 3
             StepMaxIndex = e => e % 2 == 0 ? 2 : 3 }
@@ -1503,12 +1503,12 @@ internal static class RngSpots {
         new RngSpot(
             RobotHeadHeight, "Phase 2", "Head Height", RngShape.StartPool, true, false,
             mode => RobotHeightOptions(mode),
-            "The height the flying head re-enters the screen at, starting with its first pass; it then walks the heights in order on every further pass."
+            "The height the flying head re-enters the screen at."
         ) { Available = mode => mode != Level.Mode.Easy },
         new RngSpot(
             RobotGemColor, "Final Phase", "Gem Color", RngShape.StartPool, true, false,
             mode => RobotGemOptions(mode),
-            "The color of the first gem attack; the gems then alternate according to the game's cycle."
+            "The color of the first gem attack."
         ) { Available = mode => mode != Level.Mode.Easy }
     };
 
@@ -3857,8 +3857,8 @@ internal static class RngSpots {
             initial ? "Coaster Initial Delay" : "Coaster Repeat Delay", RngShape.Float, true,
             mode => CoasterDelayRange(mode, phase, initial),
             initial
-                ? "Seconds before this phase's first train starts in the background. Any previous train and the final phase's intro must finish first."
-                : "Seconds from a train leaving the foreground until the next train starts in the background.") {
+                ? "The delay before the first train for this phase appears in the background. Any previous train and the final phase's intro must finish first."
+                : "The delay between a train leaving the foreground and the next train appearing in the background.") {
             PerEvent = true, OncePerFight = initial,
             Badge = initial ? RngBadgeKind.Once : RngBadgeKind.PerAttack,
             Available = mode => CoasterDelayRange(mode, phase, initial).Max > 0f
@@ -3878,8 +3878,8 @@ internal static class RngSpots {
         return default(RngFloatRange);
     }
 
-    private const string DogDelayHint = "Delay in seconds after each group of dogs. The first delay follows the first spawn.";
-    private const string DogTypeHint = "The cycle advances once per dog, from left to right in the listed pipe order. Pink dogs can be parried.";
+    private const string DogDelayHint = "The delay in seconds after each dog balloon(s) spawn.";
+    private const string DogTypeHint = "The dog balloon type.";
 
     private static RngSpot DogSetSpot(string setId, string startId, string title, string startLabel, string hint) {
         return new RngSpot(setId, "Phase 2", title, RngShape.Choice, true, false, mode => {
