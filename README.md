@@ -12,6 +12,7 @@ and benefits from the built-in config manager it is easy to change hotkeys and s
 * Level Selector
 * Quick Retry
 * Info HUD
+  * **Lobber EX multiplier display** (Left Ctrl + J, off at launch, rebindable in F7 → Controls) counts explosions separately for each EX shot, receiver, and physics tick. Meter-only hits (yellow or dark yellow outlines) show no multiplier. Lingering explosions can score again on a replacement sprite. Each count rises from the impact and fades out.
 * Show Hitboxes (Left Ctrl + H, off by default)
   * Outlines show the colliders active when the frame is drawn. Physics can run zero or several times between frames. A projectile can disappear on the frame it hits you, or visibly overlap you before the next collision check.
   * **Hitbox Info** (Left Ctrl + G, off by default, rebindable in F7 → Controls) toggles receiver IDs, current HP, and white symbols together. **▲** means contact damage, **+** means a hittable target, **=** means meter-only hits, and **◆** means parryable.

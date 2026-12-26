@@ -423,10 +423,12 @@ public class DebugInfo : PluginComponent {
     }
 
     internal static void RecordLobberExplosion(WeaponArcProjectileExplosion explosion, WeaponBouncerProjectile projectile) {
+        int id = projectile.GetInstanceID();
+        // Track every blast before the timing tool deduplicates shots.
+        LobberHitIndicators.Track(explosion, id);
         if (!QuadStage) {
             return;
         }
-        int id = projectile.GetInstanceID();
         // Multiple contacts can produce explosions from the same EX. Deduplicate
         // before consuming the firing order or rotating either timing slot.
         if (firstBlast.ProjectileId == id || secondBlast.ProjectileId == id) {

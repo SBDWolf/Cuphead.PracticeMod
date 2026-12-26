@@ -53,6 +53,11 @@ internal static class MenuTheme {
     public const float PlayerCenterRadius = 4f; // In level units
     public const float PlayerCenterBorder = 1.5f;
     public const int ReceiverTagFontSize = 22; // At 1080p
+    public const int LobberHitFontSize = 38; // At 1080p
+    public const float LobberHitRise = 64f; // Pixels over the full fade at 1080p
+    public static readonly Color LobberHitText = ColorUtils.HexToColor("ffff42");
+    public static readonly Color LobberHitOutline = Color.black;
+    public const float LobberHitOutlineWidth = 3.5f;
     public const float HitboxSymbolScale = 1.4f; // Scales the white symbols, spacing and backing together.
     public static readonly Color ReceiverTagText = Color.white;
     public static readonly Color HealthTagText = new Color(0.65f, 1f, 0.90f);

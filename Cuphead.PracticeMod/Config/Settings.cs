@@ -12,6 +12,7 @@ public class Settings : PluginComponent {
     public static ConfigEntry<KeyboardShortcut> PlatformHitboxes;
     public static ConfigEntry<KeyboardShortcut> HighlightingHitboxes;
     public static ConfigEntry<KeyboardShortcut> HitboxInfo;
+    public static ConfigEntry<KeyboardShortcut> ToggleLobberMultiplier;
 
     public static ConfigEntry<bool> MuteInBackground;
     public static ConfigEntry<bool> RunInBackground;
@@ -96,6 +97,8 @@ public class Settings : PluginComponent {
         HighlightingHitboxes = config.Bind("Hitbox", "Highlighting Hitboxes", new KeyboardShortcut(KeyCode.B, KeyCode.LeftControl), --order, browsable: false);
         // Keep the original Ctrl+G config key so custom bindings survive the merge.
         HitboxInfo = config.Bind("Hitbox", "Damage Receiver Groups", new KeyboardShortcut(KeyCode.G, KeyCode.LeftControl), --order, browsable: false);
+        // Keep the original binding key so existing custom shortcuts survive the display rename.
+        ToggleLobberMultiplier = config.Bind("Hitbox", "Toggle Lobber EX Hit Counts", new KeyboardShortcut(KeyCode.J, KeyCode.LeftControl), --order, browsable: false);
 
         MuteInBackground = config.Bind("Misc", "Mute In Background", false, --order, browsable: false);
         RunInBackground = config.Bind("Misc", "Run In Background", false, --order, browsable: false);
