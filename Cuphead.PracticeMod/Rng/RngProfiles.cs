@@ -759,7 +759,7 @@ internal static class RngProfiles {
             perfect.GetOrCreateSpot(robotGemColor.Key(Level.Mode.Normal)).Pool.Add(new RngPoolEntry(0, 1f));
         }
 
-        // Ported from the old Sally Stage Play preset: act 1 opens with the kiss, Sally's
+        // Ported from the old Sally StagePlay preset: act 1 opens with the kiss, Sally's
         // first jump is a dive kick and her first teleport lands at center.
         RngSpot sallyPattern = RngSpots.FindForMode(RngSpots.SallyMainPattern, Level.Mode.Normal);
         RngSpot sallyJumpType = RngSpots.FindForMode(RngSpots.SallyJumpType, Level.Mode.Normal);

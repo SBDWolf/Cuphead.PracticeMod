@@ -539,7 +539,7 @@ internal static class RngSpots {
     public const string RobotGemDuration = "Robot/Inventor/GemDuration";
     public const string RobotGemDelay = "Robot/Inventor/GemDelay";
 
-    // Sally Stage Play (act 1 and phase 2 attack cycles, plus Sally's jump/teleport
+    // Sally StagePlay (act 1 and phase 2 attack cycles, plus Sally's jump/teleport
     // cycles, are rolled once per fight and walked)
     public const string SallyMainPattern = "SallyStagePlay/Main/Pattern";
     public const string SallyJumpType = "SallyStagePlay/Main/JumpType";
@@ -1528,37 +1528,37 @@ internal static class RngSpots {
         new RngSpot(
             SallyMainPattern, "Phase 1", "Overall Pattern", RngShape.StartPool, true, true,
             mode => SallyCycleOptions(mode),
-            "Which attack Sally's fixed cycle begins with; it then repeats the cycle in order."
+            "The phase 1 pattern. A \"Jump\" entry can repeat a random number of times, see the \"Jump Count\" option."
         ),
         new RngSpot(
             SallyJumpType, "Phase 1", "Jump Type", RngShape.StartPool, true, true,
             mode => SallyJumpTypeOptions(mode),
-            "The jump type of Sally's first jump (dive kick or double jump); she then walks the type cycle with every further jump. Phase 2 uses a different list that isn't random at all."
+            "The type of Sally's jump. Phase 2 uses a different list that isn't random at all."
         ),
         new RngSpot(
             SallyJumpCount, "Phase 1", "Jump Count", RngShape.StartPool, true, true,
             mode => SallyJumpCountOptions(mode),
-            "How many jumps Sally's first volley lasts; she then walks the count cycle with every further volley. This list continues off into phase 2."
+            "How many times Sally will jump per \"Jump\" pattern. This list continues off into phase 2."
         ),
         new RngSpot(
             SallyTeleportOffset, "Phase 1", "Teleport Offset", RngShape.StartPool, true, false,
             mode => SallyTeleportOptions(mode),
-            "How far Sally's first teleport lands from center screen; she then walks the offset cycle with every further teleport."
+            "How far away from the player Sally will land back on screen after a teleport."
         ),
         new RngSpot(
             SallyPhase2Pattern, "Phase 2", "Overall Pattern", RngShape.StartPool, true, true,
             mode => SallyPhase2PatternOptions(mode),
-            "Which attack Sally begins phase 2 with; the game then advances through her phase-2 pattern cycle. Window attackers are independent and are not part of this cycle."
+            "The phase 2 pattern."
         ),
         new RngSpot(
-            SallyAngelPattern, "Phase 3", "Angel Pattern", RngShape.Choice, true, false,
+            SallyAngelPattern, "Phase 3", "Overall Pattern", RngShape.Choice, true, false,
             mode => SallyAngelPatternOptions(mode),
-            "One attack pattern is chosen when phase 3 starts and then walked in order. The start list only allows Meteor entries because the game advances to the next Meteor before the first attack. M = Meteor, L = Lightning, T = Big Wave."
+            "The Phase 3 pattern. It can only start from Meteor because the game randomly chooses an entry in the list and then advances to the next Meteor before the first attack."
         ) { CompoundWith = SallyAngelStart, Badge = RngBadgeKind.Order, Available = mode => mode != Level.Mode.Easy,
             CompoundStartOptions = (mode, patternIndex) => SallyAngelStartOptions(mode, patternIndex),
             CompoundPrimaryLabel = "Pattern", CompoundSecondaryLabel = "Start at" },
         new RngSpot(
-            SallyAngelStart, "Phase 3", "Angel Pattern Start", RngShape.Choice, true, false,
+            SallyAngelStart, "Phase 3", "Overall Pattern Start", RngShape.Choice, true, false,
             mode => new RngOption[0],
             null
         ) { CompoundSecondary = true, Available = mode => mode != Level.Mode.Easy }
@@ -1568,32 +1568,32 @@ internal static class RngSpots {
         new RngSpot(
             MouseMainPattern, "Phase 1", "Overall Pattern", RngShape.StartPool, true, true,
             mode => MouseCycleOptions(mode),
-            "The position in the can's attack cycle to open on, labelled by the attack that position plays; the attacks then follow the cycle in order. The game skips Dash entries until the first real attack has run, so the Dash rows can never be the opening attack."
+            "The phase 1 pattern. It cannot start from Dash because the game randomly chooses an entry in the list and then advances to the next non-Dash one before the first attack."
         ) { Badge = RngBadgeKind.Restricted },
         new RngSpot(
             MouseCherryBomb, "Phase 1", "Cherry Bomb Pattern", RngShape.Choice, true, false,
             mode => MouseCherryBombOptions(mode),
-            "The cherry bomb volley for one cherry bomb attack, re-rolled per attack (the numbers are how many cherries drop per drop)."
+            "The cherry bomb pattern. A dash in-between numbers represents a pause between cherry bombs."
         ) { PerEvent = true },
         new RngSpot(
             MouseCatapult, "Phase 1", "Catapult Pattern", RngShape.Choice, true, false,
             mode => MouseCatapultOptions(mode),
-            "What the catapult flings, one item per shot, re-rolled per volley."
+            "The objects flung from the catapult, from top to bottom. 'C' = Coin, 'G' = Parry, 'P' = Bottle Cap, 'N' = Nut, 'B' = Bolt"
         ) { PerEvent = true },
         new RngSpot(
             MouseMoveMaxX, "Phase 1", "Move Max X", RngShape.Float, true,
             mode => MouseMoveRange(mode),
-            "How far left of center the can can wander on a pass, re-rolled per pass."
+            "How far to the left Werner can travel in phase 1."
         ) { PerEvent = true },
         new RngSpot(
             MouseBrokenMoveMaxX, "Phase 2", "Move Max X", RngShape.Float, true,
             mode => MouseBrokenMoveRange(mode),
-            "How far the broken can wanders on a pass, re-rolled per pass."
+            "How far Werner scoots in phase 2."
         ) { PerEvent = true },
         new RngSpot(
             MouseBottlecapPattern, "Phase 2", "Bottlecap Pattern", RngShape.Choice, true, false,
             mode => SetOptions(MouseBottlecapRows(mode).Length),
-            "Both walls follow the same repeating order. Choose the first bottlecap on each wall independently. A full wall attack pauses that side's cycle."
+            "The bottle cap that swings forward. There are two independent patterns, one for each side of the room. Both walls use the same pattern list, but can start at different locations. A full wall attack pauses that side's cycle."
         ) { Available = mode => mode != Level.Mode.Easy, Badge = RngBadgeKind.Order,
             CompoundWith = MouseBottlecapLeft, CompoundSecondStart = MouseBottlecapRight,
             CompoundStartOptions = MouseBottlecapStarts, CompoundPrimaryLabel = "Pattern",
@@ -1606,23 +1606,23 @@ internal static class RngSpots {
         ) { CompoundSecondary = true, Available = mode => mode != Level.Mode.Easy },
         new RngSpot(MouseFullWallDelay, "Phase 2", "Full Wall Attack Delay", RngShape.Float, true,
             MouseFullWallRange,
-            "Seconds from both walls resuming their patterns until the game picks the player's side. That wall waits for its moving bottlecaps to finish before attacking."
+            "The delay before the full wall attack. This attack happens on the side the player is on. The wall attack will wait for its moving bottlecaps to finish before attacking."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
         new RngSpot(MouseCatPattern, "Phase 3", "Overall Pattern", RngShape.StartPool, true, true,
             mode => NamedOptions(Array.ConvertAll(MouseCatState(mode)?.patterns ?? new LevelProperties.Mouse.Pattern[0], MousePatternLabel)),
-            "Choose where the cat's attack cycle begins. The cat skips Ghosts if no ghosts need to respawn."
+            "The phase 3 pattern. Ghosts is skipped if no ghosts need to respawn."
         ) { Available = mode => mode != Level.Mode.Easy },
         new RngSpot(MouseGhostSpawnOrder, "Phase 3", "Ghost Spawn Order", RngShape.Choice, true, false,
             MouseGhostOrderOptions,
-            "One order per summon. Only missing ghosts spawn. " + MouseGhostLegend
+            "The order in which ghosts will spawn. Only missing ghosts spawn." + MouseGhostLegend
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
         new RngSpot(MouseGhostSpawnHeight, "Phase 3", "Ghost Spawn Height", RngShape.Float, true,
             mode => new RngFloatRange(-35f, 35f, 1f, 0f),
-            "Vertical offset for each ghost that actually spawns, in spawn order. Negative values move it down and positive values move it up."
+            "The vertical offset for each ghost spawn, in spawn order. Negative values move it down and positive values move it up."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
         new RngSpot(MouseGhostAttackOrder, "Phase 3", "Ghost Attack Order", RngShape.Choice, true, false,
             MouseGhostOrderOptions,
-            "One order per firing round. Unavailable ghosts are skipped. Every attack is pink on Regular and every second attack is pink on Expert. " + MouseGhostLegend
+            "The oder in which ghosts attack. Unavailable ghosts are skipped. Every attack is pink on Regular and every second attack is pink on Expert." + MouseGhostLegend
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
         new RngSpot(MouseGhostAttackDelay, "Phase 3", "Ghost Attack Delay", RngShape.Float, true,
             mode => {
@@ -1630,11 +1630,11 @@ internal static class RngSpots {
                 if (delay == null) return default(RngFloatRange);
                 return new RngFloatRange(delay.min, delay.max, 0.01f, (delay.min + delay.max) / 2f);
             },
-            "Seconds to wait after each ghost finishes attacking before checking the next ghost."
+            "The delay between each ghost attack. The first attack uses a fixed delay."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
         new RngSpot(MouseTilePattern, "Phase 3", "Falling Tile Pattern", RngShape.StartPool, true, true,
             MouseTileOptions,
-            "Direction of the first wave of falling tiles. The direction alternates with each paw swipe, regardless of which paw attacks."
+            "The direction of the falling tiles. The direction alternates with each paw swipe."
         ) { Available = mode => mode != Level.Mode.Easy }
     };
 
@@ -2649,7 +2649,7 @@ internal static class RngSpots {
         { "Dragon", "Grim Matchstick" },
         { "Bee", "Rumor Honeybottoms" },
         { "Robot", "Dr. Kahl's Robot" },
-        { "SallyStagePlay", "Sally Stage Play" },
+        { "SallyStagePlay", "Sally StagePlay" },
         { "Mouse", "Werner Werman" },
         { "Pirate", "Captain Brineybeard" },
         { "FlyingMermaid", "Cala Maria" },
@@ -4332,7 +4332,7 @@ internal static class RngSpots {
     }
 
     // ------------------------------------------------------------------
-    // Sally Stage Play option enumeration. The per-difficulty state data
+    // Sally StagePlay option enumeration. The per-difficulty state data
     // comes from LevelProperties.SallyStagePlay.GetMode(mode); Main and
     // House hold the act 1 and phase 2 attack cycles.
     // ------------------------------------------------------------------

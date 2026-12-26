@@ -31,6 +31,11 @@ public class DebugInfo : PluginComponent {
     // Value types keep the two independent measurements in DebugInfo's savestate statics.
     private static QuadBlast firstBlast;
     private static QuadBlast secondBlast;
+    // Raw timeline damage counts the full hit that kills a phase's local health pool, so
+    // overkill inflates damage against the later pools. This display-only correction is
+    // kept in DebugInfo statics so savestates restore it with the timeline.
+    private static Level.Timeline poolDamageTimeline;
+    private static float poolDamageOverkill;
     public static float levelRealTime;
     public static float levelInGameTime;
     public static float levelRealTimeKingDice;
@@ -58,7 +63,25 @@ public class DebugInfo : PluginComponent {
             shotNumber = 0;
             lobberShots.Clear();
             firstBlast = secondBlast = default;
+            poolDamageTimeline = null;
+            poolDamageOverkill = 0f;
         });
+    }
+
+    internal static void AddTimelinePoolOverkill(Level.Timeline timeline, float amount) {
+        if (!ReferenceEquals(poolDamageTimeline, timeline)) {
+            poolDamageTimeline = timeline;
+            poolDamageOverkill = 0f;
+        }
+        poolDamageOverkill += amount;
+    }
+
+    private static float CorrectedTimelineDamage(Level.Timeline timeline) {
+        if (!ReferenceEquals(poolDamageTimeline, timeline)) {
+            return timeline.damage;
+        }
+        float corrected = timeline.damage - poolDamageOverkill;
+        return corrected < 0f ? 0f : corrected;
     }
 
     private void Init() {
@@ -144,13 +167,16 @@ public class DebugInfo : PluginComponent {
                 GUISetDefElements();
                 float num = 200f;
                 float num2 = 40f;
-                float num3 = CurrentLevel.timeline.health - CurrentLevel.timeline.damage;
+                float num3 = CurrentLevel.timeline.health - CorrectedTimelineDamage(CurrentLevel.timeline);
+                if (num3 < 0f) {
+                    num3 = 0f;
+                }
                 float num4 = num * (num3 / CurrentLevel.timeline.health);
                 GUI.skin.label.alignment = TextAnchor.MiddleLeft;
                 GUI.Label(GameAreaRect(10f, 10f, 100f, 40f), "<size=" + ScaledFontSize(30).ToString() + "><b>BOSS:</b></size>");
                 DrawRect(GameAreaRect(109f, 9f, num + 2f, num2 + 2f), Color.gray);
                 DrawRect(GameAreaRect(110f, 10f, num, num2), Color.black);
-                if (CurrentLevel.timeline.damage < CurrentLevel.timeline.health) {
+                if (num3 > 0f) {
                     DrawRect(GameAreaRect(110f, 10f, num4, num2), Color.red);
                 }
 

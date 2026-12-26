@@ -53,6 +53,16 @@ internal readonly struct HitboxHealth {
         return new HitboxHealth(current, max);
     }
 
+    internal static float? RawLocalHealth(object actor) {
+        if (!(actor is UnityEngine.Component obj) || obj == null) return null;
+        return Reader(actor.GetType()).RawLocal?.Invoke(actor);
+    }
+
+    internal static float? RawSharedHealth(object actor) {
+        if (!(actor is UnityEngine.Component obj) || obj == null) return null;
+        return Reader(actor.GetType()).RawShared?.Invoke(actor);
+    }
+
     internal static HitboxHealth? Read(object actor) {
         if (!(actor is UnityEngine.Component obj) || obj == null) return null;
         // These respond to shots without spending any health.
@@ -99,6 +109,8 @@ internal readonly struct HitboxHealth {
     private sealed class HealthReader {
         internal Func<object, HitboxHealth?> Local;
         internal Func<object, HitboxHealth?> Shared;
+        internal Func<object, float?> RawLocal;
+        internal Func<object, float?> RawShared;
     }
 
     private static HealthReader Reader(Type type) {
@@ -120,11 +132,13 @@ internal readonly struct HitboxHealth {
                 var field = t.GetField(name, flags);
                 if (field?.FieldType == typeof(float)) {
                     var get = AccessTools.FieldRefAccess<object, float>(field);
+                    reader.RawLocal = actor => get(actor);
                     reader.Local = actor => Local(actor, get(actor));
                     return reader;
                 }
                 var property = t.GetProperty(name, flags);
                 if (property?.PropertyType == typeof(float)) {
+                    reader.RawLocal = actor => (float)property.GetValue(actor, null);
                     reader.Local = actor => Local(actor, (float)property.GetValue(actor, null));
                     return reader;
                 }
@@ -135,8 +149,13 @@ internal readonly struct HitboxHealth {
             var hp = pool?.GetProperty("CurrentHealth", BindingFlags.Instance | BindingFlags.Public);
             var total = pool?.GetField("TotalHealth", BindingFlags.Instance | BindingFlags.Public);
             if (hp?.PropertyType != typeof(float) || total?.FieldType != typeof(float)) continue;
+            Func<object, object> dataGetter = actor => group != null ? group.GetValue(actor, null) : groupField.GetValue(actor);
+            reader.RawShared = actor => {
+                object data = dataGetter(actor);
+                return data == null ? (float?)null : (float)hp.GetValue(data, null);
+            };
             reader.Shared = actor => {
-                object data = group != null ? group.GetValue(actor, null) : groupField.GetValue(actor);
+                object data = dataGetter(actor);
                 if (data == null) return null;
                 return new HitboxHealth((float)hp.GetValue(data, null), (float)total.GetValue(data));
             };

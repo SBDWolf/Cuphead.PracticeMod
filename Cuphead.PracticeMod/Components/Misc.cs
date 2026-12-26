@@ -29,6 +29,14 @@ public class Misc : PluginComponent {
     private static readonly FieldInfo SceneLoaderDoneLoadingField = AccessTools.Field(typeof(SceneLoader), "doneLoadingSceneAsync");
     private static readonly FieldInfo CupheadDidFullInitField = AccessTools.Field(typeof(Cuphead), "didFullInit");
     private static readonly MethodInfo DialoguerResetMethod = AccessTools.Method(typeof(DialoguerDialogueManager), "reset");
+    private struct PoolHealthSnapshot {
+        public UnityEngine.Component Actor;
+        public float Health;
+        public float? SharedHealth;
+    }
+    private static readonly List<PoolHealthSnapshot> DamagePoolSnapshots = new();
+    private static Level.Timeline DamageTrackingTimeline;
+    private static float DamageTrackingBefore;
     private Action keyUpdateHandler;
 
     private void Awake() {
@@ -391,6 +399,103 @@ public class Misc : PluginComponent {
         if (damageMultiplierEnabled && (__instance.type == DamageReceiver.Type.Enemy || __instance.type == DamageReceiver.Type.Other)) {
             info.damage *= Settings.DamageMultiplier.Value;
         }
+    }
+
+    // Track when a hit overkills a phase with its own local health field but the level
+    // reports the full raw hit to a multi-pool timeline. The correction is display-only;
+    // Level.Timeline.damage itself is left untouched so the game-over timeline stays exact.
+    [HarmonyPatch(typeof(DamageReceiver), nameof(DamageReceiver.TakeDamage))]
+    [HarmonyPrefix]
+    private static void TrackPoolDamageStart(DamageReceiver __instance) {
+        DamagePoolSnapshots.Clear();
+        DamageTrackingTimeline = null;
+        if (__instance == null || __instance.type == DamageReceiver.Type.Player) {
+            return;
+        }
+
+        Level level = Level.Current;
+        if (level == null || level.timeline == null) {
+            return;
+        }
+
+        Delegate handlers = HitboxDamage.DamageHandlers(__instance);
+        if (handlers == null) {
+            return;
+        }
+
+        foreach (Delegate callback in handlers.GetInvocationList()) {
+            if (!(callback.Target is UnityEngine.Component actor) || actor == null || actor is HitFlash) {
+                continue;
+            }
+            float? hp = HitboxHealth.RawLocalHealth(actor);
+            if (!hp.HasValue) {
+                continue;
+            }
+            PoolHealthSnapshot snapshot = default;
+            snapshot.Actor = actor;
+            snapshot.Health = hp.Value;
+            snapshot.SharedHealth = HitboxHealth.RawSharedHealth(actor);
+            DamagePoolSnapshots.Add(snapshot);
+        }
+
+        if (DamagePoolSnapshots.Count == 0) {
+            return;
+        }
+
+        DamageTrackingTimeline = level.timeline;
+        DamageTrackingBefore = level.timeline.damage;
+    }
+
+    [HarmonyPatch(typeof(DamageReceiver), nameof(DamageReceiver.TakeDamage))]
+    [HarmonyPostfix]
+    private static void TrackPoolDamageEnd() {
+        if (DamageTrackingTimeline == null || DamagePoolSnapshots.Count == 0) {
+            DamagePoolSnapshots.Clear();
+            DamageTrackingTimeline = null;
+            return;
+        }
+
+        Level level = Level.Current;
+        Level.Timeline timeline = level?.timeline;
+        if (timeline == null || !ReferenceEquals(timeline, DamageTrackingTimeline)) {
+            DamagePoolSnapshots.Clear();
+            DamageTrackingTimeline = null;
+            return;
+        }
+
+        float reportedDelta = timeline.damage - DamageTrackingBefore;
+        float largestLoss = 0f;
+        foreach (PoolHealthSnapshot snapshot in DamagePoolSnapshots) {
+            float before = snapshot.Health;
+            float after;
+            if (snapshot.Actor == null) {
+                after = 0f;
+            } else {
+                if (snapshot.SharedHealth.HasValue) {
+                    float? sharedNow = HitboxHealth.RawSharedHealth(snapshot.Actor);
+                    if (sharedNow.HasValue && sharedNow.Value < snapshot.SharedHealth.Value) {
+                        // A shared boss pool absorbed this hit; the local field isn't the timeline pool.
+                        continue;
+                    }
+                }
+                float? hp = HitboxHealth.RawLocalHealth(snapshot.Actor);
+                if (!hp.HasValue || hp.Value > before) {
+                    continue;
+                }
+                after = hp.Value;
+            }
+            float loss = Math.Max(0f, before) - Math.Max(0f, after);
+            if (loss > largestLoss) {
+                largestLoss = loss;
+            }
+        }
+
+        if (reportedDelta > 0f && largestLoss > 0f && reportedDelta > largestLoss) {
+            DebugInfo.AddTimelinePoolOverkill(timeline, reportedDelta - largestLoss);
+        }
+
+        DamagePoolSnapshots.Clear();
+        DamageTrackingTimeline = null;
     }
 
     private static void Debug_ToggleNoDamage() {
