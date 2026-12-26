@@ -121,6 +121,15 @@ public class Misc : PluginComponent {
         return false;
     }
 
+    // Pause and its submenus poll Rewired even while PlayerManager.Update is skipped.
+    [HarmonyPatch(typeof(CupheadInput.AnyPlayerInput), "GetButton")]
+    [HarmonyPrefix]
+    private static bool AllowHeldMenuButton() => !DebugMenuRoot.BlocksGameMenuInput;
+
+    [HarmonyPatch(typeof(CupheadInput.AnyPlayerInput), "GetButtonDown")]
+    [HarmonyPrefix]
+    private static bool AllowMenuButtonPress() => !DebugMenuRoot.BlocksGameMenuInput;
+
     [HarmonyPatch(typeof(AudioManager), "Play", new[] { typeof(string) })]
     [HarmonyPrefix]
     private static bool SuppressLatePlayerOneJoinSound(string key) {
@@ -374,6 +383,7 @@ public class Misc : PluginComponent {
     [HarmonyPatch(typeof(DamageReceiver), nameof(DamageReceiver.TakeDamage))]
     [HarmonyPrefix]
     public static void PatchNoDamage(ref DamageReceiver __instance, DamageDealer.DamageInfo info) {
+        HitboxHealth.BeforeDamage(__instance);
         if (Misc.DEBUG_DO_NO_DAMAGE && (__instance.type == DamageReceiver.Type.Enemy || __instance.type == DamageReceiver.Type.Other)) {
             info.damage = 0f;
         }

@@ -96,6 +96,7 @@ internal sealed class ControlsPage {
         Add("Hitboxes", Settings.Hitboxes);
         Add("Platform Hitboxes", Settings.PlatformHitboxes);
         Add("Highlight Hitboxes", Settings.HighlightingHitboxes);
+        Add("Hitbox Info", Settings.HitboxInfo);
         Add("Zoom In", Settings.CameraZoomIn);
         Add("Zoom Out", Settings.CameraZoomOut);
         Add("Reset Zoom", Settings.CameraZoomReset);

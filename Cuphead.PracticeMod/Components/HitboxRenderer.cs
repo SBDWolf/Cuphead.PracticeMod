@@ -1,58 +1,30 @@
 using UnityEngine;
+using Colors = BepInEx.CupheadPracticeMod.Menu.MenuTheme.HitboxColors;
 
 namespace BepInEx.CupheadPracticeMod.Components;
 
 // Cache the color classification only while the collider is in view. Geometry
 // and enabled state come from the live physics query on every frame.
 internal sealed class HitboxRenderer {
-    public static class Colors {
-        public static Color Secret = ColorUtils.HexToColor("6aff00");
-
-        public static Color Undefined = ColorUtils.HexToColor("818181");
-
-        public static Color UndefinedSolid = ColorUtils.HexToColor("636363");
-
-        public static Color Player = ColorUtils.HexToColor("f6ed0d");
-
-        public static Color PlayerAttack = ColorUtils.HexToColor("ff6700");
-
-        public static Color Hurt = Color.red;
-
-        public static Color HurtSolid = ColorUtils.HexToColor("a10000");
-
-        public static Color Damageable = ColorUtils.HexToColor("7800ae");
-
-        public static Color Parry = ColorUtils.HexToColor("ff36e1");
-
-        public static Color ParryEnemy = ColorUtils.HexToColor("d609c8");
-
-        public static Color PlatformSolid = ColorUtils.HexToColor("0c2acf");
-
-        public static Color PlatformSemiSolid = ColorUtils.HexToColor("0ca5cf");
-
-        public static Color Other = ColorUtils.HexToColor("cff1ff");
-
-        public static Color Petrify = ColorUtils.HexToColor("00b30c");
-
-        public static Color PlatformSolidWall = ColorUtils.HexToColor("0c2acf");
-
-        public static Color PlatformSolidGround = ColorUtils.HexToColor("2848fc");
-
-        public static Color PlatformSolidCeiling = ColorUtils.HexToColor("081d70");
-    }
-
     private readonly Collider2D collider;
     private readonly GameObject gameObject;
     private readonly Transform transform;
     private readonly string tag;
     private readonly Color initial;
+    private readonly bool mapCoin;
     private readonly AbstractLevelEntity entity;
     private readonly AbstractParryEffect parry;
     private readonly AbstractProjectile projectile;
     private readonly ParrySwitch parrySwitch;
     private readonly DamageReceiver receiver;
     private readonly DamageReceiverChild child;
-    private readonly bool nonHurting;
+    private readonly AbstractCollidableObject owner;
+    private readonly AbstractCollidableObject bodyOwner;
+    private readonly bool blocksShots;
+    private HitboxDamage.Listeners listeners;
+    private HitboxDamage.Listeners contactListeners, bodyContactListeners;
+    internal HitboxHealth? Health => listeners.Health;
+    internal HitboxTraits Traits { get; private set; }
     private bool dynamicColor;
     private float hitboxTransparency = 1f;
     internal bool IsPlatform { get; private set; }
@@ -75,31 +47,63 @@ internal sealed class HitboxRenderer {
         entity = gameObject.GetComponent<AbstractLevelEntity>();
         parry = gameObject.GetComponent<AbstractParryEffect>();
         parrySwitch = gameObject.GetComponent<ParrySwitch>();
-        nonHurting = child != null && child.Receiver != null && child.Receiver.GetComponent<TrainLevelEngineBoss>() != null;
-        dynamicColor = Map.Current == null && (tag == "EnemyProjectile" || receiver != null ||
-            child != null || parrySwitch != null || entity != null || projectile != null);
-        initial = GetColor(collider);
+        // Decorative objects such as the Mausoleum urn can own a dealer
+        // without ever forwarding a player collision to it.
+        bool scenery = Map.Current == null && HitboxOther(collider);
+        var body = collider.attachedRigidbody;
+        if (!scenery) {
+            owner = HitboxDamage.Owner(gameObject);
+            // A compound collider can deliver contact to its rigidbody even
+            // when the child has no explicit CollisionChild forwarding link.
+            if (body != null && body.gameObject != gameObject) {
+                var handler = HitboxDamage.Owner(body.gameObject);
+                if (handler != owner) bodyOwner = handler;
+            }
+        }
+        blocksShots = tag != "EnemyProjectile" && gameObject.layer != 13 &&
+            (BlocksBullets(gameObject) || body != null && BlocksBullets(body.gameObject));
+        dynamicColor = Map.Current == null && (owner != null || bodyOwner != null || receiver != null ||
+            child != null || parrySwitch != null || entity != null || projectile != null || parry != null);
+        mapCoin = Map.Current != null && gameObject.GetComponent<MapCoin>() != null;
+        initial = GetColor(collider, scenery);
     }
 
-    internal Color ColorForFrame() {
-        if (parrySwitch != null && !parrySwitch.enabled) return Color.clear;
-        Color color = dynamicColor ? CurrentColor() : initial;
-        color.a = hitboxTransparency;
+    internal Color ColorForFrame(out DamageReceiver damageable) {
+        damageable = null;
+        Traits = mapCoin ? HitboxTraits.Coin : HitboxTraits.None;
+        if (parrySwitch != null && !HitboxDamage.GameplayEnabled(parrySwitch)) return Color.clear;
+        Color color = dynamicColor ? CurrentColor(out damageable) : initial;
+        if (Traits == HitboxTraits.None) color.a = hitboxTransparency;
         return color;
     }
 
-    private Color CurrentColor() {
-        if (HitboxParryElement()) return HitboxParryEnemy() ? Colors.ParryEnemy : Colors.Parry;
-        if (receiver != null || child != null) {
-            var target = receiver != null ? receiver : child.Receiver;
-            if (target != null && target.type == DamageReceiver.Type.Enemy) {
-                if (target.enabled && (child == null || child.enabled) && collider.attachedRigidbody != null)
-                    return Colors.Damageable;
-                if (collider.attachedRigidbody != null) return nonHurting ? Colors.UndefinedSolid : Colors.HurtSolid;
-                return nonHurting ? Colors.Undefined : Colors.Hurt;
-            }
+    private Color CurrentColor(out DamageReceiver damageable) {
+        damageable = null;
+        // Ordinary shots only call DealDamage on the Enemy collision path.
+        // Check the struck collider's live tag, not the receiver's or the cached
+        // startup tag. A projectile can become an enemy without being recreated.
+        var target = receiver != null ? receiver : child != null ? child.Receiver : null;
+        if (target != null && target.type == DamageReceiver.Type.Enemy && HitboxDamage.GameplayEnabled(target) &&
+            (receiver != null || child.enabled) && gameObject.CompareTag("Enemy")) damageable = target;
+        bool contact = contactListeners.HurtsPlayer(owner) || bodyContactListeners.HurtsPlayer(bodyOwner);
+        if (contact) Traits |= HitboxTraits.Contact;
+        if (damageable != null) {
+            Traits |= listeners.MeterOnly(damageable) ? HitboxTraits.MeterOnly : HitboxTraits.Receiver;
         }
-        if (tag == "EnemyProjectile") return Colors.Hurt;
+        if (HitboxParryElement()) {
+            Traits |= HitboxTraits.Parry;
+            if (damageable != null) return contact ? Colors.ParryBoth : Colors.ParryReceiver;
+            return contact ? Colors.ParryContact : Colors.Parry;
+        }
+        if ((Traits & HitboxTraits.MeterOnly) != 0) return contact ? Colors.MeterContact : Colors.Meter;
+        if (damageable != null) return contact ? Colors.DamageableContact : Colors.Damageable;
+        if (contact) {
+            if (blocksShots || IsPlatform) {
+                Traits |= HitboxTraits.BlocksShots;
+                return Colors.HurtSolid;
+            }
+            return Colors.Hurt;
+        }
         return initial;
     }
 
@@ -116,8 +120,7 @@ internal sealed class HitboxRenderer {
             !collider.gameObject.GetComponent<FlyingMermaidLevelSplashManager>() &&
             !collider.gameObject.GetComponent<TreePlatformingLevelMosquito>() &&
             !collider.gameObject.GetComponent<CircusPlatformingLevelTrampoline>() &&
-            !collider.gameObject.GetComponent<DevilLevelHole>() &&
-            !collider.gameObject.GetComponent<BeeLevelSecurityGuardBomb>()) {
+            !collider.gameObject.GetComponent<DevilLevelHole>()) {
             return collider.gameObject.GetComponent<FlyingBlimpLevelGeminiShoot>();
         }
 
@@ -150,11 +153,6 @@ internal sealed class HitboxRenderer {
 #endif
     }
 
-    private bool HitboxParryEnemy() {
-        return parry == null && (tag == "Enemy" || collider.attachedRigidbody != null ||
-            transform.parent != null && transform.parent.CompareTag("Enemy") || tag == "EnemyProjectile");
-    }
-
     private bool HitboxPlatformElement() {
         if (!gameObject.GetComponent<LevelPlatform>() &&
             !gameObject.GetComponent<PlatformingLevelEditorPlatform>() && gameObject.tag != "Wall" &&
@@ -182,15 +180,6 @@ internal sealed class HitboxRenderer {
             body.constraints == RigidbodyConstraints2D.FreezeAll);
     }
 
-    private bool HitboxPlayerHurting() {
-        var collision = gameObject.GetComponent<CollisionChild>();
-        var collidable = gameObject.GetComponent<AbstractCollidableObject>();
-        return tag == "EnemyProjectile" ||
-            collision != null && collision.collisionParent != null && collision.collisionParent.allowCollisionPlayer ||
-            collidable != null && collidable.allowCollisionPlayer ||
-            projectile != null && projectile.DamagesType.Player;
-    }
-
     private bool HitboxMapElementOther() {
         if (!(gameObject.GetComponent<MapLayerChanger>() != null) &&
             !(gameObject.GetComponent<MapZoomOut>() != null) &&
@@ -203,15 +192,15 @@ internal sealed class HitboxRenderer {
         return true;
     }
 
-    private Color GetColor(Collider2D collider) {
+    private Color GetColor(Collider2D collider, bool scenery) {
         if (HitboxPlayer()) {
             dynamicColor = false;
             return Colors.Player;
         }
 
         if (Map.Current != null) {
-            if (gameObject.GetComponent<MapSecretAchievementUnlocker>() != null ||
-                gameObject.GetComponent<MapCoin>() != null) {
+            if (mapCoin) return Colors.Coin;
+            if (gameObject.GetComponent<MapSecretAchievementUnlocker>() != null) {
                 return Colors.Secret;
             }
 
@@ -233,8 +222,7 @@ internal sealed class HitboxRenderer {
             return Colors.Petrify;
         }
 
-        if (HitboxOther(collider)) {
-            dynamicColor = false;
+        if (scenery) {
             hitboxTransparency =
                 collider.attachedRigidbody != null && collider.gameObject.layer != 11 ? 0.75f : 0.375f;
             return Colors.Other;
@@ -248,12 +236,8 @@ internal sealed class HitboxRenderer {
         }
 
         if (HitboxPlatformElement()) {
-            dynamicColor = false;
             IsPlatform = true;
             hitboxTransparency = collider.attachedRigidbody != null ? 1f : 0.65f;
-            if (collider.gameObject.GetComponent<BasicDamageDealingObject>() != null) {
-                return Colors.HurtSolid;
-            }
 
             if (Level.Current != null && Level.Current.playerMode == PlayerMode.Plane && collider.gameObject.layer != 19 &&
                 collider.gameObject.layer != 20) {
@@ -272,23 +256,6 @@ internal sealed class HitboxRenderer {
                 20 => Colors.PlatformSolidGround,
                 _ => Colors.PlatformSolid,
             };
-        }
-
-        if (tag != "EnemyProjectile" && gameObject.layer != 13 && collider.attachedRigidbody != null &&
-            BlocksBullets(collider.attachedRigidbody.gameObject)) {
-            return Colors.HurtSolid;
-        }
-
-        if (HitboxPlayerHurting()) {
-            if (collider.gameObject.layer == 13) {
-                return Colors.Hurt;
-            }
-
-            if (BlocksBullets(gameObject)) {
-                return Colors.HurtSolid;
-            }
-
-            return Colors.Hurt;
         }
 
         if (collider.attachedRigidbody != null) {

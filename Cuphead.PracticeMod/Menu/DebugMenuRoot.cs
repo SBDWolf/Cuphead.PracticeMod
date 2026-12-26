@@ -19,6 +19,8 @@ public class DebugMenuRoot : PluginComponent {
     private Canvas menuCanvas;
     public bool IsOpen => open;
     public static bool MenuIsOpen() => activeRoot != null && activeRoot.open;
+    private static int closedFrame = -1;
+    internal static bool BlocksGameMenuInput => MenuIsOpen() || closedFrame == Time.frameCount;
     private RectTransform windowRect;
     private Rect lastPaintedRect;
     private RngPage page;
@@ -103,6 +105,8 @@ public class DebugMenuRoot : PluginComponent {
     }
 
     private void Close() {
+        // Escape can close F7 before the game's pause menu polls that same press.
+        closedFrame = Time.frameCount;
         open = false;
         if (menuPausedTimeScale) {
             Time.timeScale = timeScaleBeforeMenu;

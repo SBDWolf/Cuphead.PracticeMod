@@ -11,6 +11,53 @@ namespace BepInEx.CupheadPracticeMod.Menu;
 /// FontName can be set to the name of any Unity Font loaded by the game to override the default pick.
 /// </summary>
 internal static class MenuTheme {
+    // Hitbox outline colors use six-digit RGB hex codes without a leading #.
+    internal static class HitboxColors {
+        // Pickup zones and map secrets
+        public static readonly Color Coin = ColorUtils.HexToColor("00ffb7");
+        public static readonly Color Secret = ColorUtils.HexToColor("6aff00");
+
+        // Fallbacks and player
+        public static readonly Color Undefined = ColorUtils.HexToColor("818181");
+        public static readonly Color UndefinedSolid = ColorUtils.HexToColor("636363");
+        public static readonly Color Player = ColorUtils.HexToColor("f6ed0d");
+        public static readonly Color PlayerAttack = ColorUtils.HexToColor("ff6700");
+
+        // Keep contact variants darker, with a second, non-color cue in HitboxMesh.
+        public static readonly Color Hurt = ColorUtils.HexToColor("ff644a");
+        public static readonly Color HurtSolid = ColorUtils.HexToColor("990e32");
+        public static readonly Color Damageable = ColorUtils.HexToColor("a563ed");
+        public static readonly Color DamageableContact = ColorUtils.HexToColor("512192");
+        public static readonly Color Meter = ColorUtils.HexToColor("ffdf54");
+        public static readonly Color MeterContact = ColorUtils.HexToColor("ac7100");
+        public static readonly Color Parry = ColorUtils.HexToColor("ffcaee");
+        public static readonly Color ParryReceiver = ColorUtils.HexToColor("fc75d4");
+        public static readonly Color ParryContact = ColorUtils.HexToColor("ed2873");
+        public static readonly Color ParryBoth = ColorUtils.HexToColor("931060");
+
+        // Terrain and other triggers
+        public static readonly Color PlatformSolid = ColorUtils.HexToColor("0c2acf");
+        public static readonly Color PlatformSemiSolid = ColorUtils.HexToColor("0ca5cf");
+        public static readonly Color Other = ColorUtils.HexToColor("cff1ff");
+        public static readonly Color Petrify = ColorUtils.HexToColor("00b30c");
+        public static readonly Color PlatformSolidWall = ColorUtils.HexToColor("0c2acf");
+        public static readonly Color PlatformSolidGround = ColorUtils.HexToColor("2848fc");
+        public static readonly Color PlatformSolidCeiling = ColorUtils.HexToColor("081d70");
+
+        // Accessibility symbols and optional screen dimming
+        public static readonly Color Symbol = Color.white;
+        public static readonly Color SymbolBackground = Color.black;
+        public static readonly Color32 Dimmer = new Color32(0, 0, 0, 191);
+    }
+
+    public const float PlayerCenterRadius = 4f; // In level units
+    public const float PlayerCenterBorder = 1.5f;
+    public const int ReceiverTagFontSize = 22; // At 1080p
+    public const float HitboxSymbolScale = 1.4f; // Scales the white symbols, spacing and backing together.
+    public static readonly Color ReceiverTagText = Color.white;
+    public static readonly Color HealthTagText = new Color(0.65f, 1f, 0.90f);
+    public static readonly Color ReceiverTagBackground = new Color(0.06f, 0.03f, 0.10f, 0.90f);
+
     // Colors
     public static readonly Color Backdrop = new Color(0f, 0f, 0f, 0.55f);
     public static readonly Color WindowBg = new Color(0.09f, 0.09f, 0.11f, 0.98f);

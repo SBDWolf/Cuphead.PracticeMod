@@ -12,7 +12,20 @@ and benefits from the built-in config manager it is easy to change hotkeys and s
 * Level Selector
 * Quick Retry
 * Info HUD
-* Show Hitboxes
+* Show Hitboxes (Left Ctrl + H, off by default)
+  * Outlines show the colliders active when the frame is drawn. Physics can run zero or several times between frames. A projectile can disappear on the frame it hits you, or visibly overlap you before the next collision check.
+  * **Hitbox Info** (Left Ctrl + G, off by default, rebindable in F7 → Controls) toggles receiver IDs, current HP, and white symbols together. **▲** means contact damage, **+** means a hittable target, **=** means meter-only hits, and **◆** means parryable.
+  * The mint HP tag shows current and maximum health (for example, **4.34/7 HP**) for the individual enemy, part, or shared boss pool. Hitboxes without a known HP pool show no HP tag.
+  * A turquoise outline with **○** marks a collectible coin. In stages, the yellow dot marks the player's center. The coin is collected when that point is less than 100 game units from the coin. On the map, the outline follows the pickup collider.
+  * To change the overlay colors, edit `HitboxColors` near the top of [MenuTheme.cs](Cuphead.PracticeMod/Menu/MenuTheme.cs).
+  * Purple targets take hits. Gold targets can build meter without losing HP. Examples include the potato before it starts taking damage, Sally during her phase 2 transition, Hilda during her moon transformation, and Croaks in phase 1. Darker shades indicate contact damage.
+  * Receiver colors and IDs follow ordinary shot collisions. Mortimer’s cones are contact hazards in flight and become hittable on landing. A target that rejects only lethal hits stays purple because weaker hits can still damage it. Parryable targets keep their pink outline and use **=** for meter-only hits when symbols are enabled.
+  * Baroness’s shotgun pop-up is light gold. Hits can build meter and make her retreat early without reducing the boss HP pool.
+  * Bright red marks contact hazards like coins. Dark red with an underlined triangle marks hazards that also block shots, like the closed slot machine and hiding mushrooms in Forest Follies.
+  * Gray means the overlay couldn't identify a specific role for the collider. Gray alone doesn't tell you whether touching it is safe.
+  * Pink ranges from pale (parry only) to bubblegum (also hittable), rose (also hurts), and dark magenta (both). Read the symbols for the same information without relying on color.
+  * These indicators describe the collider and recognized damage rules. Individual attacks can still have special conditions, and meter gain depends on the weapon.
+  * Matching IDs share one damage receiver. A single Lobber EX explosion can hit each receiver once. Different receivers can still share HP, and boss-specific rules determine HP loss. IDs reset on scene changes.
 * Mute in Background
 * Run in Background
 * Tweak Game Speed
