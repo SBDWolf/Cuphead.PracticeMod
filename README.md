@@ -11,6 +11,7 @@ and benefits from the built-in config manager it is easy to change hotkeys and s
 ## Features
 * Level Selector
 * Quick Retry
+* **Lobber EX Crit** (F7 → Globals) controls the extra explosion when a shot hits an enemy and a floor together. Always gives one extra explosion per shot, Never gives none, and Random follows vanilla collision order. All three preserve overlapping floors and the double floor explosions in v1.0 and v1.1.
 * Info HUD
   * **Lobber EX multiplier display** (Left Ctrl + J, off at launch, rebindable in F7 → Controls) counts explosions separately for each EX shot, receiver, and physics tick. Meter-only hits (yellow or dark yellow outlines) show no multiplier. Lingering explosions can score again on a replacement sprite. Each count rises from the impact and fades out.
 * Show Hitboxes (Left Ctrl + H, off by default)
