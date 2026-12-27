@@ -10,10 +10,12 @@ namespace BepInEx.CupheadPracticeMod.Components;
 internal readonly struct HitboxHealth {
     internal readonly float Current;
     internal readonly float Maximum;
+    internal readonly bool CountsHits;
 
-    private HitboxHealth(float current, float maximum) {
+    private HitboxHealth(float current, float maximum, bool countsHits = false) {
         Current = Math.Max(0f, current);
         Maximum = Math.Max(Current, maximum);
+        CountsHits = countsHits;
     }
 
     private static readonly Dictionary<Type, HealthReader> readers = new();
@@ -65,6 +67,10 @@ internal readonly struct HitboxHealth {
 
     internal static HitboxHealth? Read(object actor) {
         if (!(actor is UnityEngine.Component obj) || obj == null) return null;
+#if v1_0 || v1_1
+        if (actor is RobotLevelHatchShotbot drone && Level.Current is RobotLevel robot)
+            return new HitboxHealth(drone.health, robot.properties.CurrentState.shotBot.shotbotHealth, countsHits: true);
+#endif
         // These respond to shots without spending any health.
         if (actor is PirateLevelShark || actor is ClownLevelDucks || actor is FrogsLevelDemonTrigger)
             return null;

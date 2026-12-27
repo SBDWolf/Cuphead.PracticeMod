@@ -23,6 +23,7 @@ and benefits from the built-in config manager it is easy to change hotkeys and s
   * Purple targets take hits. Gold targets can build meter without losing HP. Examples include the potato before it starts taking damage, Sally during her phase 2 transition, Hilda during her moon transformation, and Croaks in phase 1. Darker shades indicate contact damage.
   * Receiver colors and IDs follow ordinary shot collisions. Mortimer’s cones are contact hazards in flight and become hittable on landing. A target that rejects only lethal hits stays purple because weaker hits can still damage it. Parryable targets keep their pink outline and use **=** for meter-only hits when symbols are enabled.
   * Baroness’s shotgun pop-up is light gold. Hits can build meter and make her retreat early without reducing the boss HP pool.
+  * Dr. Kahl’s hatch drones show remaining projectile contacts (7/7 Hits) in v1.0 and v1.1. A single projectile can register multiple contacts. From v1.2 onward the drones use normal damage (16/16 HP).
   * Bright red marks contact hazards like coins. Dark red with an underlined triangle marks hazards that also block shots, like the closed slot machine and hiding mushrooms in Forest Follies.
   * Gray means the overlay couldn't identify a specific role for the collider. Gray alone doesn't tell you whether touching it is safe.
   * Pink ranges from pale (parry only) to bubblegum (also hittable), rose (also hurts), and dark magenta (both). Read the symbols for the same information without relying on color.

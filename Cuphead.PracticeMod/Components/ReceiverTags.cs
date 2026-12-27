@@ -24,10 +24,12 @@ internal sealed class ReceiverTags {
             if (lastFrame == Time.frameCount) return;
             lastFrame = Time.frameCount;
             var hp = item.Health;
-            if (hp?.Current == previous?.Current && hp?.Maximum == previous?.Maximum) return;
+            if (hp?.Current == previous?.Current && hp?.Maximum == previous?.Maximum &&
+                hp?.CountsHits == previous?.CountsHits) return;
             previous = hp;
             Hp = hp.HasValue ? string.Format(CultureInfo.InvariantCulture,
-                "{0:0.##}/{1:0.##} HP", hp.Value.Current, hp.Value.Maximum) : null;
+                hp.Value.CountsHits ? "{0:0}/{1:0} Hits" : "{0:0.##}/{1:0.##} HP",
+                hp.Value.Current, hp.Value.Maximum) : null;
         }
     }
 
@@ -145,12 +147,19 @@ internal sealed class ReceiverTags {
             Text label = labels[i];
             var panel = (RectTransform)label.transform.parent;
             Tag tag = frame[i];
+            bool resize = i >= displayed || panel.sizeDelta != tag.Area.size;
+            bool refresh = resize || label.text != tag.Text || label.fontSize != fontSize;
             panel.anchoredPosition = new Vector2(tag.Area.x, -tag.Area.y);
             panel.sizeDelta = tag.Area.size;
             label.fontSize = fontSize;
             label.color = tag.Health ? MenuTheme.HealthTagText : MenuTheme.ReceiverTagText;
             label.text = tag.Text;
             if (i >= displayed) panel.gameObject.SetActive(true);
+            // willRenderCanvases can run after uGUI's normal rebuild. When a
+            // receiver leaves the screen, its pooled panel moves immediately
+            // but would otherwise show the old receiver's text for one frame.
+            if (resize) panel.GetComponent<Image>().Rebuild(CanvasUpdate.PreRender);
+            if (refresh) label.Rebuild(CanvasUpdate.PreRender);
         }
         displayed = frame.Count;
     }

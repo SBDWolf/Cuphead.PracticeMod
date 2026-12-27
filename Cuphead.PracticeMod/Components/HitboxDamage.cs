@@ -53,9 +53,16 @@ internal static class HitboxDamage {
     internal struct Listeners {
         private Delegate previous;
         private Delegate[] callbacks;
+#if v1_0 || v1_1
+        private DamageReceiver lastReceiver;
+        private RobotLevelHatchShotbot shotbot;
+#endif
 
         internal HitboxHealth? Health {
             get {
+#if v1_0 || v1_1
+                if (shotbot != null) return HitboxHealth.Read(shotbot);
+#endif
                 if (callbacks == null) return null;
                 foreach (var callback in callbacks) {
                     if (callback.Target is HitFlash) continue;
@@ -88,6 +95,15 @@ internal static class HitboxDamage {
         }
 
         internal bool MeterOnly(DamageReceiver receiver) {
+#if v1_0 || v1_1
+            // Early shotbots spend one hit in OnCollisionPlayerProjectile,
+            // bypassing OnDamageTaken even though the receiver is hittable.
+            if (!ReferenceEquals(lastReceiver, receiver)) {
+                lastReceiver = receiver;
+                shotbot = receiver.GetComponent<RobotLevelHatchShotbot>();
+            }
+            if (shotbot != null) return false;
+#endif
             if (damageTaken == null) return false;
             Refresh(DamageHandlers(receiver));
             if (callbacks == null) return true;
