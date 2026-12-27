@@ -539,7 +539,7 @@ internal static class RngSpots {
     public const string RobotGemDuration = "Robot/Inventor/GemDuration";
     public const string RobotGemDelay = "Robot/Inventor/GemDelay";
 
-    // Sally StagePlay (act 1 and phase 2 attack cycles, plus Sally's jump/teleport
+    // Sally Stageplay (act 1 and phase 2 attack cycles, plus Sally's jump/teleport
     // cycles, are rolled once per fight and walked)
     public const string SallyMainPattern = "SallyStagePlay/Main/Pattern";
     public const string SallyJumpType = "SallyStagePlay/Main/JumpType";
@@ -2649,7 +2649,7 @@ internal static class RngSpots {
         { "Dragon", "Grim Matchstick" },
         { "Bee", "Rumor Honeybottoms" },
         { "Robot", "Dr. Kahl's Robot" },
-        { "SallyStagePlay", "Sally StagePlay" },
+        { "SallyStagePlay", "Sally Stageplay" },
         { "Mouse", "Werner Werman" },
         { "Pirate", "Captain Brineybeard" },
         { "FlyingMermaid", "Cala Maria" },
@@ -4332,7 +4332,7 @@ internal static class RngSpots {
     }
 
     // ------------------------------------------------------------------
-    // Sally StagePlay option enumeration. The per-difficulty state data
+    // Sally Stageplay option enumeration. The per-difficulty state data
     // comes from LevelProperties.SallyStagePlay.GetMode(mode); Main and
     // House hold the act 1 and phase 2 attack cycles.
     // ------------------------------------------------------------------
@@ -4465,17 +4465,7 @@ internal static class RngSpots {
             if (states.Length < 3) {
                 return new RngOption[0];
             }
-            string[] rows = states[2].general.attackString;
-            RngOption[] options = new RngOption[rows.Length];
-            for (int i = 0; i < rows.Length; i++) {
-                string[] attacks = rows[i].Split(new[] { ',' });
-                string[] labels = new string[attacks.Length];
-                for (int j = 0; j < attacks.Length; j++) {
-                    labels[j] = attacks[j].Trim();
-                }
-                options[i] = new RngOption(string.Join(" ", labels), i);
-            }
-            return options;
+            return SetOptions(states[2].general.attackString.Length);
         } catch (Exception) {
         }
         return new RngOption[0];

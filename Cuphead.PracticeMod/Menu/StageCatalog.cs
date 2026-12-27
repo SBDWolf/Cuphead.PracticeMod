@@ -107,7 +107,7 @@ internal static class StageCatalog {
             new StageGroup("Isle 3",
                 new StageDefinition("Bee", "Rumor Honeybottoms", Levels.Bee),
                 new StageDefinition("Robot", "Dr. Kahl's Robot", Levels.Robot),
-                new StageDefinition("SallyStagePlay", "Sally StagePlay", Levels.SallyStagePlay),
+                new StageDefinition("SallyStagePlay", "Sally Stageplay", Levels.SallyStagePlay),
                 new StageDefinition("Mouse", "Werner Werman", Levels.Mouse),
                 new StageDefinition("Pirate", "Captain Brineybeard", Levels.Pirate),
                 new StageDefinition("FlyingMermaid", "Cala Maria", Levels.FlyingMermaid),

@@ -156,7 +156,7 @@ internal static class AdvancedRngControls {
         Card(false, RobotGemDuration);                      // Final Phase - Gem Attack Duration
         Card(false, RobotGemDelay);                         // Final Phase - Gem Attack Delay
 
-        // Sally StagePlay
+        // Sally Stageplay
         Card(false, SallyMainPattern);                      // Phase 1 - Overall Pattern
         Card(false, SallyJumpType);                         // Phase 1 - Jump Type
         Card(false, SallyJumpCount);                        // Phase 1 - Jump Count
