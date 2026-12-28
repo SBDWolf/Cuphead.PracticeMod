@@ -9,6 +9,9 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 namespace BepInEx.CupheadPracticeMod.Menu;
 
+// Keep persistent mod UI and its transient children out of gameplay rewinds.
+internal sealed class ModUiRoot : MonoBehaviour { }
+
 /// <summary>
 /// Hosts the in-game debug menu: a persistent screen-space uGUI canvas toggled with a
 /// hotkey. Existing IMGUI overlays (Info HUD, toasts) are unaffected.
@@ -258,7 +261,7 @@ public class DebugMenuRoot : PluginComponent {
 
         // Rare fallback: no game input module at all, provide a minimal one for the menu.
         if (FindObjectOfType<EventSystem>() == null) {
-            GameObject eventSystem = new GameObject("PracticeModEventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
+            GameObject eventSystem = new GameObject("PracticeModEventSystem", typeof(ModUiRoot), typeof(EventSystem), typeof(StandaloneInputModule));
             UnityEngine.Object.DontDestroyOnLoad(eventSystem);
         }
     }
@@ -273,7 +276,7 @@ public class DebugMenuRoot : PluginComponent {
             return;
         }
 
-        root = new GameObject("PracticeModMenu", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
+        root = new GameObject("PracticeModMenu", typeof(RectTransform), typeof(ModUiRoot), typeof(Canvas), typeof(GraphicRaycaster));
         UnityEngine.Object.DontDestroyOnLoad(root);
 
         Canvas canvas = root.GetComponent<Canvas>();

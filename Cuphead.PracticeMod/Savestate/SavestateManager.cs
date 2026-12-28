@@ -12,18 +12,31 @@ using UnityEngine.SceneManagement;
 namespace BepInEx.CupheadPracticeMod.Savestate;
 
 /// <summary>
-/// Ten in-memory savestate slots. Saving captures the world inside the master end-of-frame
-/// tick and arms destroy deferral; loading restores in place. Scenes invalidate every slot.
+/// Ten slots per level. Saving captures the world inside the master end-of-frame
+/// tick and arms destroy deferral. Scene changes only invalidate the live bindings.
 /// </summary>
 public class SavestateManager : PluginComponent {
     private const int SlotCount = 10;
 
-    private static readonly Snapshot[] slots = new Snapshot[SlotCount];
-    private static int activeSlot;
+    private sealed class LevelSlots {
+        internal readonly Snapshot[] Live = new Snapshot[SlotCount];
+        internal readonly PortableSnapshot[] Portable = new PortableSnapshot[SlotCount];
+        // A failed portable capture must not resurrect an older file this session.
+        internal readonly bool[] Overwritten = new bool[SlotCount];
+    }
+
+    private static readonly Dictionary<Levels, LevelSlots> banks = new Dictionary<Levels, LevelSlots>();
+
+    private static LevelSlots CurrentSlots() {
+        Levels level = Level.Current.CurrentLevel;
+        if (!banks.TryGetValue(level, out var bank)) banks.Add(level, bank = new LevelSlots());
+        return bank;
+    }
+
     private static bool pendingSave;
     private static bool pendingRestore;
     private static int pruneCounter;
-    private static GUIStyle armedStyle;
+    private static int selectedSlot;
 
     /// <summary>
     /// Raised after a savestate was restored in place, inside the same end-of-frame tick and
@@ -47,13 +60,12 @@ public class SavestateManager : PluginComponent {
     }
 
     private static void HandleKeys() {
-        if (Settings.SavestateSlotDecrement.IsDownEx()) {
-            activeSlot = (activeSlot + SlotCount - 1) % SlotCount;
-            Toast.Show($"Save Slot {activeSlot + 1}");
-        }
-        if (Settings.SavestateSlotIncrement.IsDownEx()) {
-            activeSlot = (activeSlot + 1) % SlotCount;
-            Toast.Show($"Save Slot {activeSlot + 1}");
+        if (pendingRestore || pendingSave) return;
+        bool previous = Settings.SavestateSlotDecrement.IsDownEx();
+        bool next = Settings.SavestateSlotIncrement.IsDownEx();
+        if ((previous || next) && InsideLevel()) {
+            selectedSlot = (selectedSlot + (previous ? SlotCount - 1 : 1)) % SlotCount;
+            Toast.Show($"Savestate Slot {selectedSlot + 1}");
         }
 
         if (Settings.SaveState.IsDownEx()) {
@@ -71,11 +83,14 @@ public class SavestateManager : PluginComponent {
         return level != null && (level.type == Level.Type.Battle || level.type == Level.Type.Platforming);
     }
 
+    private static bool InsideLevel() => !SceneLoader.CurrentlyLoading && PlayerData.inGame &&
+        InPlayableLevel() && Level.Current.Started;
+
     private static bool TryQueueSave() {
         if (pendingSave || pendingRestore) {
             return false;
         }
-        if (!SceneLoader.CurrentlyLoading && PlayerData.inGame && InPlayableLevel() && Level.Current.Started && !Level.Current.Ending) {
+        if (InsideLevel() && !Level.Current.Ending) {
             // A frozen or paused capture bakes its freeze into the snapshot (paused shell,
             // zeroed CupheadTime speeds); restoring it leaves the world stuck. Only save a
             // live, running world.
@@ -91,39 +106,49 @@ public class SavestateManager : PluginComponent {
     }
 
     private static bool TryQueueRestore() {
-        if (pendingSave || pendingRestore) {
+        if (pendingSave || pendingRestore || DebugMenuRoot.MenuIsOpen()) return false;
+        if (!InsideLevel()) {
+            Toast.Show("Savestates only work mid-level");
             return false;
         }
-        Snapshot snapshot = slots[activeSlot];
-        if (snapshot == null) {
-            Toast.Show($"Save Slot {activeSlot + 1} is empty");
-            return false;
-        }
-        if (!snapshot.IsValidForScene(PluginComponent.CurrentSceneName)) {
-            Toast.Show("Savestate was invalidated by a scene change");
-            return false;
-        }
-        // The KO/death windows keep Ending true while the level idles before its fade, so
-        // allow loading there too, up to the moment the scene load actually begins.
-        if (!InPlayableLevel() || !Level.Current.Started || (Level.Current.Ending && SceneLoader.CurrentlyLoading)) {
-            Toast.Show("Cannot load a savestate here");
-            return false;
-        }
-        if (SceneLoader.CurrentlyLoading) {
-            Toast.Show("Cannot load while the scene is loading");
-            return false;
-        }
-        // The KO animation pauses the game in vanilla; PauseManager/CupheadTime state is
-        // captured, so a restore there fully unwinds the pause. User pauses stay blocked.
+        // Keep the in-place KO/death rewind available until the fade begins.
         if (PauseManager.state == PauseManager.State.Paused && !Level.Current.Ending) {
             Toast.Show("Cannot load while paused");
             return false;
         }
-        if (DebugMenuRoot.MenuIsOpen()) {
-            return false;
-        }
         pendingRestore = true;
         return true;
+    }
+
+    private static Snapshot BindSlot(LevelSlots bank, int slot) {
+        if (!Settings.PersistSavestates.Value) {
+            Toast.Show($"Save Slot {slot + 1} is empty");
+            return null;
+        }
+        if (bank.Portable[slot] == null && !bank.Overwritten[slot] && Settings.SaveSavestatesToDisk.Value)
+            bank.Portable[slot] = SavestateFiles.Load(Level.Current.CurrentLevel, slot);
+        var saved = bank.Portable[slot];
+        if (saved == null) {
+            Toast.Show($"Save Slot {slot + 1} is empty");
+            return null;
+        }
+        if (saved.LevelId != Level.Current.CurrentLevel || saved.Scene != SceneManager.GetActiveScene().name) {
+            Toast.Show("Savestate belongs to another stage");
+            return null;
+        }
+        if (saved.Mode != Level.Current.mode) {
+            Toast.Show("Savestate needs the same difficulty");
+            return null;
+        }
+        if (saved.Multiplayer != PlayerManager.Multiplayer) {
+            Toast.Show("Savestate needs the same player count");
+            return null;
+        }
+        var live = saved.Bind(slot);
+        DestroyInterceptor.Armed = true;
+        DestroyInterceptor.RegisterCapture(live);
+        bank.Live[slot] = live;
+        return live;
     }
 
     // Catch native activations after animation evaluation and before the next
@@ -166,7 +191,7 @@ public class SavestateManager : PluginComponent {
     }
 
     private static void DoSave() {
-        if (SceneLoader.CurrentlyLoading || !InPlayableLevel() || Level.Current.Ending ||
+        if (!InsideLevel() || Level.Current.Ending ||
             CupheadTime.IsPaused() || Time.timeScale <= 0f) {
             Toast.Show("Cannot save while paused, ending or loading");
             return;
@@ -175,11 +200,27 @@ public class SavestateManager : PluginComponent {
             // A late activation must not be captured as initialized while
             // the component fields still contain their pre-Awake defaults.
             ActivationReplay.ReplayNativeActivations();
+            var bank = CurrentSlots();
+            int activeSlot = selectedSlot;
             Snapshot snapshot = SnapshotEngine.Capture(activeSlot);
-            slots[activeSlot] = snapshot;
+            bank.Live[activeSlot] = snapshot;
             DestroyInterceptor.Armed = true;
             DestroyInterceptor.RegisterCapture(snapshot);
-            Toast.Show($"Saved Slot {activeSlot + 1}");
+            bank.Overwritten[activeSlot] = true;
+            bank.Portable[activeSlot] = null;
+            // A scene-only save replaces any older portable copy in this slot.
+            if (!Settings.PersistSavestates.Value) {
+                Toast.Show($"Saved Slot {activeSlot + 1}");
+                return;
+            }
+            try {
+                bank.Portable[activeSlot] = PortableSnapshot.Capture(snapshot);
+                if (Settings.SaveSavestatesToDisk.Value) SavestateFiles.Save(activeSlot, bank.Portable[activeSlot]);
+                Toast.Show($"Saved Slot {activeSlot + 1}");
+            } catch (Exception e) {
+                Plugin.Log.LogError("Savestate: portable save failed: " + e);
+                Toast.Show(bank.Portable[activeSlot] == null ? "Saved for this scene only (see log)" : "Saved in memory only (see log)");
+            }
         } catch (Exception exception) {
             Plugin.Log.LogError($"Savestate: save failed: {exception}");
             Toast.Show("Save State failed (see log)");
@@ -189,14 +230,17 @@ public class SavestateManager : PluginComponent {
     private static void DoRestore() {
         // The KO/death sequences already wrote the save file with post-event data before
         // this restore; remember it so the restored pre-event state can be re-persisted.
-        bool endingAtRestore = Level.Current != null && Level.Current.Ending;
-        Snapshot snapshot = slots[activeSlot];
-        if (SceneLoader.CurrentlyLoading || snapshot == null || !snapshot.IsValidForScene(SceneManager.GetActiveScene().name)) {
-            Toast.Show("Savestate is no longer valid");
+        if (!InsideLevel()) {
+            Toast.Show("Savestates only work mid-level");
             return;
         }
+        bool endingAtRestore = Level.Current.Ending;
+        var bank = CurrentSlots();
+        int activeSlot = selectedSlot;
         bool restored = false;
         try {
+            Snapshot snapshot = bank.Live[activeSlot] ?? BindSlot(bank, activeSlot);
+            if (snapshot == null) return;
             SnapshotEngine.Restore(snapshot);
             restored = true;
             Toast.Show($"Loaded Slot {activeSlot + 1}");
@@ -231,50 +275,24 @@ public class SavestateManager : PluginComponent {
         }
     }
 
-    private static bool AnyArmed() {
-        string sceneName = PluginComponent.CurrentSceneName;
-        foreach (Snapshot snapshot in slots) {
-            if (snapshot != null && snapshot.IsValidForScene(sceneName)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private static void OnActiveSceneChanged(Scene from, Scene to) {
-        InvalidateAll();
+        selectedSlot = 0;
+        ClearLiveBindings();
     }
 
     private static void OnSceneUnloaded(Scene scene) {
         AnimatorRegistry.ForgetSceneSprites(scene);
-        InvalidateAll();
+        ClearLiveBindings();
     }
 
-    private static void InvalidateAll() {
+    private static void ClearLiveBindings() {
         DestroyInterceptor.ClearRegisteredCaptures();
         CoroutineTracker.ClearRestoreHistory();
         ActivationReplay.Clear();
-        for (int i = 0; i < SlotCount; i++) {
-            slots[i] = null;
-        }
+        foreach (var bank in banks.Values) Array.Clear(bank.Live, 0, SlotCount);
         pendingSave = false;
         pendingRestore = false;
         DestroyInterceptor.Reset();
-    }
-
-    private void OnGUI() {
-        if (!AnyArmed()) {
-            return;
-        }
-        if (armedStyle == null) {
-            armedStyle = new GUIStyle {
-                alignment = TextAnchor.UpperRight,
-                fontSize = 14,
-                normal = { textColor = new Color(1f, 0.85f, 0.4f) },
-                padding = new RectOffset(0, 20, 15, 0),
-            };
-        }
-        GUI.Label(new Rect(Screen.width - 260, 0, 260, 30), $"SAVESTATE SLOT {activeSlot + 1}", armedStyle);
     }
 
     /// <summary>Disarms deferral ahead of any scene load/reload so teardown destroys are real.</summary>

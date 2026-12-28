@@ -118,7 +118,7 @@ internal static class EquipmentIcons {
 #if !v1_0 && !v1_1
     private static void StartAtlasLoad(string name, Action<SpriteAtlas> onLoaded) {
         if (loaderHost == null) {
-            GameObject host = new GameObject("PracticeModEquipmentIconLoader");
+            GameObject host = new GameObject("PracticeModEquipmentIconLoader", typeof(ModUiRoot));
             UnityEngine.Object.DontDestroyOnLoad(host);
             loaderHost = host.AddComponent<LoaderHost>();
         }

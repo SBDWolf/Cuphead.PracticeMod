@@ -415,7 +415,7 @@ public static class LoadoutSelectList_SetupList_Patch
             return;
         }
 
-        GameObject templateRoot = new GameObject(WeaponIconName + "Template");
+        GameObject templateRoot = new GameObject(WeaponIconName + "Template", typeof(BepInEx.CupheadPracticeMod.Menu.ModUiRoot));
         templateRoot.SetActive(false);
         GameObject iconObject = UnityEngine.Object.Instantiate(source.gameObject, templateRoot.transform, false);
         iconObject.name = WeaponIconName;

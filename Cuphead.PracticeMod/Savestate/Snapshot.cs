@@ -21,13 +21,14 @@ internal sealed class Snapshot {
     public readonly List<PlainNode> PlainNodes = new List<PlainNode>();
     public readonly List<StaticNode> Statics = new List<StaticNode>();
 
-    public readonly Rng.RngState.SessionSnapshot RngSession = new Rng.RngState.SessionSnapshot();
+    public Rng.RngState.SessionSnapshot RngSession = new Rng.RngState.SessionSnapshot();
     public Random.State UnityRandomState;
     public float TimeScale = 1f;
     public bool AudioPaused;
     public float CaptureTime;
     /// <summary>Live coroutines at capture time, in start order.</summary>
     public readonly List<CoroutineRecord> Coroutines = new List<CoroutineRecord>();
+    public readonly List<Coroutine> PortableHandles = new List<Coroutine>();
     // Game fields may still hold the wrapper ticket after it handed off to a live coroutine.
     public readonly Dictionary<Coroutine, Coroutine> CoroutineAliases = new Dictionary<Coroutine, Coroutine>();
     public readonly Dictionary<Object, float> DestroyDelays = new Dictionary<Object, float>(new ObjectIdComparer<Object>());

@@ -134,6 +134,18 @@ internal static class DestroyInterceptor {
         NullCapturedReferencesFor(doomed);
     }
 
+    // Unity's destroyed wrapper still exposes managed fields. Some actors mark state
+    // Complete and destroy themselves in the same animation event. Their owner's
+    // coroutine reads that final state on its next tick, even after Destroy.
+    private static bool HasCompletedState(MonoBehaviour actor) {
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        var type = actor.GetType();
+        var field = type.GetField("<state>k__BackingField", flags) ?? type.GetField("state", flags);
+        return field != null && field.FieldType.IsEnum &&
+            System.Enum.GetName(field.FieldType, field.GetValue(actor)) == "Complete";
+    }
+
     /// <summary>
     /// Vanilla Destroy makes every stored reference to the object compare == null (fake-null
     /// semantics), which death-detection logic relies on (BaronessLevelCastle.CURRENT_MINI_BOSS
@@ -183,6 +195,9 @@ internal static class DestroyInterceptor {
                 }
                 Object unityValue = liveValue as Object;
                 if (unityValue == null || !doomedSet.Contains(unityValue)) {
+                    continue;
+                }
+                if (nodeUnity is MonoBehaviour && unityValue is MonoBehaviour actor && HasCompletedState(actor)) {
                     continue;
                 }
                 try {

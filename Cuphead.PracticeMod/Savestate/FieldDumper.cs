@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using UnityEngine;
 using BepInEx.CupheadPracticeMod.Components;
+using BepInEx.CupheadPracticeMod.Menu;
 
 namespace BepInEx.CupheadPracticeMod.Savestate;
 
@@ -48,11 +49,12 @@ internal static class FieldDumper {
     }
 
     /// <summary>
-    /// Only objects carrying a PluginComponent (the plugin host subtree) are mod-owned.
+    /// Persistent mod UI can live on its own canvas outside the plugin host.
     /// Diagnostic add-ons the mod places on game objects (HitboxRenderer etc.) must not
     /// disqualify them: gameplay state lives on those objects.
     /// </summary>
     public static bool IsModObject(GameObject gameObject) {
+        if (gameObject.transform.root.GetComponent<ModUiRoot>() != null) return true;
         Component[] components = gameObject.GetComponents<Component>();
         foreach (Component component in components) {
             if ((object)component != null && component is PluginComponent) {

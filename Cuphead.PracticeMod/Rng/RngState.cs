@@ -26,7 +26,8 @@ internal static class RngState {
     private static int sessionGeneration;
 
     internal sealed class SessionSnapshot {
-        private readonly int generation = sessionGeneration;
+        private int generation = sessionGeneration;
+        internal void Rebase() => generation = sessionGeneration;
         private readonly Dictionary<string, int> counters = new Dictionary<string, int>(SequenceCounters);
         // Drawn forms are immutable fight-local copies of the editable profile.
         private readonly Dictionary<string, RngForm> forms = new Dictionary<string, RngForm>(DrawnForms);

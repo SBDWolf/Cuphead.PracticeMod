@@ -87,6 +87,14 @@ internal sealed class GlobalSettingsPage {
 #endif
 
         y = AddSection(y, "Savestates");
+        UiCheck diskCheck = null;
+        y = AddToggle(y, "PersistSavestates", PersistSavestates, "Make Savestates Persist across Scene Changes",
+            on => {
+                if (!on) diskCheck?.Set(false);
+                diskCheck?.SetInteractable(on);
+            });
+        diskCheck = AddToggleRow(ref y, "SaveSavestatesToDisk", SaveSavestatesToDisk, "Save Savestates to Disk");
+        diskCheck?.SetInteractable(PersistSavestates.Value);
         y = AddToggle(y, "SavestateRerollHotdogRng", SavestateRerollHotdogRng, "Re-randomize Hotdog RNG (Funfair Fever)");
 
         return y;
@@ -106,14 +114,22 @@ internal sealed class GlobalSettingsPage {
             y, MenuTheme.RowHeight);
     }
 
-    private float AddToggle(float y, string id, ConfigEntry<bool> setting, string label) {
+    private float AddToggle(float y, string id, ConfigEntry<bool> setting, string label, Action<bool> changed = null) {
+        AddToggleRow(ref y, id, setting, label, changed);
+        return y;
+    }
+
+    private UiCheck AddToggleRow(ref float y, string id, ConfigEntry<bool> setting, string label, Action<bool> changed = null) {
         if (index != null) {
             index.Utility("Globals", section, label, "Global_" + id);
-            return y;
+            return null;
         }
         GameObject row = AddRow(y, id);
-        Ui.AddCheckboxRow(row, id, label, setting.Value, on => setting.Value = on);
-        return y + MenuTheme.RowHeight + 2f;
+        y += MenuTheme.RowHeight + 2f;
+        return Ui.AddCheckboxRow(row, id, label, setting.Value, on => {
+            setting.Value = on;
+            changed?.Invoke(on);
+        });
     }
 
     private float AddSentinelEnum<T>(float y, string id, ConfigEntry<T> setting, string label,

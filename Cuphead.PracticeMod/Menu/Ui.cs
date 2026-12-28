@@ -134,7 +134,7 @@ internal static class Ui {
         Action<bool> onChanged, float? rightReserve = null) {
         UiCheck check = UiCheck.Create(row.transform, name, MenuTheme.CheckSize, value, onChanged);
         Ui.PlaceLeft(check.Root, 12f);
-        Ui.RowLabel(row, label, MenuTheme.FontSizeLabel, MenuTheme.Text,
+        check.RowLabel = Ui.RowLabel(row, label, MenuTheme.FontSizeLabel, MenuTheme.Text,
             MenuTheme.Padding + MenuTheme.CheckSize + 10f, rightReserve ?? MenuTheme.Padding);
         return check;
     }
@@ -146,6 +146,7 @@ internal sealed class UiCheck {
     private Image fill;
     private Color fillColor;
     public bool AllowUncheck { get; set; } = true;
+    internal Text RowLabel { get; set; }
     private Button button;
     private bool value;
     private Action<bool> onChanged;
@@ -209,6 +210,9 @@ internal sealed class UiCheck {
         }
         if (fill != null) {
             fill.color = interactable ? fillColor : MenuTheme.TextDim;
+        }
+        if (RowLabel != null) {
+            RowLabel.color = interactable ? MenuTheme.Text : MenuTheme.TextDim;
         }
     }
 }

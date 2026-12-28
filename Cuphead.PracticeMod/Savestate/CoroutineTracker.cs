@@ -324,6 +324,11 @@ internal static class CoroutineTracker {
                 newHandleByCaptured[alias.Key] = replacement;
             }
         }
+        // Fields can outlive their coroutines (e.g. the loader's last music
+        // fade). Only restarted routines have a native target in this scene.
+        foreach (Coroutine ticket in snapshot.PortableHandles) {
+            if (!newHandleByCaptured.ContainsKey(ticket)) newHandleByCaptured.Add(ticket, null);
+        }
         RemapStoredHandles(snapshot, newHandleByCaptured);
         Plugin.Log.LogDebug($"Savestate: {started} coroutines restarted, {suspended} suspended, {skippedInactive} inactive");
     }

@@ -84,15 +84,18 @@ Press `F7` to open the in-game RNG menu built on uGUI.
 * RNG controls are available for the migrated boss pages; Glumstone The Giant, Esther Winchester, Mortimer Freeze, The Howling Aces, The Moonshine Mob and Chef Saltbaker are wired for the 1.3+ build only (DLC stages).
 
 ## Savestates
-Ten in-memory savestate slots, usable mid-fight in boss and Run & Gun levels. Hotkeys (rebindable under **F7 → Controls → Savestates**):
+Each boss and Run & Gun level has ten independent slots. Entering or restarting a stage silently selects slot 1 without clearing any saved states. Rebind the shortcuts under **F7 → Controls → Savestates**.
 
-- `F8` / `F9` - decrement / increment the active slot (1-10).
+- `F8` / `F9` - cycle through slots 1–10. The selected slot appears briefly in the bottom left.
 - `F10` - **Save State**: captures the full live game state (every scene object's fields and Unity-side properties, the RNG stream, all coroutine positions, audio, and the mod's own session state) at a frame boundary.
-- `F11` - **Load State**: restores the captured world in place and continues exactly from that moment: same RNG stream, same coroutine cursors, same timers, same in-flight effects.
+- `F11` - **Load State** restores the selected slot for the current level only. Saving and loading require a started level. Neither shortcut changes stages.
 
 Semantics and caveats:
 
-- Savestates live in memory for the current session and are **invalidated by any scene change** (including Quick Restart and normal retry). Loading works any time while still in the captured scene: mid-fight, right after dying (before retrying), and after a boss knockout / Run & Gun bravo - up to the moment the fade-out begins. Loading in those end-of-level windows also rewrites the save file with the restored pre-KO/pre-death state (the KO/death already persisted its own data); the KO sting and death music are not rewound.
+- **F7 → Globals → Savestates → Make Savestates Persist across Scene Changes** defaults to off for faster, scene-only saves. Enable it before saving to keep a state across retries and stage changes. Turning it off also unchecks and grays out **Save Savestates to Disk**.
+- Slots survive retries and stage changes. Return to the saved level with the same difficulty and player count before loading. All difficulties share that level's ten slots. The first load after re-entering reconstructs the saved objects. Subsequent loads use the fast in-place restore. Reconstruction is experimental. Complex transitions and dynamically spawned objects may differ from the original capture.
+- **F7 → Globals → Savestates → Save Savestates to Disk** is off by default. Enable it before saving to write compressed files under `Savestates/<level>/Slot1.state` through `Slot10.state` in the Cuphead folder. The folder uses the game's level ID, such as `Veggies` for The Root Pack. Enable it when loading files after a restart. Turning it off leaves existing files untouched. Files require the same game and mod builds and the local key in `BepInEx/config/Cuphead.PracticeMod/savestate.key`. Keep that key private.
+- An in-place restore after death or a knockout, before the fade, rewrites the save file with the captured pre-event progression. The KO sting and death music are not rewound. Cross-scene reconstruction leaves the current save profile in place.
 - Saving requires a live, running world: saving is blocked while the game is paused or time-frozen (pauses, hitstop freezes, 0% slow-mo), since a frozen capture would restore into a stuck world. Loading stays available mid-fight and in the end-of-level windows described above.
 - While a savestate is armed, the mod defers object destruction (objects park instead of dying) so the captured world can be rebuilt on load. Armed play may behave slightly differently from vanilla in edge cases (destroyed-object checks never fire); `Quick Restart` or leaving the level unarms immediately.
 - **Re-randomize Hotdog RNG** (off by default, under **Globals → Savestates**): when enabled, loading a savestate in Funfair Fever re-rolls the hotdog's four controlled cycle starts (condiment height, type, side, and shot delay) the way a fresh level start does, so saving before engaging the hotdog and reloading then yields new luck instead of replaying the captured sequence. RNG-profile pins still apply, and the re-roll never touches the game's RNG stream, so every later load of the same slot can land on different hotdog luck.
