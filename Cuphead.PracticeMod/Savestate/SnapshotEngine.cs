@@ -143,7 +143,7 @@ internal static class SnapshotEngine {
         } finally {
             // During the pipeline the armed deferral stays in charge, so a side-effect destroy
             // cannot really kill a captured object. Only the junk cleanup destroys for real.
-            DestroyJunk(junk);
+            DestroyJunk(junk, snapshot);
             DestroyInterceptor.UnparkCaptured(snapshot);
             // Restore-time callbacks (OnEnable, animator evaluation, HUD events) may
             // roll random values. Gameplay resumes from the saved stream.
@@ -207,7 +207,27 @@ internal static class SnapshotEngine {
         }
     }
 
-    private static void DestroyJunk(List<GameObject> junk) {
+    // Unity defers OnDestroy until after the restored world is live. A discarded
+    // projectile's death event must not advance its restored owner's attack.
+    // Keep callbacks local to the discarded hierarchy and ordinary cleanup.
+    private static void DetachRestoredListeners(GameObject root, Snapshot snapshot) {
+        foreach (MonoBehaviour script in root.GetComponentsInChildren<MonoBehaviour>(true)) {
+            if (script == null || script.GetType().Assembly != typeof(Level).Assembly ||
+                snapshot.Identity.Contains(script)) continue;
+            foreach (FieldInfo field in FieldDumper.GetInstanceFields(script.GetType())) {
+                if (!typeof(Delegate).IsAssignableFrom(field.FieldType) ||
+                    !(field.GetValue(script) is Delegate callbacks)) continue;
+                Delegate remaining = callbacks;
+                foreach (Delegate handler in callbacks.GetInvocationList()) {
+                    if (handler.Target is Component target && target != null && snapshot.Identity.Contains(target))
+                        remaining = Delegate.Remove(remaining, handler);
+                }
+                if (!ReferenceEquals(remaining, callbacks)) field.SetValue(script, remaining);
+            }
+        }
+    }
+
+    private static void DestroyJunk(List<GameObject> junk, Snapshot snapshot) {
         DestroyInterceptor.ForceRealDestroys = true;
         try {
             foreach (GameObject gameObject in junk) {
@@ -218,6 +238,7 @@ internal static class SnapshotEngine {
                     // A later slot may still own this object or a descendant. Keep
                     // the inactive subtree until no registered slot needs it.
                     if (!ContainsRetainedObject(gameObject.transform)) {
+                        DetachRestoredListeners(gameObject, snapshot);
                         UnityEngine.Object.Destroy(gameObject);
                     }
                 } catch (Exception exception) {
