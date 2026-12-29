@@ -68,11 +68,11 @@ internal sealed class ReceiverTags {
         frame.Clear();
     }
 
-    internal void Add(Camera camera, Collider2D collider, int receiverId, HitboxRenderer item) {
+    internal void Add(Camera camera, Collider2D collider, int receiverId, HitboxRenderer item, Vector2 viewCenter, float viewScale) {
         Bounds bounds = collider.bounds;
         screen = camera.pixelRect;
-        Vector2 center = camera.WorldToScreenPoint(bounds.center);
-        float scale = screen.height / (2f * camera.orthographicSize);
+        Vector2 center = PlayerView.ScreenPoint(camera, bounds.center, viewCenter, viewScale);
+        float scale = screen.height * viewScale / (2f * camera.orthographicSize);
         Vector3 extents = bounds.extents;
         // Project both axes so tags stay upright during camera rotations.
         Vector3 right = camera.transform.right;
@@ -97,7 +97,7 @@ internal sealed class ReceiverTags {
             Vector3 b = box.transform.TransformVector(Vector3.up * (box.size.y * 0.5f));
             Vector3 edge = Mathf.Abs(Vector3.Dot(a, up)) > Mathf.Abs(Vector3.Dot(b, up)) ? a : b;
             if (Vector3.Dot(edge, up) < 0f) edge = -edge;
-            anchor = camera.WorldToScreenPoint(box.transform.TransformPoint(box.offset) + edge);
+            anchor = PlayerView.ScreenPoint(camera, box.transform.TransformPoint(box.offset) + edge, viewCenter, viewScale);
         }
         placements.Add(new Placement { Receiver = info, ColliderId = collider.GetInstanceID(), Anchor = anchor });
     }

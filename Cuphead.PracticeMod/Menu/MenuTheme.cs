@@ -50,6 +50,8 @@ internal static class MenuTheme {
         public static readonly Color32 Dimmer = new Color32(0, 0, 0, 191);
     }
 
+    public static readonly Color32 OriginalCameraBounds = new Color32(255, 242, 151, 210);
+    public const float OriginalCameraLineWidth = 2f; // Pixels at 1080p
     public const float PlayerCenterRadius = 4f; // In level units
     public const float PlayerCenterBorder = 1.5f;
     public const int ReceiverTagFontSize = 22; // At 1080p

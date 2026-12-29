@@ -116,6 +116,7 @@ internal sealed class LobberHitIndicators : PluginComponent {
         }
 
         Camera camera = view.camera;
+        if (!PlayerView.TryGet(camera, out var center, out float viewScale)) center = camera.transform.position;
         float scale = camera.pixelHeight / 1080f;
         int size = Mathf.Max(14, Mathf.RoundToInt(MenuTheme.LobberHitFontSize * scale));
         float delta = PauseManager.state == PauseManager.State.Paused ? 0f : Time.deltaTime;
@@ -130,7 +131,7 @@ internal sealed class LobberHitIndicators : PluginComponent {
             Text label = labels[used];
             if (used >= displayed) label.gameObject.SetActive(true);
             float t = hit.Age / Duration;
-            Vector2 point = camera.WorldToScreenPoint(hit.Position);
+            Vector2 point = PlayerView.ScreenPoint(camera, hit.Position, center, viewScale);
             if (hit.Text == null) {
                 hit.Text = hit.Count + "x";
                 hit.Offset = StartOffset(point, camera.pixelRect, used, size, scale);

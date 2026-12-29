@@ -55,6 +55,9 @@ internal sealed class GlobalSettingsPage {
         y = AddToggle(y, "AllowRecollectCoins", AllowRecollectCoins, "Allow Recollect Coins");
         y = AddToggle(y, "LoopLastScene", LoopLastScene, "Loop Last Scene");
 
+        y = AddSection(y, "Camera");
+        y = AddToggle(y, "IndependentPlayerCamera", IndependentPlayerCamera, PlayerCameraLabel);
+
         y = AddSection(y, "Fast Forward");
         y = AddToggle(y, "FastForwardToggle", FastForwardToggle, "Toggle Fast Forward?");
         y = AddSlider(y, "FastForwardSpeed", FastForwardSpeed, "Fast Forward Speed", 0f, 100f, 0.1f);

@@ -33,6 +33,7 @@ and benefits from the built-in config manager it is easy to change hotkeys and s
 * Run in Background
 * Tweak Game Speed
 * Camera Zoom in/out
+* **Independent Player Camera (Rugged Ridge OoB Trainer)** (Left Ctrl + C, off by default). Enable it in F7 → Globals → Camera or rebind it in Controls. The normal view stays in place until the player's center goes more than 180 world units beyond any screen edge. The trainer then follows Player 1 (or Player 2 if Player 1 dies) until they return to within 140 units of the screen. The thin yellow outline marks the original viewport. While the trainer is enabled in a level, zoom controls affect only the training view. The game still uses its original camera for movement bounds, spawns and projectile lifetimes. Outside that viewport, backgrounds may end abruptly and inactive objects stay hidden.
 * etc...
 
 ## In-game RNG, stage loader, Equipment, and Globals menu

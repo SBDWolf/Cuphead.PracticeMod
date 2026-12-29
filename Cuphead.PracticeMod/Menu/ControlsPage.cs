@@ -99,6 +99,7 @@ internal sealed class ControlsPage {
         Add("Highlight Hitboxes", Settings.HighlightingHitboxes);
         Add("Hitbox Info", Settings.HitboxInfo);
         Add("Lobber EX multiplier display", Settings.ToggleLobberMultiplier);
+        Add(Settings.PlayerCameraLabel, Settings.TogglePlayerCamera);
         Add("Zoom In", Settings.CameraZoomIn);
         Add("Zoom Out", Settings.CameraZoomOut);
         Add("Reset Zoom", Settings.CameraZoomReset);

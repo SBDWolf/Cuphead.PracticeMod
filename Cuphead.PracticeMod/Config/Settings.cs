@@ -41,6 +41,9 @@ public class Settings : PluginComponent {
     public static ConfigEntry<KeyboardShortcut> ToggleBetweenPanels;
 
     public static ConfigEntry<KeyboardShortcut> CameraZoomIn;
+    public const string PlayerCameraLabel = "Independent OoB Player Camera";
+    public static ConfigEntry<bool> IndependentPlayerCamera;
+    public static ConfigEntry<KeyboardShortcut> TogglePlayerCamera;
     public static ConfigEntry<KeyboardShortcut> CameraZoomOut;
     public static ConfigEntry<KeyboardShortcut> CameraZoomReset;
 
@@ -128,6 +131,8 @@ public class Settings : PluginComponent {
 
         ToggleBetweenPanels = config.Bind("Panel", "Toggle Between Panels", new KeyboardShortcut(KeyCode.F2), --order, browsable: false);
 
+        IndependentPlayerCamera = config.Bind("Camera", PlayerCameraLabel, false, --order, browsable: false);
+        TogglePlayerCamera = config.Bind("Camera", "Toggle Independent Player Camera", new KeyboardShortcut(KeyCode.C, KeyCode.LeftControl), --order, browsable: false);
         CameraZoomIn = config.Bind("Camera", "Camera Zoom In", new KeyboardShortcut(KeyCode.PageUp, KeyCode.LeftControl), --order, browsable: false);
         CameraZoomOut = config.Bind("Camera", "Camera Zoom Out", new KeyboardShortcut(KeyCode.PageDown, KeyCode.LeftControl), --order, browsable: false);
         CameraZoomReset = config.Bind("Camera", "Camera Zoom Reset", new KeyboardShortcut(KeyCode.End, KeyCode.LeftControl), --order, browsable: false);

@@ -89,9 +89,9 @@ public class HitboxRendererController : PluginComponent {
         tags.ClearFrame();
         // Query live shapes, including triggers. This also sees pooled objects and
         // children activated after Awake, without adding anything to game objects.
-        Vector2 center = view.transform.position;
+        if (!PlayerView.TryGet(view.camera, out var center, out float scale)) center = view.transform.position;
         // A square covers camera rotation and a margin for fast-moving objects.
-        Vector2 extent = Vector2.one * (view.camera.orthographicSize * 2.25f);
+        Vector2 extent = Vector2.one * (view.camera.orthographicSize * 2.25f / scale);
         int count;
         while ((count = Physics2D.OverlapArea(center - extent, center + extent, filter, results)) == results.Length) {
             Array.Resize(ref results, results.Length * 2);
@@ -115,7 +115,7 @@ public class HitboxRendererController : PluginComponent {
             Color color = item.ColorForFrame(out var receiver);
             outlines.Draw(collider, color, details ? item.Traits : HitboxTraits.None);
             if (details && receiver != null)
-                tags.Add(view.camera, collider, receiver.GetInstanceID(), item);
+                tags.Add(view.camera, collider, receiver.GetInstanceID(), item, center, scale);
         }
         // Level coins are placed with the scene and have no pickup collider.
         // Keep the references through collection so savestates can revive them.
