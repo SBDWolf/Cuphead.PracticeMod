@@ -68,6 +68,7 @@ internal sealed class ControlsPage {
         Add("Level Selector", Settings.LevelSelector);
         Add("Invincibility", Settings.Invincibility);
         Add("No Damage", Settings.NoDamage);
+        Add("No Damage or Knockback", Settings.NoDamageOrKnockback);
         Add("Toggle Damage Multiplier", Settings.X10Damage);
         Add("Gain 1 EX Card", Settings.Gain1ExCard);
         Add("Gain 5 EX Cards", Settings.Gain5ExCards);

@@ -19,6 +19,7 @@ namespace BepInEx.CupheadPracticeMod.Components;
 public class Misc : PluginComponent {
     private static bool damageMultiplierEnabled;
     private static bool invincibilityEnabled;
+    private static bool noDamageOrKnockback;
     private static bool quickRestartPending;
     private static bool sceneFadeComplete;
     private static Levels? pendingQuickRestartLevel;
@@ -97,6 +98,10 @@ public class Misc : PluginComponent {
                 }
                 if (Settings.NoDamage.IsDownEx()) {
                     ToggleNoDamage();
+                }
+                if (Settings.NoDamageOrKnockback.IsDownEx()) {
+                    noDamageOrKnockback = !noDamageOrKnockback;
+                    Toast.Show(noDamageOrKnockback ? "No Damage or Knockback ON" : "No Damage or Knockback OFF");
                 }
 
                 if (Settings.ReduceCurrency.IsDownEx()) {
@@ -356,6 +361,13 @@ public class Misc : PluginComponent {
         }
     }
 
+    // Skip the player hit before it starts invulnerability, knockback or HP loss.
+    // Pit recovery runs independently in the motor. Keep zero-damage status effects.
+    [HarmonyPatch(typeof(PlayerDamageReceiver), nameof(PlayerDamageReceiver.TakeDamage))]
+    [HarmonyPrefix]
+    private static bool AllowPlayerHit(DamageDealer.DamageInfo info) =>
+        !noDamageOrKnockback || info.damage <= 0f;
+
     private static void ToggleInvincibility() {
         invincibilityEnabled = !invincibilityEnabled;
         if (PlayerStatsManager.DebugInvincible != invincibilityEnabled) {
@@ -464,6 +476,7 @@ public class Misc : PluginComponent {
         }
 
         float reportedDelta = timeline.damage - DamageTrackingBefore;
+        bool localHealthDecreased = false;
         float largestLoss = 0f;
         foreach (PoolHealthSnapshot snapshot in DamagePoolSnapshots) {
             float before = snapshot.Health;
@@ -484,13 +497,18 @@ public class Misc : PluginComponent {
                 }
                 after = hp.Value;
             }
+            // More pellets can land after the killing hit. A further decrease below
+            // zero is real damage reported to the timeline, but spends no phase HP.
+            if (after < before) {
+                localHealthDecreased = true;
+            }
             float loss = Math.Max(0f, before) - Math.Max(0f, after);
             if (loss > largestLoss) {
                 largestLoss = loss;
             }
         }
 
-        if (reportedDelta > 0f && largestLoss > 0f && reportedDelta > largestLoss) {
+        if (localHealthDecreased && reportedDelta > largestLoss) {
             DebugInfo.AddTimelinePoolOverkill(timeline, reportedDelta - largestLoss);
         }
 

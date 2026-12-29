@@ -21,6 +21,7 @@ public class Settings : PluginComponent {
     public static ConfigEntry<bool> SkipTitleScreen;
     public static ConfigEntry<LobberCritSettings> GuaranteeLobberExCrit;
     public static ConfigEntry<KeyboardShortcut> Invincibility;
+    public static ConfigEntry<KeyboardShortcut> NoDamageOrKnockback;
     public static ConfigEntry<KeyboardShortcut> Gain5ExCards;
     public static ConfigEntry<KeyboardShortcut> Gain1ExCard;
     public static ConfigEntry<KeyboardShortcut> ReduceCurrency;
@@ -117,6 +118,7 @@ public class Settings : PluginComponent {
         NoDamage = config.Bind("Misc", "No Damage", new KeyboardShortcut(KeyCode.Alpha6), --order, browsable: false);
         ConfigEntry<KeyboardShortcut> legacyInvincibilityOneFight = config.Bind("Misc", "Invincibility One Fight", new KeyboardShortcut(KeyCode.Alpha5), --order, browsable: false);
         Invincibility = config.Bind("Misc", "Invincibility", legacyInvincibilityOneFight.Value, --order, browsable: false);
+        NoDamageOrKnockback = config.Bind("Misc", "No Damage or Knockback", new KeyboardShortcut(KeyCode.Alpha7), --order, browsable: false);
         ToggleFrameCounter = config.Bind("Misc", "Toggle FrameCounter", new KeyboardShortcut(KeyCode.F4), --order, browsable: false);
         SwapBetweenFrameLimit = config.Bind("Misc", "Swap Between Frame Limit", new KeyboardShortcut(KeyCode.F5), --order, browsable: false);
         FastForward = config.Bind("Misc", "Fast Forward", new KeyboardShortcut(KeyCode.F6), --order, browsable: false);
@@ -131,8 +133,17 @@ public class Settings : PluginComponent {
         CameraZoomReset = config.Bind("Camera", "Camera Zoom Reset", new KeyboardShortcut(KeyCode.End, KeyCode.LeftControl), --order, browsable: false);
 
         AllowRecollectCoins = config.Bind("Coin", "Allow Recollect Coins", true, --order, browsable: false);
-        ReduceCurrency = config.Bind("Coin", "Reduce Coin", new KeyboardShortcut(KeyCode.Alpha7), --order, browsable: false);
-        AddCurrency = config.Bind("Coin", "Add Coin", new KeyboardShortcut(KeyCode.Alpha8), --order, browsable: false);
+        ReduceCurrency = config.Bind("Coin", "Reduce Coin", new KeyboardShortcut(KeyCode.Alpha8), --order, browsable: false);
+        AddCurrency = config.Bind("Coin", "Add Coin", new KeyboardShortcut(KeyCode.Alpha9), --order, browsable: false);
+        // Existing configs store the old defaults. Only move them once so later rebinds stick.
+        var coinKeysMigrated = config.Bind("Coin", "Coin Keys Migrated", false, --order, browsable: false);
+        if (!coinKeysMigrated.Value) {
+            if (ReduceCurrency.Value.Equals(new KeyboardShortcut(KeyCode.Alpha7)))
+                ReduceCurrency.Value = (KeyboardShortcut)ReduceCurrency.DefaultValue;
+            if (AddCurrency.Value.Equals(new KeyboardShortcut(KeyCode.Alpha8)))
+                AddCurrency.Value = (KeyboardShortcut)AddCurrency.DefaultValue;
+            coinKeysMigrated.Value = true;
+        }
 
         DecreaseSpeed = config.Bind("Game Speed", "Decrease Game Speed", new KeyboardShortcut(KeyCode.Minus), --order, browsable: false);
         IncreaseSpeed = config.Bind("Game Speed", "Increase Game Speed", new KeyboardShortcut(KeyCode.Plus), --order, browsable: false);
