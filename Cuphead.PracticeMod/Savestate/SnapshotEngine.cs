@@ -92,7 +92,7 @@ internal static class SnapshotEngine {
         }
 
         // Activation changes while rebuilding the scene must not consume the old slot's replays.
-        ActivationReplay.Clear();
+        ActivationReplay.PrepareRestore(snapshot);
         List<GameObject> junk = new List<GameObject>();
         bool complete = true;
         try {

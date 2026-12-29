@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 
@@ -29,6 +30,52 @@ internal static class ActivationReplay {
     private static readonly HashSet<MonoBehaviour> Started = new HashSet<MonoBehaviour>(new ObjectIdComparer<MonoBehaviour>());
     private static readonly HashSet<MonoBehaviour> PendingStarts = new HashSet<MonoBehaviour>(new ObjectIdComparer<MonoBehaviour>());
     private static readonly HashSet<GameObject> PendingAwake = new HashSet<GameObject>(new ObjectIdComparer<GameObject>());
+    private static readonly HashSet<MonoBehaviour> SuppressStart = new HashSet<MonoBehaviour>(new ObjectIdComparer<MonoBehaviour>());
+    private static readonly HashSet<MethodInfo> GuardedStarts = new HashSet<MethodInfo>();
+
+    // AbstractProjectile.Start creates the dealer in every supported build. Unlike
+    // Awake, this distinguishes a projectile spawned late this frame from one
+    // already running. Read the live marker before overwriting it with saved fields.
+    public static void PrepareRestore(Snapshot snapshot) {
+        foreach (var record in snapshot.GameObjects) {
+            foreach (var component in record.Components) {
+                if (component.Component is AbstractProjectile projectile && projectile != null &&
+                    projectile.damageDealer != null && !SuppressStart.Contains(projectile))
+                    Started.Add(projectile);
+            }
+        }
+        Clear();
+    }
+
+    private static void ScheduleProjectile(AbstractProjectile projectile) {
+        bool started = Started.Contains(projectile);
+        if (projectile.damageDealer == null) {
+            if (started) {
+                PendingStarts.Add(projectile);
+                Pending.Add(projectile.gameObject);
+            }
+            return;
+        }
+        if (started) return;
+
+        // A portable restore can instantiate a fresh prefab for an already
+        // initialized projectile. Unity will still call Start next frame. Guard
+        // the outermost override, since derived classes start movement, update
+        // spawn counters and may even revive a dead projectile after base.Start.
+        var start = AccessTools.Method(projectile.GetType(), "Start", System.Type.EmptyTypes);
+        if (!GuardedStarts.Contains(start)) {
+            var harmony = new Harmony(typeof(ActivationReplay).Assembly.FullName);
+            harmony.Patch(start, prefix: new HarmonyMethod(typeof(ActivationReplay), nameof(BeforeProjectileStart)));
+            GuardedStarts.Add(start);
+        }
+        SuppressStart.Add(projectile);
+    }
+
+    private static bool BeforeProjectileStart(AbstractProjectile __instance) {
+        if (SuppressStart.Count == 0 || !SuppressStart.Remove(__instance)) return true;
+        Started.Add(__instance);
+        return false;
+    }
 
     [HarmonyPatch(typeof(DamageReceiverChild), "Start")]
     [HarmonyPostfix]
@@ -58,6 +105,7 @@ internal static class ActivationReplay {
     public static void Prune() {
         UnityObjectSet.PruneDestroyed(AwokenEver);
         UnityObjectSet.PruneDestroyed(Started);
+        UnityObjectSet.PruneDestroyed(SuppressStart);
         UnityObjectSet.PruneDestroyed(Pending);
         UnityObjectSet.PruneDestroyed(PendingAwake);
         UnityObjectSet.PruneDestroyed(PendingStarts);
@@ -102,6 +150,10 @@ internal static class ActivationReplay {
         HashSet<GameObject> preCapture = new HashSet<GameObject>(snapshot.AwokenPreCapture, new ObjectIdComparer<GameObject>());
         foreach (GameObjectRecord goRecord in snapshot.GameObjects) {
             GameObject gameObject = goRecord.GameObject;
+            foreach (var component in goRecord.Components) {
+                if (component.Component is AbstractProjectile projectile && projectile != null)
+                    ScheduleProjectile(projectile);
+            }
             if (gameObject == null || goRecord.ActiveInHierarchy) {
                 continue;
             }
@@ -121,6 +173,7 @@ internal static class ActivationReplay {
     }
 
     public static void Clear() {
+        SuppressStart.Clear();
         Pending.Clear();
         PendingAwake.Clear();
         PendingStarts.Clear();
@@ -214,7 +267,7 @@ internal static class ActivationReplay {
             }
         }
         foreach (MonoBehaviour behaviour in gameBehaviours) {
-            if (TracksStart(behaviour)) {
+            if (TracksStart(behaviour) || behaviour is AbstractProjectile) {
                 ReplayChildStart(behaviour);
             } else if (replayAwake) {
                 InvokeMessage(behaviour, "Start");

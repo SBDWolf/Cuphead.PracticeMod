@@ -79,6 +79,7 @@ internal sealed class GlobalSettingsPage {
         y = AddToggle(y, "ScreenCoordinates", ScreenCoordinates, "Screen Coordinates");
         y = AddToggle(y, "JumpFrames", JumpFrames, "Jump Frames");
         y = AddToggle(y, "QuadEXOffset", QuadEXOffset, "Goopy/Werner Quad Feedback");
+        y = AddToggle(y, "MausoleumVictorySkip", MausoleumVictorySkip, "Mausoleum Feedback");
 
         y = AddSection(y, "Level Select");
         y = AddToggle(y, "ShowUnusedLevels", ShowUnusedLevels, "Show Unused Levels / Items");

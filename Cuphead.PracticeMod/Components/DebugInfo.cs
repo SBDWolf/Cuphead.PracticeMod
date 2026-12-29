@@ -207,6 +207,14 @@ public class DebugInfo : PluginComponent {
                 GUISetDefElements();
                 string ex1 = null, ex2 = null;
                 Rect panel = GameAreaRect(10f, 52f, 300f, 600f);
+                string mausoleum = null, waveFeedback = null;
+                if (Settings.MausoleumVictorySkip.Value && CurrentLevel is MausoleumLevel) {
+                    mausoleum = MausoleumVictoryTrainer.Label;
+                    waveFeedback = MausoleumVictoryTrainer.WaveFeedback;
+                    float padding = GUI.skin.box.padding.horizontal + GUI.skin.label.margin.horizontal;
+                    if (mausoleum != null) panel.width = Mathf.Max(panel.width, GUI.skin.label.CalcSize(new GUIContent(mausoleum)).x + padding);
+                    if (waveFeedback != null) panel.width = Mathf.Max(panel.width, GUI.skin.label.CalcSize(new GUIContent(waveFeedback)).x + padding);
+                }
                 if (Settings.QuadEXOffset.Value && swapTick >= 0) {
                     // A shot fired upward can land after the downward shot.
                     bool reversed = secondBlast.Present && secondBlast.Shot < firstBlast.Shot;
@@ -348,6 +356,8 @@ public class DebugInfo : PluginComponent {
                 if (ex2 != null) {
                     GUILayout.Label(ex2);
                 }
+                if (waveFeedback != null) GUILayout.Label(waveFeedback);
+                if (mausoleum != null) GUILayout.Label(mausoleum);
                 GUILayout.EndVertical();
                 GUILayout.FlexibleSpace();
                 GUILayout.EndArea();

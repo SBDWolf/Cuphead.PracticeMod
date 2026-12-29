@@ -71,6 +71,7 @@ public class Settings : PluginComponent {
     public static ConfigEntry<bool> ScreenCoordinates;
     public static ConfigEntry<bool> JumpFrames;
     public static ConfigEntry<bool> QuadEXOffset;
+    public static ConfigEntry<bool> MausoleumVictorySkip;
 
 #if v1_3
     public static ConfigEntry<RelicLevels> RelicLevel;
@@ -172,6 +173,7 @@ public class Settings : PluginComponent {
         ScreenCoordinates = config.Bind("InfoHUD", "Screen Coordinates", false, --order, browsable: false);
         JumpFrames = config.Bind("InfoHUD", "Jump Frames", false, --order, browsable: false);
         QuadEXOffset = config.Bind("InfoHUD", "Goopy/Werner Quad Feedback", false, --order, browsable: false);
+        MausoleumVictorySkip = config.Bind("InfoHUD", "Mausoleum Feedback", false, --order, browsable: false);
 
 #if v1_3
         RelicLevel = config.Bind("DLC", "Relic Level", RelicLevels.Default, browsable: false);
