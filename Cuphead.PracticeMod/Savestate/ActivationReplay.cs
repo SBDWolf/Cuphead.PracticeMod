@@ -33,10 +33,28 @@ internal static class ActivationReplay {
     private static readonly HashSet<MonoBehaviour> SuppressStart = new HashSet<MonoBehaviour>(new ObjectIdComparer<MonoBehaviour>());
     private static readonly HashSet<MethodInfo> GuardedStarts = new HashSet<MethodInfo>();
 
-    // AbstractProjectile.Start creates the dealer in every supported build. Unlike
-    // Awake, this distinguishes a projectile spawned late this frame from one
-    // already running. Read the live marker before overwriting it with saved fields.
+    // Platforming enemies subscribe in Start and unsubscribe in OnDestroy.
+    // Their _started flag instead describes a gameplay trigger, which may be
+    // delayed or reset. Read the subscription list once per side of a restore.
+    private static readonly FieldInfo LevelStartEvent = AccessTools.Field(typeof(Level), "OnLevelStartEvent");
+
+    private static HashSet<MonoBehaviour> StartedEnemies() {
+        var enemies = new HashSet<MonoBehaviour>(new ObjectIdComparer<MonoBehaviour>());
+        if (Level.Current != null && LevelStartEvent?.GetValue(Level.Current) is System.Delegate handlers) {
+            foreach (var callback in handlers.GetInvocationList()) {
+                if (callback.Target is AbstractPlatformingLevelEnemy enemy && enemy != null &&
+                    callback.Method.DeclaringType == typeof(AbstractPlatformingLevelEnemy) &&
+                    callback.Method.Name == "OnLevelStart") enemies.Add(enemy);
+            }
+        }
+        return enemies;
+    }
+
+    // Read the live markers before overwriting them with saved fields.
     public static void PrepareRestore(Snapshot snapshot) {
+        foreach (var enemy in StartedEnemies()) {
+            if (!SuppressStart.Contains(enemy)) Started.Add(enemy);
+        }
         foreach (var record in snapshot.GameObjects) {
             foreach (var component in record.Components) {
                 if (component.Component is AbstractProjectile projectile && projectile != null &&
@@ -47,31 +65,31 @@ internal static class ActivationReplay {
         Clear();
     }
 
-    private static void ScheduleProjectile(AbstractProjectile projectile) {
-        bool started = Started.Contains(projectile);
-        if (projectile.damageDealer == null) {
+    private static void ScheduleStart(MonoBehaviour actor, bool startedAtCapture) {
+        bool started = Started.Contains(actor);
+        if (!startedAtCapture) {
             if (started) {
-                PendingStarts.Add(projectile);
-                Pending.Add(projectile.gameObject);
+                PendingStarts.Add(actor);
+                Pending.Add(actor.gameObject);
             }
             return;
         }
         if (started) return;
 
         // A portable restore can instantiate a fresh prefab for an already
-        // initialized projectile. Unity will still call Start next frame. Guard
+        // initialized actor. Unity will still call Start next frame. Guard
         // the outermost override, since derived classes start movement, update
         // spawn counters and may even revive a dead projectile after base.Start.
-        var start = AccessTools.Method(projectile.GetType(), "Start", System.Type.EmptyTypes);
+        var start = AccessTools.Method(actor.GetType(), "Start", System.Type.EmptyTypes);
         if (!GuardedStarts.Contains(start)) {
             var harmony = new Harmony(typeof(ActivationReplay).Assembly.FullName);
-            harmony.Patch(start, prefix: new HarmonyMethod(typeof(ActivationReplay), nameof(BeforeProjectileStart)));
+            harmony.Patch(start, prefix: new HarmonyMethod(typeof(ActivationReplay), nameof(BeforeActorStart)));
             GuardedStarts.Add(start);
         }
-        SuppressStart.Add(projectile);
+        SuppressStart.Add(actor);
     }
 
-    private static bool BeforeProjectileStart(AbstractProjectile __instance) {
+    private static bool BeforeActorStart(MonoBehaviour __instance) {
         if (SuppressStart.Count == 0 || !SuppressStart.Remove(__instance)) return true;
         Started.Add(__instance);
         return false;
@@ -147,12 +165,15 @@ internal static class ActivationReplay {
 
     public static void Schedule(Snapshot snapshot) {
         Clear();
+        var enemies = StartedEnemies();
         HashSet<GameObject> preCapture = new HashSet<GameObject>(snapshot.AwokenPreCapture, new ObjectIdComparer<GameObject>());
         foreach (GameObjectRecord goRecord in snapshot.GameObjects) {
             GameObject gameObject = goRecord.GameObject;
             foreach (var component in goRecord.Components) {
                 if (component.Component is AbstractProjectile projectile && projectile != null)
-                    ScheduleProjectile(projectile);
+                    ScheduleStart(projectile, projectile.damageDealer != null);
+                else if (component.Component is AbstractPlatformingLevelEnemy enemy && enemy != null)
+                    ScheduleStart(enemy, enemies.Contains(enemy));
             }
             if (gameObject == null || goRecord.ActiveInHierarchy) {
                 continue;
@@ -267,7 +288,8 @@ internal static class ActivationReplay {
             }
         }
         foreach (MonoBehaviour behaviour in gameBehaviours) {
-            if (TracksStart(behaviour) || behaviour is AbstractProjectile) {
+            if (TracksStart(behaviour) || behaviour is AbstractProjectile ||
+                (behaviour is AbstractPlatformingLevelEnemy && (PendingStarts.Contains(behaviour) || SuppressStart.Contains(behaviour)))) {
                 ReplayChildStart(behaviour);
             } else if (replayAwake) {
                 InvokeMessage(behaviour, "Start");

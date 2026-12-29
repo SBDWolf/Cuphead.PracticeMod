@@ -100,6 +100,7 @@ internal sealed class GlobalSettingsPage {
         diskCheck = AddToggleRow(ref y, "SaveSavestatesToDisk", SaveSavestatesToDisk, "Save Savestates to Disk");
         diskCheck?.SetInteractable(PersistSavestates.Value);
         y = AddToggle(y, "SavestateRerollHotdogRng", SavestateRerollHotdogRng, "Re-randomize Hotdog RNG (Funfair Fever)");
+        y = AddToggle(y, "SavestateRerollShrimpRng", SavestateRerollShrimpRng, "Re-randomize Shrimp RNG (Perilous Piers)");
 
         return y;
     }

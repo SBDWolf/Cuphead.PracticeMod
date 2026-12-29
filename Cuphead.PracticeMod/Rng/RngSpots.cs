@@ -468,6 +468,12 @@ internal static class RngSpots {
     public const string FunfairFairgroundBalloonColorStart = "FunfairFever/BalloonFairground/ColorStart";
 #endif
 
+    public const string ShrimpPosition = "PerilousPiers/Shrimp/Position";
+    public const string ShrimpParry = "PerilousPiers/Shrimp/Parry";
+    public const string ShrimpDelay = "PerilousPiers/Shrimp/Delay";
+    public const string ShrimpHorizontalSpeed = "PerilousPiers/Shrimp/HorizontalSpeed";
+    public const string ShrimpVerticalSpeed = "PerilousPiers/Shrimp/VerticalSpeed";
+
     // Wally Warbles (plane fight; the state lists differ per difficulty, so the pattern
     // spots are per-difficulty)
     public const string FlyingBirdMainPatternStart = "FlyingBird/Main/PatternStart";
@@ -1234,6 +1240,45 @@ internal static class RngSpots {
             mode => BaronessHeadTossDelayRange(mode),
             "The delay after each head toss."
         ) { PerEvent = true }
+    };
+
+    // The spawner strings are scene assets. All four releases have the same
+    // serialized defaults, used for editing and search outside Perilous Piers.
+    private static RngOption[] ShrimpOptions(Func<HarbourPlatformingLevelKrillSpawner, string> read,
+        string fallback, bool parry = false, bool seconds = false) {
+        var spawner = UnityEngine.Object.FindObjectOfType<HarbourPlatformingLevelKrillSpawner>();
+        string live = spawner == null ? null : read(spawner);
+        var entries = (string.IsNullOrEmpty(live) ? fallback : live).Split(',');
+        var options = new RngOption[entries.Length];
+        for (int i = 0; i < entries.Length; i++) {
+            string label = entries[i].Trim();
+            if (parry) label = label.StartsWith("A", StringComparison.Ordinal) ? "Parry" : "Normal";
+            if (seconds) label += "s";
+            options[i] = new RngOption(label, i);
+        }
+        return options;
+    }
+
+    private static RngFloatRange ShrimpSpeedRange(bool horizontal) {
+        var properties = EnemyDatabase.GetProperties(EnemyID.krill);
+        var range = horizontal ? properties.krillVelocityX : properties.krillVelocityY;
+        return new RngFloatRange(range.min, range.max, 1f, (range.min + range.max) * 0.5f);
+    }
+
+    public static readonly RngSpot[] PerilousPiers = {
+        new RngSpot(ShrimpPosition, "Shrimp", "Spawn Position Pattern", RngShape.StartPool, false, false,
+            mode => ShrimpOptions(s => s.posString, "570,670,905,590,690,760,925,800,640,720,890,500,570,640,925,550,770"),
+            "Choose the first horizontal offset to the right of the camera center. Each shrimp advances one row, wrapping at the end."),
+        new RngSpot(ShrimpParry, "Shrimp", "Parry Pattern", RngShape.StartPool, false, false,
+            mode => ShrimpOptions(s => s.typeString, "AB,DA,CB,DA,CB,AA,CB,DA,CB", parry: true),
+            "Choose the first shrimp in the repeating parry pattern."),
+        new RngSpot(ShrimpDelay, "Shrimp", "Spawn Delay Pattern", RngShape.StartPool, false, false,
+            mode => ShrimpOptions(s => s.delayString, "0.7,0.6,0.8,1.5,0.6,0.6,0.7,1.4,0.6,0.7,0.6,0.5,1.5", seconds: true),
+            "Choose the delay between the first and second shrimp. Each subsequent spawn advances one row."),
+        new RngSpot(ShrimpHorizontalSpeed, "Shrimp", "Horizontal Launch Speed", RngShape.Float, false,
+            mode => ShrimpSpeedRange(true), "Leftward speed in units per second, rolled separately for each shrimp.") { PerEvent = true },
+        new RngSpot(ShrimpVerticalSpeed, "Shrimp", "Vertical Launch Speed", RngShape.Float, false,
+            mode => ShrimpSpeedRange(false), "Upward speed in units per second, rolled separately for each shrimp.") { PerEvent = true }
     };
 
     public static readonly RngSpot[] FunfairFever = {
@@ -2557,6 +2602,7 @@ internal static class RngSpots {
         all.AddRange(Pirate);
         all.AddRange(FlyingMermaid);
         all.AddRange(Train);
+        all.AddRange(PerilousPiers);
         all.AddRange(DicePalace);
 #if v1_3
         all.AddRange(Cowboy);
@@ -2565,6 +2611,7 @@ internal static class RngSpots {
         all.AddRange(Airplane);
         all.AddRange(RumRunners);
         all.AddRange(Saltbaker);
+        all.AddRange(GraveyardRng.Spots());
 #endif
 
         // per-difficulty settings become one spot per difficulty, each with its own UI
@@ -2657,6 +2704,7 @@ internal static class RngSpots {
         { "Pirate", "Captain Brineybeard" },
         { "FlyingMermaid", "Cala Maria" },
         { "Train", "Phantom Express" },
+        { "PerilousPiers", "Perilous Piers" },
         { "DicePalace", "King Dice" },
         { DiceMainPage, "King Dice" },
         { DiceBoozePage, "Tipsy Troop" },
@@ -2675,7 +2723,8 @@ internal static class RngSpots {
         { "SnowCult", "Mortimer Freeze" },
         { "Airplane", "The Howling Aces" },
         { "RumRunners", "The Moonshine Mob" },
-        { "Saltbaker", "Chef Saltbaker" }
+        { "Saltbaker", "Chef Saltbaker" },
+        { "Graveyard", "Angel and Devil" }
 #endif
     };
 

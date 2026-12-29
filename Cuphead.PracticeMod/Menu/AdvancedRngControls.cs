@@ -235,6 +235,13 @@ internal static class AdvancedRngControls {
         Card(false, TrainPumpkinSide);                      // Main - Pumpkin Side
         Card(false, TrainStartingGhoul);                    // Lollipop Ghoul - Starting Ghoul
 
+        // Perilous Piers
+        Card(false, ShrimpPosition);                        // Shrimp - Spawn Position Pattern
+        Card(false, ShrimpParry);                           // Shrimp - Parry Pattern
+        Card(false, ShrimpDelay);                           // Shrimp - Spawn Delay Pattern
+        Card(true,  ShrimpHorizontalSpeed);                 // Shrimp - Horizontal Launch Speed
+        Card(true,  ShrimpVerticalSpeed);                   // Shrimp - Vertical Launch Speed
+
         // Mausoleum III
         Card(false, M.Id(Level.Mode.Hard, 1, M.GhostTypes)); // Wave 1 - Ghost Type Pattern
         Card(false, M.Id(Level.Mode.Hard, 1, M.Positions));  // Wave 1 - Spawn Position Pattern
@@ -451,6 +458,23 @@ internal static class AdvancedRngControls {
         Card(false, SaltSize);                              // Phase 4 - Platform Size Pattern
         Card(false,  SaltTransition);                        // Phase 4 - Transition Platform Side
         Card(true,  SaltHeart);                             // Phase 4 - Heart Bounce Angle
+
+        // Angel and Devil
+        Card(false, GraveyardRng.BeforeBeam);               // Shared - Attacks Before Beam
+        Card(false, GraveyardRng.Left.Count);               // Left Side - Projectile Count Pattern
+        Card(false, GraveyardRng.Left.Parry);               // Left Side - Projectile Parry Pattern
+        Card(true,  GraveyardRng.Left.Angle);               // Left Side - Projectile Angle Pattern
+        Card(false, GraveyardRng.Left.Delay);               // Left Side - Projectile Delay
+        Card(true,  GraveyardRng.Left.VolleyRecovery);      // Left Side - Projectile Recovery Delay
+        Card(true,  GraveyardRng.Left.BeamSpeed);           // Left Side - Beam Speed
+        Card(true,  GraveyardRng.Left.BeamRecovery);        // Left Side - Beam Recovery Delay
+        Card(false, GraveyardRng.Right.Count);              // Right Side - Projectile Count Pattern
+        Card(false, GraveyardRng.Right.Parry);              // Right Side - Projectile Parry Pattern
+        Card(true,  GraveyardRng.Right.Angle);              // Right Side - Projectile Angle Pattern
+        Card(false, GraveyardRng.Right.Delay);              // Right Side - Projectile Delay
+        Card(true,  GraveyardRng.Right.VolleyRecovery);     // Right Side - Projectile Recovery Delay
+        Card(true,  GraveyardRng.Right.BeamSpeed);          // Right Side - Beam Speed
+        Card(true,  GraveyardRng.Right.BeamRecovery);       // Right Side - Beam Recovery Delay
 #endif
     }
 

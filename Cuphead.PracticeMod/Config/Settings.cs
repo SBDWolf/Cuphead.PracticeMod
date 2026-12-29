@@ -90,6 +90,7 @@ public class Settings : PluginComponent {
     public static ConfigEntry<KeyboardShortcut> SaveState;
     public static ConfigEntry<KeyboardShortcut> LoadState;
     public static ConfigEntry<bool> SavestateRerollHotdogRng;
+    public static ConfigEntry<bool> SavestateRerollShrimpRng;
     public static ConfigEntry<bool> PersistSavestates;
     public static ConfigEntry<bool> SaveSavestatesToDisk;
 
@@ -195,6 +196,7 @@ public class Settings : PluginComponent {
         SaveState = config.Bind("Savestate", "Save State", new KeyboardShortcut(KeyCode.F10), --order, browsable: false);
         LoadState = config.Bind("Savestate", "Load State", new KeyboardShortcut(KeyCode.F11), --order, browsable: false);
         SavestateRerollHotdogRng = config.Bind("Savestate", "Re-randomize Hotdog RNG", false, --order, browsable: false);
+        SavestateRerollShrimpRng = config.Bind("Savestate", "Re-randomize Shrimp RNG", false, --order, browsable: false);
         PersistSavestates = config.Bind("Savestate", "Make Savestates Persist across Scene Changes", false, --order, browsable: false);
         SaveSavestatesToDisk = config.Bind("Savestate", "Save Savestates to Disk", false, --order, browsable: false);
         if (!PersistSavestates.Value) SaveSavestatesToDisk.Value = false;

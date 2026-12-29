@@ -208,7 +208,7 @@ public static class LevelSelectList_SetupList_Patch
         { Scenes.scene_level_chess_rook, new EntryData("Rook", 9) },
         { Scenes.scene_level_chess_queen, new EntryData("Queen", 10) },
         { Scenes.scene_level_chess_castle, new EntryData("King of Games' Castle", 11) },
-        { Scenes.scene_level_graveyard, new EntryData("Angel and Demon", 12) },
+        { Scenes.scene_level_graveyard, new EntryData("Angel and Devil", 12) },
         { Scenes.scene_level_chalice_tutorial, new EntryData("Chalice Tutorial", 13) },
 
         { Scenes.scene_shop_DLC, new EntryData("DLC Shop", 14) },
