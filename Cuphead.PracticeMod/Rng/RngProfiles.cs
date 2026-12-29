@@ -47,32 +47,6 @@ internal sealed class RngSpotConfig {
     public bool IsEmpty {
         get { return Pool.Count == 0 && Sequence.Count == 0 && FloatSequence.Count == 0 && !LockPosition.HasValue; }
     }
-
-    /// <summary>Number of sequential values for choice spots: the step-1 pin plus the steps.</summary>
-    public int ChoiceValueCount {
-        get { return (Pool.Count == 1 ? 1 : 0) + Sequence.Count; }
-    }
-
-    /// <summary>True when the configuration forces one constant outcome forever (which vanilla
-    /// can produce per event but not as an unbroken sequence). A looping Random tail means
-    /// that occurrence stays random, so such a tail is not a constant.</summary>
-    public bool IsConstantRepeat {
-        get {
-            if (LockPosition.HasValue) {
-                return true;
-            }
-            if (!LoopSequence) {
-                return false;
-            }
-            if (FloatSequence.Count > 0) {
-                return !RngProfiles.IsRandomFloat(FloatSequence[FloatSequence.Count - 1]);
-            }
-            int last = Sequence.Count > 0
-                ? Sequence[Sequence.Count - 1]
-                : (Pool.Count == 1 ? Pool[0].IntValue : -1);
-            return ChoiceValueCount > 0 && last >= 0;
-        }
-    }
 }
 
 /// <summary>A value assigned to a spot inside a form: an option index or a float value.</summary>

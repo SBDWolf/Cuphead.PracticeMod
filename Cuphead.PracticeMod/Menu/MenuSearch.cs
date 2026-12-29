@@ -45,7 +45,7 @@ internal sealed class MenuSearch {
 
         overlay = Ui.Create("SearchResults", window.transform);
         Ui.Stretch(overlay);
-        Ui.Rect(overlay).offsetMin = new Vector2(MenuTheme.SidebarWidth, MenuTheme.FooterHeight);
+        Ui.Rect(overlay).offsetMin = new Vector2(MenuTheme.SidebarWidth, 0f);
         Ui.Rect(overlay).offsetMax = new Vector2(0f, -MenuTheme.HeaderHeight);
         Ui.Panel(overlay, MenuTheme.WindowBg).raycastTarget = true;
         GameObject bar = Ui.Row(overlay.transform, "Filters", MenuTheme.CardBg, 0, MenuTheme.DifficultyTabsHeight);

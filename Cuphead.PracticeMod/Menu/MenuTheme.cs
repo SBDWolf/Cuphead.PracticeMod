@@ -139,7 +139,6 @@ internal static class MenuTheme {
     public static readonly float CopyProfileWidth = 170f;
     public static readonly float HeaderHeight = 60f;
     public static readonly float DifficultyTabsHeight = 58f;
-    public static readonly float FooterHeight = 40f;
     public static readonly float SidebarWidth = 220f;
     public static readonly float SidebarStageHeight = 38f;
     public static readonly float SidebarStageStep = 40f;
@@ -158,7 +157,7 @@ internal static class MenuTheme {
     public static readonly float RadioSeparatorWidth = 28f;   // gap between multi-column radio label columns (the "/" column)
     public static readonly float RadioLineHeight = 28f;       // spacing for wrapped radio columns
     public static readonly float EquipmentViewHeight = ReferenceHeight * WindowHeightFraction -
-        HeaderHeight - DifficultyTabsHeight - FooterHeight;
+        HeaderHeight - DifficultyTabsHeight;
     public static readonly float EquipmentQuadrantGap = 16f;
     public static readonly float EquipmentQuadrantPadding = 12f;
     public static readonly float EquipmentHeaderHeight = 34f;

@@ -147,16 +147,15 @@ internal sealed class RngSpot {
     /// True when vanilla re-rolls this spot on every occurrence of its attack (parryable
     /// flame, bomb side, hop count...). Pinning such a spot to one value repeats that
     /// outcome, which vanilla itself can produce per attack but not as a constant
-    /// sequence, so pinned per-event spots are flagged in the fidelity footer.
+    /// sequence.
     /// </summary>
     public bool PerEvent {
         get; set;
     }
 
     /// <summary>True for per-event spots whose roll happens exactly once per fight (the
-    /// Baroness miniboss picks, the waffle's path): they use the same cycler editor, but
-    /// the footer's constant-pin warning does not apply (a pin is just one outcome vanilla
-    /// can roll) and plans never advance past their first step, so they are hidden.</summary>
+    /// Baroness miniboss picks, the waffle's path). They use the same cycler editor,
+    /// with plans hidden because only the first step would ever run.</summary>
     public bool OncePerFight {
         get; set;
     }

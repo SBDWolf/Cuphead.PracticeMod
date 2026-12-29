@@ -24,7 +24,6 @@ internal sealed class RngPage {
     private readonly Text stageHeaderLabel;
     private readonly Text profileLabel;
     private RectTransform scrollRectTransform;
-    private readonly Text footerStatus;
     private readonly Action<bool> setCopyVisible;
     private readonly Action<string, Level.Mode, StageLoadOptions> loadStage;
     private readonly Dictionary<string, StageLoadOptions> stageLoadOptionsByStage =
@@ -65,14 +64,13 @@ internal sealed class RngPage {
     private readonly HashSet<string> expandedForms = new HashSet<string>(StringComparer.Ordinal);
 
     public RngPage(RectTransform content, RectTransform tabs, RectTransform stageHeader, Text stageHeaderLabel,
-        Text profileLabel, Text footerStatus,
+        Text profileLabel,
         Action<bool> setCopyVisible, Action<string, Level.Mode, StageLoadOptions> loadStage) {
         this.content = content;
         this.tabs = tabs;
         this.stageHeader = stageHeader;
         this.stageHeaderLabel = stageHeaderLabel;
         this.profileLabel = profileLabel;
-        this.footerStatus = footerStatus;
         this.setCopyVisible = setCopyVisible;
         this.loadStage = loadStage;
 
@@ -107,9 +105,6 @@ internal sealed class RngPage {
             return selectedStage;
         }
     }
-
-    /// <summary>True when the page currently renders spot cards whose badges carry tooltips.</summary>
-    public bool ShowsSpotCards => !Settings.EnablePatternForms.Value && HasRngSpots(SelectedStage);
 
     internal Level.Mode PreferredMode => selectedDifficulty;
 
@@ -260,7 +255,7 @@ internal sealed class RngPage {
         Refresh();
     }
 
-    /// <summary>Refreshes only the profile/footer labels (used after in-place edits).</summary>
+    /// <summary>Refreshes the profile header after in-place edits.</summary>
     public void RefreshHeader() {
         UpdateProfileHeader();
     }
@@ -308,7 +303,6 @@ internal sealed class RngPage {
         if (ShowingGlobals || ShowingControls) {
             profileLabel.text = ShowingControls ? "Controls" : "Globals";
             setCopyVisible(false);
-            footerStatus.text = ShowingControls ? "Menu shortcut editable in F1" : "Global settings - changes save automatically";
             canvasGroup.interactable = true;
             canvasGroup.alpha = 1f;
             return;
@@ -316,8 +310,6 @@ internal sealed class RngPage {
         if (currentPage == PageKind.Equipment) {
             profileLabel.text = "Equipment";
             setCopyVisible(false);
-            footerStatus.text = (selectedEquipmentPlayer == PlayerId.PlayerOne ? "Player 1" : "Player 2") +
-                " equipment - changes save to the current save file";
             canvasGroup.interactable = true;
             canvasGroup.alpha = 1f;
             return;
@@ -329,91 +321,9 @@ internal sealed class RngPage {
         bool builtIn = active != null && active.BuiltIn;
         setCopyVisible(builtIn);
 
-        int modified = CountModified(active);
-        int formCount = 0;
-        int perEventPins = CountPerEventPins(active, ref formCount);
-
-        string status;
-        if (active != null && active.Name == RngProfiles.VanillaName) {
-            status = "Vanilla - everything unmodified";
-        } else if (builtIn) {
-            status = "read-only - Copy to Custom to edit";
-        } else {
-            status = modified == 0 ? "no spots modified" : modified + " spot" + (modified == 1 ? "" : "s") + " modified";
-            if (formCount > 0) {
-                status += ", " + formCount + " form" + (formCount == 1 ? "" : "s");
-            }
-        }
-        if (perEventPins > 0) {
-            status += " - (!) " + perEventPins + " per-event pin" + (perEventPins == 1 ? "" : "s") + " repeat one outcome";
-        }
-        footerStatus.text = status;
-
         bool readOnly = active != null && active.ReadOnly;
         canvasGroup.interactable = !readOnly;
         canvasGroup.alpha = readOnly ? 0.65f : 1f;
-    }
-
-    private static int CountModified(RngProfile profile) {
-        if (profile == null) {
-            return 0;
-        }
-        int count = 0;
-        foreach (string key in profile.Spots.Keys) {
-            if (RngSpots.FindByStoredKey(key) != null) {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    /// <summary>
-    /// Counts per-event spots configured to force one constant outcome forever (a looping
-    /// pin or sequence tail, or a legacy lock). Vanilla re-rolls these per attack, so an
-    /// unbroken constant is not something the unmodified game can produce - surfaced in the
-    /// footer. Plain pins and non-looping sequences stay unbadged: "first value, then
-    /// natural randomness" is vanilla-faithful.
-    /// </summary>
-    private static int CountPerEventPins(RngProfile profile, ref int formCount) {
-        if (profile == null) {
-            return 0;
-        }
-
-        int pins = 0;
-        Level.Mode[] modes = new Level.Mode[] { Level.Mode.Easy, Level.Mode.Normal, Level.Mode.Hard };
-        foreach (RngSpot spot in RngSpots.All) {
-            if (!spot.PerEvent || spot.OncePerFight) {
-                continue;
-            }
-            foreach (Level.Mode mode in modes) {
-                if (!spot.IsAvailable(mode)) {
-                    continue; // per-difficulty variants only count for their own difficulty
-                }
-                RngSpotConfig config;
-                if (profile.Spots.TryGetValue(spot.Key(mode), out config) && config != null && config.IsConstantRepeat) {
-                    pins++;
-                }
-            }
-        }
-
-        foreach (RngFormSet set in profile.FormSets.Values) {
-            if (!set.Enabled) {
-                continue;
-            }
-            foreach (RngForm form in set.Forms) {
-                if (!form.Enabled) {
-                    continue;
-                }
-                foreach (string assignmentKey in form.Assignments.Keys) {
-                    RngSpot spot = RngSpots.FindByStoredKey(assignmentKey);
-                    if (spot != null && spot.PerEvent) {
-                        pins++;
-                    }
-                }
-                formCount++;
-            }
-        }
-        return pins;
     }
 
     /// <summary>Restores the previous scroll offset, clamped to the rebuilt content so a

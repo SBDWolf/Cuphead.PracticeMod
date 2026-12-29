@@ -32,8 +32,6 @@ public class DebugMenuRoot : PluginComponent {
     private UiCheck moreRngCheck;
     private Text titleLabel;
     private Text profileLabel;
-    private Text footerStatus;
-    private Text footerHint;
     private GameObject profileControls;
     private Button copyToCustomButton;
     private bool open;
@@ -303,7 +301,6 @@ public class DebugMenuRoot : PluginComponent {
 
         BuildHeader(window);
         BuildSidebar(window);
-        BuildFooter(window);
         BuildContent(window);
         HighlightStage();
         UpdateCanvasScale();
@@ -438,7 +435,7 @@ public class DebugMenuRoot : PluginComponent {
         RectTransform sidebarRect = Ui.Rect(sidebar);
         sidebarRect.anchorMin = new Vector2(0f, 0f);
         sidebarRect.anchorMax = new Vector2(0f, 1f);
-        sidebarRect.offsetMin = new Vector2(0f, MenuTheme.FooterHeight);
+        sidebarRect.offsetMin = Vector2.zero;
         sidebarRect.offsetMax = new Vector2(MenuTheme.SidebarWidth, -MenuTheme.HeaderHeight);
         Ui.Panel(sidebar, MenuTheme.SidebarBg);
 
@@ -848,20 +845,6 @@ public class DebugMenuRoot : PluginComponent {
         profileControls.SetActive(stage);
         titleLabel.text = "Cuphead PracticeMod - " +
             (globals ? "Globals" : equipment ? "Equipment" : controls ? "Controls" : "Stages");
-        if (controls) {
-            footerHint.text = "Click a bind, hold the keys or controller buttons together, then release to save. Esc cancels.";
-        } else if (globals) {
-            footerHint.text = "F7 close - global settings save automatically to the BepInEx config";
-        } else if (equipment) {
-            footerHint.text = PracticeSave.Active || PracticeSave.AtSlotSelect
-                ? "Practice equipment is remembered between sessions and kept separate from your save files"
-                : "Equipment changes apply to the selected player and save to the current save file";
-        } else if (page != null && page.ShowsSpotCards) {
-            footerHint.text = "Hover over the badge on each card to see how its randomness works.";
-        } else {
-            footerHint.text = "F7 close - edits save to BepInEx/config/Cuphead.PracticeMod/rng_profiles.cfg";
-        }
-
         if (controlsTab != null) {
             controlsTab.Highlight.enabled = controls;
             controlsTab.Label.color = controls ? MenuTheme.WindowBg : MenuTheme.Text;
@@ -899,35 +882,6 @@ public class DebugMenuRoot : PluginComponent {
         }
     }
 
-    private void BuildFooter(GameObject window) {
-        GameObject footer = Ui.Create("Footer", window.transform);
-        RectTransform footerRect = Ui.Rect(footer);
-        footerRect.anchorMin = new Vector2(0f, 0f);
-        footerRect.anchorMax = new Vector2(1f, 0f);
-        footerRect.pivot = new Vector2(0.5f, 0f);
-        footerRect.anchoredPosition = Vector2.zero;
-        footerRect.sizeDelta = new Vector2(0f, MenuTheme.FooterHeight);
-        Ui.Panel(footer, MenuTheme.HeaderBg);
-
-        GameObject hint = Ui.Create("Hint", footer.transform);
-        RectTransform hintRect = Ui.Rect(hint);
-        hintRect.anchorMin = new Vector2(0f, 0.5f);
-        hintRect.anchorMax = new Vector2(1f, 0.5f);
-        hintRect.pivot = new Vector2(0f, 0.5f);
-        hintRect.offsetMin = new Vector2(MenuTheme.Padding, 0f);
-        hintRect.offsetMax = new Vector2(-340f, 0f);
-        footerHint = Ui.Label(hint, "F7 close - edits save to BepInEx/config/Cuphead.PracticeMod/rng_profiles.cfg", MenuTheme.FontSizeSmall, MenuTheme.TextDim, TextAnchor.MiddleLeft);
-
-        GameObject status = Ui.Create("Status", footer.transform);
-        RectTransform statusRect = Ui.Rect(status);
-        statusRect.anchorMin = new Vector2(1f, 0.5f);
-        statusRect.anchorMax = new Vector2(1f, 0.5f);
-        statusRect.pivot = new Vector2(1f, 0.5f);
-        statusRect.anchoredPosition = new Vector2(-MenuTheme.Padding, 0f);
-        statusRect.sizeDelta = new Vector2(320f, MenuTheme.FooterHeight);
-        footerStatus = Ui.Label(status, "", MenuTheme.FontSizeSmall, MenuTheme.TextDim, TextAnchor.MiddleRight);
-    }
-
     private void BuildContent(GameObject window) {
         GameObject tabs = Ui.Create("DifficultyTabs", window.transform);
         RectTransform tabsRect = Ui.Rect(tabs);
@@ -955,7 +909,7 @@ public class DebugMenuRoot : PluginComponent {
         RectTransform scrollRect = Ui.Rect(scroll);
         scrollRect.anchorMin = new Vector2(0f, 0f);
         scrollRect.anchorMax = new Vector2(1f, 1f);
-        scrollRect.offsetMin = new Vector2(MenuTheme.SidebarWidth, MenuTheme.FooterHeight);
+        scrollRect.offsetMin = new Vector2(MenuTheme.SidebarWidth, 0f);
         scrollRect.offsetMax = new Vector2(0f, -MenuTheme.HeaderHeight - MenuTheme.DifficultyTabsHeight);
 
         ScrollRect scrollRectComponent = scroll.AddComponent<ScrollRect>();
@@ -981,7 +935,7 @@ public class DebugMenuRoot : PluginComponent {
         scrollRectComponent.viewport = viewport.GetComponent<RectTransform>();
         scrollRectComponent.content = contentRect;
 
-        page = new RngPage(contentRect, tabsRect, stageHeaderRect, stageHeaderLabel, profileLabel, footerStatus, SetCopyVisible, LoadStage);
+        page = new RngPage(contentRect, tabsRect, stageHeaderRect, stageHeaderLabel, profileLabel, SetCopyVisible, LoadStage);
         search = new MenuSearch(window, profileControls.transform.parent, searchRight, tabs, scroll, page, OnSearchJump);
     }
 
