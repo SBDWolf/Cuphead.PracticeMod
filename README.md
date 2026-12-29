@@ -1,7 +1,7 @@
-# Cuphead.DebugMod
+# Cuphead.PracticeMod
 ![screenshot](Screenshots/preview1.png)
 ![screenshot](Screenshots/preview2.png)
-Cuphead.DebugMod is a [BepInEx](https://github.com/BepInEx/BepInEx) plugin for practicing [Cuphead](https://store.steampowered.com/app/268910/Cuphead/), ported from the [Cuphead Speedruning discord](https://discord.gg/2BcMwEd)'s DebugMod and fixed some minor bugs, thanks to the original authors.
+Cuphead.PracticeMod is a [BepInEx](https://github.com/BepInEx/BepInEx) plugin for practicing [Cuphead](https://store.steampowered.com/app/268910/Cuphead/), ported from the [Cuphead Speedruning discord](https://discord.gg/2BcMwEd)'s DebugMod and fixed some minor bugs, thanks to the original authors.
 
 The original DebugMod is implemented by modifying Assembly-CSharp.dll,
 which does not work with different versions and is not easy to maintain.
@@ -60,7 +60,7 @@ Press `F7` to open the in-game RNG menu built on uGUI.
 * On any stage page, check **Pattern Forms** beside the profile selector in the F7 header to enable forms-only editing. With this enabled, every spot is then edited inside named bundles covering the whole fight (phases are subdivisions inside a form), weighed per fight and difficulty with the slider system, and can be enabled/disabled per form without deleting. Each fight draws one form (weighted) and that form is authoritative: its pins apply throughout and its unpinned spots are naturally random — simple-mode pins never leak into a drawn form's fight. With the toggle off, forms are hidden, do not apply, and every pattern spot is simply random-or-pinned.
 * Options and labels are read live from the game's own `LevelProperties` data (or the scene, for Forest Follies and Funfair Fever spawner strings), so they can never drift from the version you are playing.
 * Funfair Fever's balloon controls select the starting entry of each spawner's fixed delay, height, and color cycles. v1.0/v1.1 expose separate **Trampoline Tent Balloons** and **Fairground Balloons** groups; v1.2/v1.3 expose only **Trampoline Tent Balloons**.
-* Profiles: **Vanilla**, **Perfect RNG (1.1+ Any%)** and an editable **Custom** profile, stored in `BepInEx/config/Cuphead.DebugMod/rng_profiles.cfg` (a missing line always means vanilla).
+* Profiles: **Vanilla**, **Perfect RNG (1.1+ Any%)** and an editable **Custom** profile, stored in `BepInEx/config/Cuphead.PracticeMod/rng_profiles.cfg` (a missing line always means vanilla).
 * **The Root Pack → Carrot Position** sets how far from center each homing carrot spawns. Plan steps advance once per carrot across rounds. Sides alternate automatically. Use **Carrots Per Round** to make the round boundaries predictable.
 * **Hilda Berg → Minion Spawn Position** picks the first height in each phase's repeating sequence. Smaller numbers are closer to the top. A pair such as **50 + 250** spawns together. Horizontal stopping positions stay random.
 * **Beppi the Clown → Phase 2** lets you choose where the dog spawn, delay and type patterns begin. Pipes listed together spawn at the same time. Each dog advances the type pattern in listed order, and each group uses one delay before the next spawn.
@@ -82,7 +82,8 @@ Press `F7` to open the in-game RNG menu built on uGUI.
 * **Djimmi the Great → Phase 4 → Puppet Shot Pattern** picks the first row in the puppet's firing cycle. For example, **3, 5** means three shots, an extra pause, then five shots. Identical rows can lead to different patterns on the next attack.
 * **Rumor Honeybottoms → Phase 1 → Police Bee Attack Delay** controls how long the guard moves before each bomb attack. Each plan step sets one movement duration in seconds. Turns and hit pauses can change where he stops.
 * **Dr. Kahl's Robot → Final Phase** has separate plans for **Gem Attack Duration** (8–12 seconds) and **Gem Attack Delay** (1–2 seconds) on Regular and Expert. The first delay starts when the first gem stops firing. The next gem's windup adds time to the visible gap.
-* RNG controls are available for the migrated boss pages; Glumstone The Giant, Esther Winchester, Mortimer Freeze, The Howling Aces, The Moonshine Mob and Chef Saltbaker are wired for the 1.3+ build only (DLC stages).
+* Mausoleums I, II and III have separate wave controls for ghost types, positions and delays. Select the first entry in the full cycle, including repeated positions. Wave 1 of Mausoleum I always uses Regular ghosts. `2x` means consecutive ghosts from one position and `+` means simultaneous spawns. Enable **Show more RNG controls** for circling directions and both Big Ghost split offsets where applicable.
+* Glumstone The Giant, Esther Winchester, Mortimer Freeze, The Howling Aces, The Moonshine Mob and Chef Saltbaker are wired for the 1.3+ build only (DLC stages).
 
 ## Savestates
 Each boss and Run & Gun level has ten independent slots. Entering or restarting a stage silently selects slot 1 without clearing any saved states. Rebind the shortcuts under **F7 → Controls → Savestates**.
@@ -102,11 +103,37 @@ Semantics and caveats:
 - **Re-randomize Hotdog RNG** (off by default, under **Globals → Savestates**): when enabled, loading a savestate in Funfair Fever re-rolls the hotdog's four controlled cycle starts (condiment height, type, side, and shot delay) the way a fresh level start does, so saving before engaging the hotdog and reloading then yields new luck instead of replaying the captured sequence. RNG-profile pins still apply, and the re-roll never touches the game's RNG stream, so every later load of the same slot can land on different hotdog luck.
 - Best-effort areas: in-flight animator crossfades driven from the controller asset (code-issued crossfades and pending triggers are restored), particle visuals, and `Time.frameCount`-based cosmetics.
 ## How to use
-1. [Download](https://github.com/DemoJameson/Cuphead.DebugMod/releases) the zip then unzip all files into the game folder (the folder where Cuphead.exe/Cuphead.app is located).
-2. (Windows) Run `Cuphead.exe` start the game with plugin. Run `Cuphead_Vanilla.bat` start the game without plugin.
-3. (macOS) Launch `Terminal`, run `chmod +x run_bepinex.sh` (only once), then run `./run_bepinex.sh` start the game with plugin.
-4. Press **F7** for Controls, RNG settings, Equipment, and Globals. Use **F1** to change the menu shortcut.
-5. (Windows) If the game seemingly launches without the plugin active, try downloading [this](https://github.com/DemoJameson/Cuphead.DebugMod/blob/master/Misc/steam_appid.txt) text file, place it in the same directory where Cuphead.exe is located, then try starting the game again.
+Match the ZIP to your **Cuphead version**. In Steam, use Manage → Browse local files. Start with a working vanilla game and back up any existing mod setup. Install one loader only.
+
+### Windows and Linux via Proton
+
+Extract the **Windows** ZIP for 1.0, 1.1, 1.2 or 1.3+ beside `Cuphead.exe`. Check that `winhttp.dll` and the `BepInEx` directory are directly beside the executable.
+
+* **Windows** — Launch normally. Use `Cuphead_Vanilla.bat` for an unmodded launch.
+* **Linux / Steam Deck** — Use Proton and set Steam → Properties → General → Launch Options to the [BepInEx DLL override](https://docs.bepinex.dev/master/articles/advanced/steam_interop.html) below. Launch through Steam.
+
+```sh
+WINEDLLOVERRIDES="winhttp.dll=n,b" %command%
+```
+
+### Native macOS (1.1, 1.2 and 1.3+)
+
+* **Standalone** — Extract the **macOS** ZIP beside `Cuphead.app`. Keep Steam running. In Terminal, change to the directory containing the app and run the commands below. Use the script for each modded launch. The package includes the [BepInEx 5.4.23.6 universal macOS loader](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.6).
+
+```sh
+chmod +x ./run_bepinex.sh
+./run_bepinex.sh
+```
+
+* **GiB or an existing BepInEx 5 setup** — Follow [GiB's instructions](https://github.com/toebeann/gib) on macOS 13 or later. Once BepInEx works, copy the DLLs from the matching **PluginsOnly** ZIP into its `BepInEx/plugins` folder. Keep just one copy of each plugin, including Configuration Manager. Launch using your existing loader.
+
+### Testing your installation
+
+Look in `BepInEx/LogOutput.log` for `Loading [Cuphead.PracticeMod` and `Chainloader startup complete`. At slot select, press **F7** for the practice menu and **F1** to change its shortcut. Try Fn with function keys on a Mac. Search for Root Pack, load the stage, check Ctrl+H and Ctrl+G, save and restore twice, then load another stage. Change a custom RNG setting and check that it survives a restart. If reporting a problem, include the game version, OS, CPU architecture, loader or Proton version, log and first failing step.
+
+### Packaging from source
+
+Release packaging uses Python 3.8+ with no third-party packages. Set `-p:PackagePython=path-to-python` to choose the interpreter or `-p:PackageMod=false` to skip packaging. Use `-p:DeployToCupheadGame=false` to avoid local Steam deployment. After building all four configurations, run `python3 Misc/test_packages.py` (Windows uses `python`) to verify the 11 ZIPs in `out/`.
 
 ## Credits
 * [BepInEx](https://github.com/BepInEx/BepInEx)

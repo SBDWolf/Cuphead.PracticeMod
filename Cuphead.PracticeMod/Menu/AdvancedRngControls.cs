@@ -4,6 +4,7 @@ using BepInEx.CupheadPracticeMod.Config;
 using BepInEx.CupheadPracticeMod.Rng;
 using static BepInEx.CupheadPracticeMod.Rng.RngSpots;
 using BlimpPhase = LevelProperties.FlyingBlimp.States;
+using M = BepInEx.CupheadPracticeMod.Rng.MausoleumRng;
 
 namespace BepInEx.CupheadPracticeMod.Menu;
 
@@ -66,6 +67,16 @@ internal static class AdvancedRngControls {
         // Forest Follies
         Card(false, ForestFolliesAcornSide);                // Acorn Spawner - Acorn Side
         Card(false, ForestFolliesAcornHeight);              // Acorn Spawner - Acorn Height
+
+        // Mausoleum I
+        Card(false, M.Id(Level.Mode.Easy, 1, M.Positions));  // Wave 1 - Spawn Position Pattern
+        Card(false, M.Id(Level.Mode.Easy, 1, M.Delays));     // Wave 1 - Spawn Delay Pattern
+        Card(false, M.Id(Level.Mode.Easy, 2, M.GhostTypes)); // Wave 2 - Ghost Type Pattern
+        Card(false, M.Id(Level.Mode.Easy, 2, M.Positions));  // Wave 2 - Spawn Position Pattern
+        Card(false, M.Id(Level.Mode.Easy, 2, M.Delays));     // Wave 2 - Spawn Delay Pattern
+        Card(false, M.Id(Level.Mode.Easy, 3, M.GhostTypes)); // Wave 3 - Ghost Type Pattern
+        Card(false, M.Id(Level.Mode.Easy, 3, M.Positions));  // Wave 3 - Spawn Position Pattern
+        Card(false, M.Id(Level.Mode.Easy, 3, M.Delays));     // Wave 3 - Spawn Delay Pattern
 
         // Baroness Von Bon Bon
         Card(false, BaronessMiniboss1);                     // Phase 1 - Miniboss 1
@@ -143,6 +154,19 @@ internal static class AdvancedRngControls {
         Card(true, FunfairFairgroundBalloonColorStart);    // Fairground Balloons - Balloon Color Start
 #endif
 
+        // Mausoleum II
+        Card(false, M.Id(Level.Mode.Normal, 1, M.GhostTypes));// Wave 1 - Ghost Type Pattern
+        Card(false, M.Id(Level.Mode.Normal, 1, M.Positions));// Wave 1 - Spawn Position Pattern
+        Card(false, M.Id(Level.Mode.Normal, 1, M.Delays));   // Wave 1 - Spawn Delay Pattern
+        Card(false, M.Id(Level.Mode.Normal, 2, M.GhostTypes));// Wave 2 - Ghost Type Pattern
+        Card(false, M.Id(Level.Mode.Normal, 2, M.Positions));// Wave 2 - Spawn Position Pattern
+        Card(false, M.Id(Level.Mode.Normal, 2, M.Delays));   // Wave 2 - Spawn Delay Pattern
+        Card(true,  M.Id(Level.Mode.Normal, 2, M.Direction));// Wave 2 - Circling Ghost Direction
+        Card(false, M.Id(Level.Mode.Normal, 3, M.GhostTypes));// Wave 3 - Ghost Type Pattern
+        Card(false, M.Id(Level.Mode.Normal, 3, M.Positions));// Wave 3 - Spawn Position Pattern
+        Card(false, M.Id(Level.Mode.Normal, 3, M.Delays));   // Wave 3 - Spawn Delay Pattern
+        Card(true,  M.Id(Level.Mode.Normal, 3, M.Direction));// Wave 3 - Circling Ghost Direction
+
         // Rumor Honeybottoms
         Card(false,  BeeGuardAttackDelay);                   // Phase 1 - Police Bee Attack Delay
         Card(false, BeeGenericPattern);                     // Phase 2 - Overall Pattern
@@ -210,6 +234,27 @@ internal static class AdvancedRngControls {
         // Phantom Express
         Card(false, TrainPumpkinSide);                      // Main - Pumpkin Side
         Card(false, TrainStartingGhoul);                    // Lollipop Ghoul - Starting Ghoul
+
+        // Mausoleum III
+        Card(false, M.Id(Level.Mode.Hard, 1, M.GhostTypes)); // Wave 1 - Ghost Type Pattern
+        Card(false, M.Id(Level.Mode.Hard, 1, M.Positions));  // Wave 1 - Spawn Position Pattern
+        Card(false, M.Id(Level.Mode.Hard, 1, M.Delays));     // Wave 1 - Spawn Delay Pattern
+        Card(false, M.Id(Level.Mode.Hard, 2, M.GhostTypes)); // Wave 2 - Ghost Type Pattern
+        Card(false, M.Id(Level.Mode.Hard, 2, M.Positions));  // Wave 2 - Spawn Position Pattern
+        Card(false, M.Id(Level.Mode.Hard, 2, M.Delays));     // Wave 2 - Spawn Delay Pattern
+        Card(true,  M.Id(Level.Mode.Hard, 2, M.Direction));  // Wave 2 - Circling Ghost Direction
+        Card(true,  M.Id(Level.Mode.Hard, 2, M.AngleA));     // Wave 2 - Big Ghost Split A Angle
+        Card(true,  M.Id(Level.Mode.Hard, 2, M.DistanceA));  // Wave 2 - Big Ghost Split A Distance
+        Card(true,  M.Id(Level.Mode.Hard, 2, M.AngleB));     // Wave 2 - Big Ghost Split B Angle
+        Card(true,  M.Id(Level.Mode.Hard, 2, M.DistanceB));  // Wave 2 - Big Ghost Split B Distance
+        Card(false, M.Id(Level.Mode.Hard, 3, M.GhostTypes)); // Wave 3 - Ghost Type Pattern
+        Card(false, M.Id(Level.Mode.Hard, 3, M.Positions));  // Wave 3 - Spawn Position Pattern
+        Card(false, M.Id(Level.Mode.Hard, 3, M.Delays));     // Wave 3 - Spawn Delay Pattern
+        Card(true,  M.Id(Level.Mode.Hard, 3, M.Direction));  // Wave 3 - Circling Ghost Direction
+        Card(true,  M.Id(Level.Mode.Hard, 3, M.AngleA));     // Wave 3 - Big Ghost Split A Angle
+        Card(true,  M.Id(Level.Mode.Hard, 3, M.DistanceA));  // Wave 3 - Big Ghost Split A Distance
+        Card(true,  M.Id(Level.Mode.Hard, 3, M.AngleB));     // Wave 3 - Big Ghost Split B Angle
+        Card(true,  M.Id(Level.Mode.Hard, 3, M.DistanceB));  // Wave 3 - Big Ghost Split B Distance
 
         // King Dice
         Card(false, DiceHeart1);                            // Board - Heart Position 1

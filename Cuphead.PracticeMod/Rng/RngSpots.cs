@@ -2542,6 +2542,7 @@ internal static class RngSpots {
         all.AddRange(Veggies);
         all.AddRange(FlyingBlimp);
         all.AddRange(ForestFollies);
+        all.AddRange(MausoleumRng.Spots());
         all.AddRange(Flower);
         all.AddRange(Baroness);
         all.AddRange(FunfairFever);
@@ -2637,6 +2638,9 @@ internal static class RngSpots {
         { "Frogs", "Ribby & Croaks" },
         { "Slime", "Goopy Le Grande" },
         { "Veggies", "The Root Pack" },
+        { "MausoleumI", "Mausoleum I" },
+        { "MausoleumII", "Mausoleum II" },
+        { "MausoleumIII", "Mausoleum III" },
         { "FlyingBlimp", "Hilda Berg" },
         { "ForestFollies", "Forest Follies" },
         { "Flower", "Cagney Carnation" },
