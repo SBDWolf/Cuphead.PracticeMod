@@ -13,6 +13,13 @@ public class Settings : PluginComponent {
     public static ConfigEntry<KeyboardShortcut> HighlightingHitboxes;
     public static ConfigEntry<KeyboardShortcut> HitboxInfo;
     public static ConfigEntry<KeyboardShortcut> ToggleLobberMultiplier;
+    public static ConfigEntry<KeyboardShortcut> SaveRecording;
+    public static ConfigEntry<bool> RecordLevels, RecordAudio;
+    public static ConfigEntry<int> RecordingHeight, RecordingFps, RecordingMbps, RecordingLimit;
+    internal static readonly int[] RecordingHeights = { 480, 720, 1080, 0 };
+    internal static readonly int[] RecordingRates = { 30, 60 };
+    internal static readonly int[] RecordingBitrates = { 4, 6, 8, 12, 16, 24, 32 };
+    internal static readonly int[] RecordingLimits = { 256, 512, 1024, 2048, 4096 };
 
     public static ConfigEntry<bool> MuteInBackground;
     public static ConfigEntry<bool> RunInBackground;
@@ -200,6 +207,19 @@ public class Settings : PluginComponent {
         PersistSavestates = config.Bind("Savestate", "Make Savestates Persist across Scene Changes", false, --order, browsable: false);
         SaveSavestatesToDisk = config.Bind("Savestate", "Save Savestates to Disk", false, --order, browsable: false);
         if (!PersistSavestates.Value) SaveSavestatesToDisk.Value = false;
+        SaveRecording = config.Bind("Recording", "Save Last Level Recording", new KeyboardShortcut(KeyCode.K, KeyCode.LeftControl), --order, browsable: false);
+        RecordLevels = config.Bind("Recording", "Enable Level Replay Buffer", false, --order, browsable: false);
+        RecordAudio = config.Bind("Recording", "Record Game Audio", true, --order, browsable: false);
+        RecordingHeight = Choice("Recording Height", 720, RecordingHeights);
+        RecordingFps = Choice("Recording Framerate", 60, RecordingRates);
+        RecordingMbps = Choice("Recording Bitrate", 8, RecordingBitrates);
+        RecordingLimit = Choice("Replay Buffer Memory Limit", 1024, RecordingLimits);
+
+        ConfigEntry<int> Choice(string key, int fallback, int[] choices) {
+            var entry = config.Bind("Recording", key, fallback, --order, browsable: false);
+            if (Array.IndexOf(choices, entry.Value) < 0) entry.Value = fallback;
+            return entry;
+        }
     }
 
     private void Update() {

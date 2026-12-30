@@ -102,7 +102,58 @@ internal sealed class GlobalSettingsPage {
         y = AddToggle(y, "SavestateRerollHotdogRng", SavestateRerollHotdogRng, "Re-randomize Hotdog RNG (Funfair Fever)");
         y = AddToggle(y, "SavestateRerollShrimpRng", SavestateRerollShrimpRng, "Re-randomize Shrimp RNG (Perilous Piers)");
 
+        y = AddSection(y, "Recording");
+        Action<bool> setEnabled = null;
+        y = AddToggle(y, "RecordLevels", RecordLevels, "Enable Level Replay Buffer", on => setEnabled?.Invoke(on));
+        Choice("RecordingHeight", "Recording Resolution", RecordingHeight, RecordingHeights,
+            v => v == 0 ? "Native" : (v == 480 ? 854 : v * 16 / 9) + " x " + v);
+        Choice("RecordingFps", "Recording Framerate", RecordingFps, RecordingRates, v => v + " FPS");
+        Choice("RecordingMbps", "Recording Bitrate", RecordingMbps, RecordingBitrates, v => v + " Mbps");
+        Choice("RecordingLimit", "Replay Buffer Memory Limit", RecordingLimit, RecordingLimits, v => v + " MB");
+        var audio = AddToggleRow(ref y, "RecordAudio", RecordAudio, "Record Game Audio");
+        if (index == null) {
+            setEnabled += audio.SetInteractable;
+            setEnabled(RecordLevels.Value);
+            var status = AddRow(y, "RecordingStatus");
+            Ui.RowLabel(status, "", MenuTheme.FontSizeLabel, MenuTheme.TextDim, MenuTheme.Padding, MenuTheme.Padding);
+            status.AddComponent<RecordingStatus>();
+            y += MenuTheme.RowHeight + 2f;
+        }
+
         return y;
+
+        void Choice(string id, string label, ConfigEntry<int> entry, int[] values, Func<int, string> format) {
+            if (index != null) {
+                index.Utility("Globals", section, label, "Global_" + id, Array.ConvertAll(values, v => format(v)));
+                return;
+            }
+            var row = AddRow(y, id);
+            var title = Ui.RowLabel(row, label, MenuTheme.FontSizeLabel, MenuTheme.Text, MenuTheme.Padding, CycleWidth + MenuTheme.Padding);
+            UiCycle cycle = null;
+            void Change(int step) {
+                int next = (Array.IndexOf(values, entry.Value) + step + values.Length) % values.Length;
+                entry.Value = values[next];
+                cycle.SetText(format(entry.Value));
+            }
+            cycle = UiCycle.Create(row.transform, id, CycleWidth, MenuTheme.ControlSize, format(entry.Value),
+                () => Change(-1), () => Change(1));
+            Ui.PlaceRight(cycle.Root, MenuTheme.Padding);
+            setEnabled += on => {
+                cycle.SetInteractable(on);
+                title.color = on ? MenuTheme.Text : MenuTheme.TextDim;
+            };
+            y += MenuTheme.RowHeight + 2f;
+        }
+    }
+
+    private sealed class RecordingStatus : MonoBehaviour {
+        private string last;
+        private void Update() {
+            string value = Recording.LevelRecorder.Status;
+            if (value == last) return;
+            last = value;
+            GetComponentInChildren<Text>().text = "Recorder: " + value;
+        }
     }
 
     private float AddSection(float y, string label) {

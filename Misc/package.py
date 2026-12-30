@@ -1,5 +1,7 @@
 """Build release ZIPs from explicit inputs, even if out/ contains an older release."""
 import argparse
+import subprocess
+import sys
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -7,16 +9,23 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "out"
 LOADERS = ROOT / "BepInEx"
 PLUGINS = "BepInEx/plugins/"
+RECORDER = "BepInEx/recording/"
 
 
 def package(game, version, platform, files):
+    helper = ROOT / "obj" / "recording"
+    files[RECORDER + "Go-LICENSE.txt"] = helper / "Go-LICENSE.txt"
+    if platform != "macOS":
+        files[RECORDER + "recorder.exe"] = helper / "recorder.exe"
+    if platform != "Windows" and game != "1.0":
+        files[RECORDER + "recorder-macos"] = helper / "recorder-macos"
     folder = OUT / f"{platform}_Cuphead_v{game}"
     archive = OUT / f"Cuphead_v{game}_PracticeMode_v{version}_{platform}.zip"
     with ZipFile(archive.with_suffix(".tmp"), "w", ZIP_DEFLATED) as z:
         for name, source in sorted(files.items()):
             data = source.read_bytes()
-            executable = name == "run_bepinex.sh"
-            if executable:
+            executable = name in ("run_bepinex.sh", RECORDER + "recorder-macos")
+            if name == "run_bepinex.sh":
                 data = data.replace(b"\r\n", b"\n")
             dest = folder / name
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -51,6 +60,7 @@ def main():
     parser.add_argument("version")
     parser.add_argument("plugin", type=Path)
     args = parser.parse_args()
+    subprocess.run([sys.executable, str(ROOT / "Recorder" / "build.py")], check=True)
     OUT.mkdir(exist_ok=True)
     windows = LOADERS / ("BepInEx_x64" if args.game == "1.3+" else "BepInEx_x86")
     files = standalone(windows, ["winhttp.dll", "doorstop_config.ini", "Cuphead_Vanilla.bat"], args.plugin)

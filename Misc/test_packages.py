@@ -1,10 +1,11 @@
 """Check all release archives after building the four configurations."""
 import struct
+from pathlib import Path
 import unittest
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
-from package import ROOT, OUT, PLUGINS
+from package import ROOT, OUT, PLUGINS, RECORDER
 
 PROJECT = ROOT / "Cuphead.PracticeMod"
 VERSION = ElementTree.parse(PROJECT / "Cuphead.PracticeMod.csproj").findtext(".//Version")
@@ -30,8 +31,19 @@ class Packages(unittest.TestCase):
                     self.assertEqual(z.read(PLUGINS + PLUGIN), binary)
                     manager = PLUGINS + "ConfigurationManager.dll"
                     self.assertIn(manager, names)
+                    helpers = [RECORDER + "Go-LICENSE.txt"]
+                    if platform != "macOS":
+                        helpers.append(RECORDER + "recorder.exe")
+                    if platform != "Windows" and game != "1.0":
+                        mac = RECORDER + "recorder-macos"
+                        helpers.append(mac)
+                        self.assertTrue(z.getinfo(mac).external_attr >> 16 & 0o111)
+                        self.assertEqual(z.read(mac)[:8], bytes.fromhex("cafebabe00000002"))
+                    for helper in helpers:
+                        self.assertEqual(z.read(helper), (ROOT / "obj" / "recording" / Path(helper).name).read_bytes())
+                    self.assertFalse(any(name.lower().endswith(("/ffmpeg", "/ffmpeg.exe")) for name in names))
                     if platform == "PluginsOnly":
-                        self.assertCountEqual(names, [manager, PLUGINS + PLUGIN])
+                        self.assertCountEqual(names, [manager, PLUGINS + PLUGIN] + helpers)
                         continue
                     for dll in ("BepInEx", "BepInEx.Preloader", "0Harmony"):
                         self.assertIn("BepInEx/core/" + dll + ".dll", names)

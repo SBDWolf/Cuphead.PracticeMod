@@ -62,7 +62,9 @@ internal static class SnapshotEngine {
         snapshot.GameObjects.Add(record);
 
         foreach (Component component in gameObject.GetComponents<Component>()) {
-            if (component == null || DestroyInterceptor.IsParked(component) || snapshot.Identity.Contains(component)) {
+            // The recording tap belongs to the live output, never to a saved timeline.
+            if (component == null || component is Recording.RecordingAudio ||
+                DestroyInterceptor.IsParked(component) || snapshot.Identity.Contains(component)) {
                 continue;
             }
             snapshot.Identity.Add(component);

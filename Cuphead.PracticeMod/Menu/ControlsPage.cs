@@ -82,6 +82,9 @@ internal sealed class ControlsPage {
         Add("Previous Slot", Settings.SavestateSlotDecrement);
         Add("Next Slot", Settings.SavestateSlotIncrement);
 
+        Section("Recording");
+        Add("Save Last Level Recording", Settings.SaveRecording);
+
         Section("Game Speed");
         Add("Fast Forward", Settings.FastForward);
         Add("Decrease Game Speed", Settings.DecreaseSpeed);

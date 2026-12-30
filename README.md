@@ -106,6 +106,24 @@ Semantics and caveats:
 - **Re-randomize Hotdog RNG** (off by default, under **Globals → Savestates**): when enabled, loading a savestate in Funfair Fever re-rolls the hotdog's four controlled cycle starts (condiment height, type, side, and shot delay) the way a fresh level start does, so saving before engaging the hotdog and reloading then yields new luck instead of replaying the captured sequence. RNG-profile pins still apply, and the re-roll never touches the game's RNG stream, so every later load of the same slot can land on different hotdog luck.
 - **Re-randomize Shrimp RNG (Perilous Piers)** under **Globals** is off by default. When enabled, loading a savestate picks fresh starting rows for the next shrimp and fresh launch speeds for future spawns. Pins and speed plans still apply. Existing shrimp and the wait already in progress are preserved.
 - Best-effort areas: in-flight animator crossfades driven from the controller asset (code-issued crossfades and pending triggers are restored), particle visuals, and `Time.frameCount`-based cosmetics.
+
+## Level replay buffer
+
+Recording is optional and off by default. The release includes the recording helper. Supply your own [FFmpeg](https://ffmpeg.org/download.html) with the `libx264` and `aac` encoders. No OBS setup is needed.
+
+* **Windows or Linux through Proton** — Put the Windows `ffmpeg.exe` beside `Cuphead.exe` or in `BepInEx/ffmpeg/`. The recorder uses a 64-bit helper even on older 32-bit Cuphead versions. On Linux use a 64-bit Proton prefix.
+* **macOS** — Put native `ffmpeg` beside `Cuphead.app` or in `BepInEx/ffmpeg/`. The recorder also checks `/opt/homebrew/bin`, `/usr/local/bin` and the game's PATH. Make sure both FFmpeg and `BepInEx/recording/recorder-macos` are executable.
+* **PluginsOnly** — Copy the included `BepInEx/recording` folder into your loader's BepInEx directory as well as installing the plugins.
+
+1. In **F7 → Globals → Recording**, enable **Level Replay Buffer** before entering a stage. Check for **FFmpeg detected**. If the helper or FFmpeg was missing, install it and toggle the setting back on.
+2. Play the level. Recording begins with the next battle or run 'n gun. Normal wins include the scoreboard. The Gauntlet records all five consecutive pieces together. Retries, loops and stage switches start a fresh attempt. Loading an in-level savestate keeps the recording going.
+3. Press **Ctrl+K** to save. On the victory screen or scoreboard the save waits for the transition out, so the entire finish is included. On the death screen it ends and saves the attempt immediately. During a fresh attempt it saves the preceding one. Rebind **Save Last Level Recording** in **F7 → Controls**.
+4. Find the MP4 in `Recordings` beside the game, named for the local time of the request, such as `2026-03-04 15-32-04.mp4`. Wait for the save confirmation before closing the game.
+
+The default is 720p60 at 8 Mbps with game audio. Settings apply to the next attempt. The helper keeps compressed video and audio in RAM, with a default 1024 MB budget shared by the current and previous attempts and any save in progress. Encoder and capture memory are additional. If the budget runs out, recording stops instead of dropping the beginning. Disabling the feature or exiting discards unsaved buffers.
+
+The video includes visible menus and overlays. Capture runs in real time, so pauses and slow motion are visible. Unity's frame readback can affect performance. If the game stutters, try 30 FPS or lower the game's display resolution. The recorder repeats frames when it falls behind and reports the count in `BepInEx/LogOutput.log`. Check the first saved clip for audio and timing on your system.
+
 ## How to use
 Match the ZIP to your **Cuphead version**. In Steam, use Manage → Browse local files. Start with a working vanilla game and back up any existing mod setup. Install one loader only.
 
@@ -137,7 +155,7 @@ Look in `BepInEx/LogOutput.log` for `Loading [Cuphead.PracticeMod` and `Chainloa
 
 ### Packaging from source
 
-Release packaging uses Python 3.8+ with no third-party packages. Set `-p:PackagePython=path-to-python` to choose the interpreter or `-p:PackageMod=false` to skip packaging. Use `-p:DeployToCupheadGame=false` to avoid local Steam deployment. After building all four configurations, run `python3 Misc/test_packages.py` (Windows uses `python`) to verify the 11 ZIPs in `out/`.
+Release packaging uses Python 3.8+ and Go 1.22+ with their standard libraries. `Recorder/build.py` builds the Windows x64 and universal macOS helpers. Players do not need Go. Run `go test ./...` in `Recorder` with FFmpeg and ffprobe on PATH for the encoder tests. Set `-p:PackagePython=path-to-python` to choose the interpreter or `-p:PackageMod=false` to skip packaging. Use `-p:DeployToCupheadGame=false` to avoid local Steam deployment. After building all four configurations, run `python3 Misc/test_packages.py` (Windows uses `python`) to verify the 11 ZIPs in `out/`.
 
 ## Credits
 * [BepInEx](https://github.com/BepInEx/BepInEx)

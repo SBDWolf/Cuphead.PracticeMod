@@ -139,10 +139,14 @@
 
         <ItemGroup>
             <CupheadDeployFiles Include="$(TargetDir)Cuphead.PracticeMod.dll;$(TargetDir)Cuphead.PracticeMod.pdb" />
+            <RecordingHelpers Include="$(RepositoryRoot)/obj/recording/recorder.exe;$(RepositoryRoot)/obj/recording/Go-LICENSE.txt" Condition="Exists('$(RepositoryRoot)/obj/recording/recorder.exe')" />
         </ItemGroup>
 
         <Message Condition="!Exists('$(CupheadGameDir)')" Importance="high" Text="Deploy skipped: no Cuphead install found at $(CupheadGameDir)" />
         <MakeDir Condition="Exists('$(CupheadGameDir)')" Directories="$(CupheadScriptsDir)" ContinueOnError="WarnAndContinue" />
+        <Copy Condition="Exists('$(CupheadGameDir)') and '@(RecordingHelpers)' != ''"
+              SourceFiles="@(RecordingHelpers)" DestinationFolder="$(CupheadGameDir)/BepInEx/recording"
+              SkipUnchangedFiles="true" ContinueOnError="WarnAndContinue" />
         <Copy Condition="Exists('$(CupheadGameDir)')"
               SourceFiles="@(CupheadDeployFiles)"
               DestinationFolder="$(CupheadScriptsDir)"
