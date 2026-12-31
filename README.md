@@ -111,7 +111,7 @@ Semantics and caveats:
 
 Recording is optional and off by default. It runs inside `Cuphead.PracticeMod.dll` on Windows and Linux through Proton. macOS still supports the practice mod, but recording is unavailable there.
 
-* Supply a Windows [FFmpeg](https://ffmpeg.org/download.html) build with the `libx264` and `aac` encoders. Put `ffmpeg.exe` beside `Cuphead.exe` or in `BepInEx/ffmpeg/`. The recorder also checks PATH.
+* Supply a Windows [FFmpeg](https://ffmpeg.org/download.html) build with the `libx264` and `aac` encoders. Put `ffmpeg.exe` beside `Cuphead.exe`. The recorder only checks that folder.
 * Install the included `BepInEx/recording` folder for fast Direct3D 11 capture, including when using the PluginsOnly ZIP. Update the capture DLL and mod together. The old recorder executable is no longer used.
 
 1. In **F7 → Globals → Recording**, enable **Level Replay Buffer** before entering a stage. Check for **FFmpeg detected**. If FFmpeg was missing, install it and toggle the setting back on.
@@ -119,7 +119,7 @@ Recording is optional and off by default. It runs inside `Cuphead.PracticeMod.dl
 3. Press **Ctrl+K** to save. On the victory screen or scoreboard the save waits for the transition out, so the entire finish is included. On the death screen it ends and saves the attempt immediately. During a fresh attempt it saves the preceding one. Rebind **Save Last Level Recording** in **F7 → Controls**.
 4. Find the MP4 in `Recordings` beside the game, named for the local time of the request, such as `2026-03-04 15-32-04.mp4`. Wait for the save confirmation before closing the game.
 
-The default is 720p60 at 8 Mbps with game audio and the **Veryfast** encoding preset. Settings apply to the next attempt. **Encoding Preset** ranges from Ultrafast to Medium. Moving toward Medium generally improves quality at the same bitrate but uses more CPU. Try Superfast or Ultrafast if the recording stutters. Keyframes are at most two seconds apart.
+The default is native resolution at 60 FPS and 8 Mbps with game audio and the **Veryfast** encoding preset. Settings apply to the next attempt. **Encoding Preset** ranges from Ultrafast to Medium. Moving toward Medium generally improves quality at the same bitrate but uses more CPU. Try Superfast or Ultrafast if the recording stutters. Keyframes are at most two seconds apart.
 
 The mod keeps compressed video and audio in anonymous, page-file-backed memory sections, with a default 1024 MB budget shared by the current and previous attempts and any save in progress. Encoder and capture memory are additional. If the budget runs out, recording stops instead of dropping the beginning. Disabling the feature or exiting discards unsaved buffers.
 

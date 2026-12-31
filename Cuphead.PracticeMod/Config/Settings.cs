@@ -214,7 +214,7 @@ public class Settings : PluginComponent {
         SaveRecording = config.Bind("Recording", "Save Last Level Recording", new KeyboardShortcut(KeyCode.K, KeyCode.LeftControl), --order, browsable: false);
         RecordLevels = config.Bind("Recording", "Enable Level Replay Buffer", false, --order, browsable: false);
         RecordAudio = config.Bind("Recording", "Record Game Audio", true, --order, browsable: false);
-        RecordingHeight = Choice("Recording Height", 720, RecordingHeights);
+        RecordingHeight = Choice("Recording Height", 0, RecordingHeights); // Native resolution
         RecordingFps = Choice("Recording Framerate", 60, RecordingRates);
         RecordingMbps = Choice("Recording Bitrate", 8, RecordingBitrates);
         RecordingPreset = Choice("Encoding Preset", "Veryfast", RecordingPresets);

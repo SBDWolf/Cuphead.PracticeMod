@@ -7,13 +7,24 @@ using BepInEx.CupheadPracticeMod.Recording;
 namespace BepInEx {
     internal static class Paths {
         internal static string GameRootPath => Environment.CurrentDirectory;
-        internal static string BepInExRootPath => GameRootPath;
+        internal static string BepInExRootPath => Path.Combine(GameRootPath, "BepInEx");
     }
 }
 
 internal static class ReplayTests {
     private static void Require(bool ok, string error) {
         if (!ok) throw new Exception(error);
+    }
+
+    private static void TestEncoderLookup() {
+        // test.py runs us in a fresh temporary directory with FFmpeg on PATH.
+        string fallback = Path.Combine(BepInEx.Paths.BepInExRootPath, "ffmpeg");
+        Directory.CreateDirectory(fallback);
+        File.Open(Path.Combine(fallback, "ffmpeg.exe"), FileMode.CreateNew).Dispose();
+        Require(RecorderPipe.LocateEncoder() == null, "Used FFmpeg outside the game folder");
+        string local = Path.Combine(BepInEx.Paths.GameRootPath, "ffmpeg.exe");
+        File.Open(local, FileMode.CreateNew).Dispose();
+        Require(RecorderPipe.LocateEncoder() == local, "Local FFmpeg missing");
     }
 
     private static void TestKingDice() {
@@ -120,6 +131,7 @@ internal static class ReplayTests {
     }
 
     public static void Main(string[] args) {
+        TestEncoderLookup();
         TestKingDice();
         TestMemory();
         TestAudio(48000, 60);

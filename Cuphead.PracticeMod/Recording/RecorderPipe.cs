@@ -24,17 +24,8 @@ internal sealed class RecorderPipe {
     internal bool Full { get { lock (commands) return frames >= 3; } }
 
     internal static string LocateEncoder() {
-        var dirs = new List<string> { Paths.GameRootPath, Path.Combine(Paths.BepInExRootPath, "ffmpeg") };
-        dirs.AddRange((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator));
-        foreach (var dir in dirs) {
-            try {
-                string path = dir.Trim().Trim('"');
-                if (!Path.IsPathRooted(path)) continue;
-                string file = Path.Combine(path, "ffmpeg.exe");
-                if (File.Exists(file)) return file;
-            } catch (ArgumentException) { }
-        }
-        return null;
+        string file = Path.Combine(Paths.GameRootPath, "ffmpeg.exe");
+        return File.Exists(file) ? file : null;
     }
 
     internal RecorderPipe(string ffmpeg) {
