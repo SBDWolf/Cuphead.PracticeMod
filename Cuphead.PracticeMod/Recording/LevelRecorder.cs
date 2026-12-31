@@ -48,6 +48,7 @@ internal sealed class LevelRecorder : PluginComponent {
             sequence = 0;
             Status = "Checking FFmpeg...";
             SceneManager.sceneLoaded += Loaded;
+            SceneLoader.OnFadeInEndEvent += ScreenCovered;
             Settings.OnKeyUpdate += OnKeys;
             enabled = true;
         } catch (Exception ex) {
@@ -58,6 +59,7 @@ internal sealed class LevelRecorder : PluginComponent {
 
     private void StopRecorder() {
         SceneManager.sceneLoaded -= Loaded;
+        SceneLoader.OnFadeInEndEvent -= ScreenCovered;
         Settings.OnKeyUpdate -= OnKeys;
         enabled = false;
         StopAllCoroutines();
@@ -107,6 +109,13 @@ internal sealed class LevelRecorder : PluginComponent {
         } else pipe.Save(stamp);
     }
 
+    // Cuphead fades the cover IN over the outgoing scene, then loads and
+    // shows the hourglass. Keep the closing iris so even an immediately
+    // dismissed grade has time to come through asynchronous GPU readback.
+    private void ScreenCovered() {
+        if (scoreboard) Finish();
+    }
+
     // Follow actual destinations (including Loop Last Scene redirects). A helper
     // scene only belongs to the recording when it bridges two included scenes.
     private void Loaded(Scene scene, LoadSceneMode mode) {
@@ -120,6 +129,7 @@ internal sealed class LevelRecorder : PluginComponent {
         continuation = inLevel && won && gauntlet && nextPiece != null && destination == nextPiece;
 #endif
         if (!score && !continuation) Finish();
+        if (audio != null) AttachAudio();
         if (helper) return;
         if (score) {
             scoreboard = true;
@@ -171,10 +181,14 @@ internal sealed class LevelRecorder : PluginComponent {
 
     private int FrameNumber => (int)Math.Round(clock.Elapsed.TotalSeconds * fps);
 
-    private byte[] Samples(int index) {
+    private byte[] Samples(int index, bool finishing = false) {
         if (audio == null) return null;
-        long count = (index + 1L) * rate / fps - (lastIndex + 1L) * rate / fps;
-        return audio.Take(count, rate);
+        long end = ReplayAvi.AudioEnd(index + 1L, fps, finishing) * rate / fps;
+        long start = ReplayAvi.AudioEnd(lastIndex + 1L, fps, false) * rate / fps;
+        // Asynchronous readback can return an older frame after a scene load.
+        // Audio for the intervening frames still belongs to the recording.
+        long ahead = Math.Max(0, (long)(clock.Elapsed.TotalSeconds * rate) - end);
+        return audio.Take(end - start, rate, ahead);
     }
 
     private IEnumerator Capture() {
@@ -194,7 +208,7 @@ internal sealed class LevelRecorder : PluginComponent {
                 if (width > 8192 || height > 8192) throw new InvalidOperationException("Display exceeds 8192 pixels");
                 bool first = !capturing;
                 if (first) Begin(width, height);
-                if (audio != null && (first || Time.frameCount % 10 == 0)) AttachAudio();
+                if (audio != null && (tap == null || !tap.isActiveAndEnabled || Time.frameCount % 10 == 0)) AttachAudio();
                 int index = first ? 0 : FrameNumber;
                 if (index <= lastIndex || (lastIndex >= 0 && pipe.Full)) continue;
                 if (capture != null) {
@@ -272,7 +286,7 @@ internal sealed class LevelRecorder : PluginComponent {
         if (!inLevel) return;
         if (capturing) {
             int final = Math.Max(lastIndex, FrameNumber - 1);
-            pipe.Frame(final, null, Samples(final), saveOnSuccess: queuedSave);
+            pipe.Frame(final, null, Samples(final, true), saveOnSuccess: queuedSave);
             if (audio != null && !audio.HeardAudio) Toast.Show("No game audio received");
             Plugin.Log.LogInfo("Replay: " + (final + 1) + " frames, " + (dropped + final - lastIndex) + " repeated");
         }

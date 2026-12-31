@@ -41,4 +41,7 @@ for arch in ("x86", "x64"):
                 assert rgb[(320*40+120)*3] > 200 and rgb[(320*140+120)*3+2] > 200
             else:
                 assert len(info) == 1
+                rgb = subprocess.check_output([ffmpeg, "-loglevel", "error", "-i", str(clip),
+                                               "-vf", "crop=2:2", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
+                assert [v > 200 for v in rgb[::12]] == [False] * 15 + [True] * 15
         print(arch, "video, audio, resize and orientation passed")

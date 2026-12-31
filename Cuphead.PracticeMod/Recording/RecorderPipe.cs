@@ -107,7 +107,7 @@ internal sealed class RecorderPipe {
             try {
                 current = new ReplayBuffer(limit);
                 string scale = $"scale={outWidth}:{outHeight}:force_original_aspect_ratio=decrease:flags=fast_bilinear," +
-                    $"pad={outWidth}:{outHeight}:(ow-iw)/2:(oh-ih)/2,setsar=1";
+                    $"pad={outWidth}:{outHeight}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps}";
                 encoder = new ReplayProcess(ffmpeg,
                     $"-f avi -i pipe:0 -vf {scale} -pix_fmt yuv420p -c:v libx264 -preset {preset.ToLowerInvariant()} " +
                     $"-threads 4 -g {2 * fps} -b:v {mbps}M -c:a aac -b:a 160k " +

@@ -10,7 +10,7 @@ internal sealed class ReplayAvi {
     private readonly int width, height, fps, rate, stride;
     private readonly byte[] frame, silence;
     private readonly BinaryWriter output;
-    private long next;
+    private long next, nextAudio;
     internal bool HasVideo { get; private set; }
 
     internal ReplayAvi(Stream stream, int width, int height, int fps, int rate) {
@@ -74,22 +74,33 @@ internal sealed class ReplayAvi {
         output.Write(bytes.ToArray());
     }
 
+    // At frame N's start we need audio through its end, so include one
+    // extra frame to give the mixer a full 1/15 second of headroom. AVI
+    // timestamps are per stream, so this doesn't shift audio in the saved file.
+    internal static long AudioEnd(long videoEnd, int fps, bool finishing) =>
+        finishing ? videoEnd : Math.Max(0, videoEnd - 1 - fps / 15);
+
     internal void Push(int index, byte[] pixels, byte[] audio, int w, int h, bool bgr) {
         long end = index + 1L;
         if (end < next || end - next > fps * 3600L) throw new IOException("Invalid replay timestamp");
-        long offset = (audio?.Length ?? 0) - (end * rate / fps - next * rate / fps) * 4;
-        // Repeat the last picture when a frame is missed. Missing audio is
-        // padded at the start of the gap so later samples stay synchronized.
         for (; next < end; next++) {
             if (next == index && pixels != null) {
                 CopyPicture(pixels, w, h, bgr);
                 HasVideo = true;
             }
             output.Write(0x62643030); // 00db
-            output.Write(frame.Length);
-            output.Write(frame);
-            if (rate == 0) continue;
-            int n = (int)(((next + 1) * rate / fps - next * rate / fps) * 4);
+            // AVI dropped frames advance time without copying megabytes of
+            // identical pixels through the pipe during scene loads. Send a
+            // real final picture so the last timestamp survives demuxing.
+            bool picture = next == index || next == 0;
+            output.Write(picture ? frame.Length : 0);
+            if (picture) output.Write(frame);
+        }
+        if (rate == 0) return;
+        long audioEnd = AudioEnd(end, fps, pixels == null);
+        long offset = (audio?.Length ?? 0) - (audioEnd * rate / fps - nextAudio * rate / fps) * 4;
+        for (; nextAudio < audioEnd; nextAudio++) {
+            int n = (int)(((nextAudio + 1) * rate / fps - nextAudio * rate / fps) * 4);
             output.Write(0x62773130); // 01wb
             output.Write(n);
             int pad = (int)Math.Min(n, Math.Max(0L, -offset));

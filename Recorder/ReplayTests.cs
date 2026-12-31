@@ -45,6 +45,54 @@ internal static class ReplayTests {
         Require(saved.Length == bytes.Length - 1, "Partial block size");
     }
 
+    private static void TestAudio(int rate, int fps) {
+        var ring = new AudioRing(rate);
+        var block = new float[1024];
+        int written = 0, read = 0;
+        // Alternating mixer timing, a scene load, then a late GPU readback.
+        for (int i = 0; i <= 6 * fps; i++) {
+            if (i >= fps && i < fps + fps / 2) continue;
+            bool finish = i == 6 * fps;
+            int now = finish ? 6 * rate : i * rate / fps;
+            if (i >= 3 * fps && i < 3 * fps + fps / 4) now = 13 * rate / 4;
+            int due = finish ? now + block.Length : now - i % 4 * rate / 250;
+            while (written + block.Length <= due) {
+                for (int j = 0; j < block.Length; j++) block[j] = ((written + j) % 512 + 1) / 1024f;
+                ring.Push(block, 1);
+                written += block.Length;
+            }
+            int end = (int)(ReplayAvi.AudioEnd(finish ? i : i + 1, fps, finish) * rate / fps);
+            if (read == end) continue;
+            var data = ring.Take(end - read, rate, now - end);
+            Require(data != null && data.Length == (end - read) * 4, "Audio gap at " + i);
+            for (int j = 0; read < end; j += 4, read++) {
+                if (read < rate / 500) continue;
+                short expected = (short)(((read % 512 + 1) / 1024f) * 32767f);
+                Require(BitConverter.ToInt16(data, j) == expected &&
+                    BitConverter.ToInt16(data, j + 2) == expected, "Audio skipped or repeated at " + read);
+            }
+        }
+        Require(read == 6 * rate, "Missing final audio");
+
+        // A missing scene listener should leave one gap. Once the mixer
+        // returns, irregular callbacks must not keep creating new gaps.
+        int perFrame = rate / fps;
+        int lead = rate / 15;
+        for (int i = 0; i < fps; i++) ring.Take(perFrame, rate, lead);
+        bool resumed = false;
+        written = 0;
+        for (int i = 1; i <= fps; i++) {
+            while (written + block.Length <= i * perFrame - i % 4 * rate / 250) {
+                ring.Push(block, 1);
+                written += block.Length;
+            }
+            var data = ring.Take(perFrame, rate, lead);
+            if (resumed) Require(data != null && data.Length == perFrame * 4, "Repeated dropout");
+            if (data != null) resumed = true;
+        }
+        Require(resumed, "Mixer never recovered");
+    }
+
     private static void Wait(RecorderPipe pipe, string message) {
         for (int i = 0; i < 1500; i++) {
             var next = pipe.Poll();
@@ -57,27 +105,34 @@ internal static class ReplayTests {
 
     public static void Main(string[] args) {
         TestMemory();
+        TestAudio(48000, 60);
+        TestAudio(44100, 30);
         var pipe = new RecorderPipe(args[0]);
         pipe.Save("2026-03-04 05-06-00");
         Wait(pipe, "No recording available");
         pipe.Begin(161, 90, 320, 180, 60, 8, 48000, 256, "Veryfast");
         var rgb = new byte[161 * 90 * 3];
         for (int i = 0; i < rgb.Length; i += 3) rgb[i + (i < rgb.Length / 2 ? 2 : 0)] = 255;
-        byte[] pcm = new byte[3200];
-        for (int n = 0; n < pcm.Length; n += 4) pcm[n+1] = pcm[n+3] = (byte)(100 + 50 * Math.Sin(n * 0.1));
+        int sent = 0;
         for (int i = 0; i < 121; i++) {
-            if (i == 18) continue;
+            if (i >= 18 && i < 48) continue;
             while (pipe.Full) Thread.Sleep(1);
+            int end = (int)ReplayAvi.AudioEnd(i + 1, 60, false);
+            byte[] pcm = new byte[(end - sent) * 3200];
+            for (int n = 0; n < pcm.Length; n += 4) pcm[n+1] = pcm[n+3] = (byte)(100 + 50 * Math.Sin(n * 0.1));
             pipe.Frame(i, rgb, pcm);
+            sent = end;
         }
-        pipe.Frame(120, null, null);
+        pipe.Frame(120, null, new byte[(121 - sent) * 3200]);
         pipe.Begin(320, 180, 854, 480, 30, 4, 0, 256, "Ultrafast");
         pipe.Frame(0, new byte[320 * 180 * 3], null, true);
         Require(!Directory.Exists("Recordings"), "Wrote footage before save");
         pipe.Save("2026-03-04 05-06-07");
         Wait(pipe, "Recording saved!");
         pipe.Resize(101, 100);
-        pipe.Frame(15, new byte[101 * 100 * 3], null);
+        var red = new byte[101 * 100 * 3];
+        for (int i = 0; i < red.Length; i += 3) red[i] = 255;
+        pipe.Frame(15, red, null);
         pipe.Frame(29, null, null, saveOnSuccess: "2026-03-04 05-06-08");
         Wait(pipe, "Recording saved!");
         pipe.Close(true);
