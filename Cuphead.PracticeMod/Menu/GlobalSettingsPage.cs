@@ -109,6 +109,7 @@ internal sealed class GlobalSettingsPage {
             v => v == 0 ? "Native" : (v == 480 ? 854 : v * 16 / 9) + " x " + v);
         Choice("RecordingFps", "Recording Framerate", RecordingFps, RecordingRates, v => v + " FPS");
         Choice("RecordingMbps", "Recording Bitrate", RecordingMbps, RecordingBitrates, v => v + " Mbps");
+        Choice("RecordingPreset", "Encoding Preset", RecordingPreset, RecordingPresets, v => v);
         Choice("RecordingLimit", "Replay Buffer Memory Limit", RecordingLimit, RecordingLimits, v => v + " MB");
         var audio = AddToggleRow(ref y, "RecordAudio", RecordAudio, "Record Game Audio");
         if (index == null) {
@@ -122,7 +123,7 @@ internal sealed class GlobalSettingsPage {
 
         return y;
 
-        void Choice(string id, string label, ConfigEntry<int> entry, int[] values, Func<int, string> format) {
+        void Choice<T>(string id, string label, ConfigEntry<T> entry, T[] values, Func<T, string> format) {
             if (index != null) {
                 index.Utility("Globals", section, label, "Global_" + id, Array.ConvertAll(values, v => format(v)));
                 return;

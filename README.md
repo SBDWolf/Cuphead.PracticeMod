@@ -120,9 +120,17 @@ Recording is optional and off by default. The release includes the recording hel
 3. Press **Ctrl+K** to save. On the victory screen or scoreboard the save waits for the transition out, so the entire finish is included. On the death screen it ends and saves the attempt immediately. During a fresh attempt it saves the preceding one. Rebind **Save Last Level Recording** in **F7 → Controls**.
 4. Find the MP4 in `Recordings` beside the game, named for the local time of the request, such as `2026-03-04 15-32-04.mp4`. Wait for the save confirmation before closing the game.
 
-The default is 720p60 at 8 Mbps with game audio. Settings apply to the next attempt. The helper keeps compressed video and audio in RAM, with a default 1024 MB budget shared by the current and previous attempts and any save in progress. Encoder and capture memory are additional. If the budget runs out, recording stops instead of dropping the beginning. Disabling the feature or exiting discards unsaved buffers.
+The default is 720p60 at 8 Mbps with game audio and the **Veryfast** encoding preset. Settings apply to the next attempt. **Encoding Preset** ranges from Ultrafast to Medium. Moving toward Medium generally improves quality at the same bitrate but uses more CPU. Try Superfast or Ultrafast if the recording stutters. Keyframes are at most two seconds apart.
 
-The video includes visible menus and overlays. Capture runs in real time, so pauses and slow motion are visible. Unity's frame readback can affect performance. If the game stutters, try 30 FPS or lower the game's display resolution. The recorder repeats frames when it falls behind and reports the count in `BepInEx/LogOutput.log`. Check the first saved clip for audio and timing on your system.
+The helper keeps compressed video and audio in RAM, with a default 1024 MB budget shared by the current and previous attempts and any save in progress. Encoder and capture memory are additional. If the budget runs out, recording stops instead of dropping the beginning. Disabling the feature or exiting discards unsaved buffers.
+
+The video includes visible game menus and overlays. Capture runs in real time, so pauses and slow motion are visible. The recorder repeats frames when it falls behind. Check the first saved clip for audio and timing on your system.
+
+Capture is selected automatically. Keep the matching capture library alongside the recording helper when updating.
+
+* **Windows and Proton** use asynchronous Direct3D 11 capture on compatible renderers. Selecting a smaller recording resolution reduces the amount of data sent back from the GPU.
+* **macOS** can use ScreenCaptureKit when available and already authorized for Cuphead. It captures only the Cuphead window. The mod does not request screen recording permission.
+* Unsupported configurations use Unity's built-in capture, which can affect frame pacing. Resizing the game can also switch the current attempt to Unity capture. Check `BepInEx/LogOutput.log` for `Replay capture`, fallback messages and the number of repeated frames. If the game stutters, try 30 FPS or a lower game resolution.
 
 ## How to use
 Match the ZIP to your **Cuphead version**. In Steam, use Manage → Browse local files. Start with a working vanilla game and back up any existing mod setup. Install one loader only.
@@ -155,7 +163,7 @@ Look in `BepInEx/LogOutput.log` for `Loading [Cuphead.PracticeMod` and `Chainloa
 
 ### Packaging from source
 
-Release packaging uses Python 3.8+ and Go 1.22+ with their standard libraries. `Recorder/build.py` builds the Windows x64 and universal macOS helpers. Players do not need Go. Run `go test ./...` in `Recorder` with FFmpeg and ffprobe on PATH for the encoder tests. Set `-p:PackagePython=path-to-python` to choose the interpreter or `-p:PackageMod=false` to skip packaging. Use `-p:DeployToCupheadGame=false` to avoid local Steam deployment. After building all four configurations, run `python3 Misc/test_packages.py` (Windows uses `python`) to verify the 11 ZIPs in `out/`.
+Release packaging uses Python 3.8+, Go 1.22+ and Zig 0.13.0 on PATH. `Recorder/build.py` builds the recording helpers and native capture libraries. Players do not need these build tools. Run `go test ./...` in `Recorder` with FFmpeg and ffprobe on PATH for the encoder tests. On Windows, compile the standalone GPU test with `zig cc -target x86_64-windows-gnu -O3 -UNDEBUG Recorder/native/benchmark.c -ld3d11 -o obj/benchmark.exe`. Set `-p:PackagePython=path-to-python` to choose the interpreter or `-p:PackageMod=false` to skip packaging. Use `-p:DeployToCupheadGame=false` to avoid local Steam deployment. After building all four configurations, run `python3 Misc/test_packages.py` (Windows uses `python`) to verify the 11 ZIPs in `out/`.
 
 ## Credits
 * [BepInEx](https://github.com/BepInEx/BepInEx)

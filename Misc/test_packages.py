@@ -34,9 +34,16 @@ class Packages(unittest.TestCase):
                     helpers = [RECORDER + "Go-LICENSE.txt"]
                     if platform != "macOS":
                         helpers.append(RECORDER + "recorder.exe")
+                        capture = RECORDER + ("capture64.dll" if game == "1.3+" else "capture32.dll")
+                        helpers.append(capture)
+                        dll = z.read(capture)
+                        machine = struct.unpack_from("<H", dll, struct.unpack_from("<I", dll, 60)[0]+4)[0]
+                        self.assertEqual(machine, 0x8664 if game == "1.3+" else 0x14C)
                     if platform != "Windows" and game != "1.0":
                         mac = RECORDER + "recorder-macos"
                         helpers.append(mac)
+                        helpers.append(RECORDER + "capture.dylib")
+                        self.assertEqual(z.read(RECORDER + "capture.dylib")[:8], bytes.fromhex("cafebabe00000002"))
                         self.assertTrue(z.getinfo(mac).external_attr >> 16 & 0o111)
                         self.assertEqual(z.read(mac)[:8], bytes.fromhex("cafebabe00000002"))
                     for helper in helpers:

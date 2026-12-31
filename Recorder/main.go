@@ -137,7 +137,10 @@ type attempt struct {
 	failed            bool
 }
 
-func begin(f format) *attempt {
+// Wire order matches Settings.RecordingPresets.
+var encodingPresets = [...]string{"ultrafast", "superfast", "veryfast", "faster", "fast", "medium"}
+
+func begin(f format, preset string) *attempt {
 	a := &attempt{format: f, data: &replay{limit: int64(f.Limit) << 20}}
 	a.data.refs.Store(1)
 	a.raw = make([]byte, f.pixels())
@@ -146,8 +149,8 @@ func begin(f format) *attempt {
 	a.audio = make([]byte, (int(f.Rate)/int(f.FPS)+1)*4)
 	scale := fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1", f.OutWidth, f.OutHeight, f.OutWidth, f.OutHeight)
 	a.cmd = ffmpeg("-f", "avi", "-i", "pipe:0", "-vf", scale, "-pix_fmt", "yuv420p",
-		"-c:v", "libx264", "-preset", "ultrafast", "-threads", "4",
-		"-g", fmt.Sprint(f.FPS), "-b:v", fmt.Sprintf("%dM", f.Mbps),
+		"-c:v", "libx264", "-preset", preset, "-threads", "4",
+		"-g", fmt.Sprint(2*f.FPS), "-b:v", fmt.Sprintf("%dM", f.Mbps),
 		"-c:a", "aac", "-b:a", "160k",
 		"-movflags", "+frag_keyframe+delay_moov+default_base_moof", "-f", "mp4", "pipe:1")
 	a.cmd.Stdout = a.data
@@ -267,12 +270,20 @@ func session(in *bufio.Reader) error {
 			return err
 		}
 		switch op {
-		case 'B':
+		case 'B', 'P':
+			preset := "ultrafast" // Older mod builds send B without a preset.
+			if op == 'P' {
+				id, err := in.ReadByte()
+				if err != nil || int(id) >= len(encodingPresets) {
+					return errors.New("invalid encoding preset")
+				}
+				preset = encodingPresets[id]
+			}
 			var f format
 			if active != nil || binary.Read(in, le, &f) != nil || !f.valid() {
 				return errors.New("invalid recording format")
 			}
-			active = begin(f)
+			active = begin(f, preset)
 			sequence++
 			aborted = false
 		case 'R':
@@ -327,6 +338,7 @@ func session(in *bufio.Reader) error {
 }
 
 func main() {
+	lowerPriority()
 	if len(os.Args) != 3 {
 		return
 	}

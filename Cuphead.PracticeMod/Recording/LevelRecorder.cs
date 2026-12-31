@@ -14,6 +14,10 @@ internal sealed class LevelRecorder : PluginComponent {
     private RecorderPipe pipe;
     private readonly Clock clock = new Clock();
     private Texture2D texture;
+    private AsyncCapture capture;
+    private byte[] buffer;
+    private int screenWidth, screenHeight, inputWidth, inputHeight, lastReady;
+    private bool capturing;
     private RecordingAudio tap;
     private AudioRing audio;
     private int fps, rate, lastIndex, dropped, sequence;
@@ -76,7 +80,7 @@ internal sealed class LevelRecorder : PluginComponent {
         string message;
         while ((message = pipe.Poll()) != null) {
             if (message.StartsWith("STOP ", StringComparison.Ordinal)) {
-                if (message == "STOP " + sequence && texture != null) {
+                if (message == "STOP " + sequence && capturing) {
                     queuedSave = null;
                     Finish();
                 }
@@ -143,10 +147,21 @@ internal sealed class LevelRecorder : PluginComponent {
         fps = Settings.RecordingFps.Value;
         rate = Settings.RecordAudio.Value ? AudioSettings.outputSampleRate : 0;
         if (rate < 8000 || rate > 192000) rate = 0;
-        texture = new Texture2D(width, height, TextureFormat.RGB24, false) { hideFlags = HideFlags.HideAndDontSave };
+        screenWidth = width;
+        screenHeight = height;
+        double scale = Math.Min(1.0, Math.Min((double)w / width, (double)h / height));
+        int sw = Math.Max(1, (int)Math.Round(width * scale));
+        int sh = Math.Max(1, (int)Math.Round(height * scale));
+        capture = AsyncCapture.TryOpen(width, height, sw, sh, fps);
+        inputWidth = capture?.Width ?? width;
+        inputHeight = capture?.Height ?? height;
+        Plugin.Log.LogInfo("Replay capture: " + (capture?.Name ?? "Unity") + " " + inputWidth + "x" + inputHeight);
         audio = rate == 0 ? null : new AudioRing(rate);
         sequence++;
-        pipe.Begin(width, height, w, h, fps, Settings.RecordingMbps.Value, rate, Settings.RecordingLimit.Value);
+        int preset = Array.IndexOf(Settings.RecordingPresets, Settings.RecordingPreset.Value);
+        pipe.Begin(inputWidth, inputHeight, w, h, fps, Settings.RecordingMbps.Value, rate, Settings.RecordingLimit.Value, (byte)preset);
+        capturing = true;
+        lastReady = 0;
         lastIndex = -1;
         dropped = 0;
         clock.Reset();
@@ -176,24 +191,41 @@ internal sealed class LevelRecorder : PluginComponent {
                 // Cuphead's stripped runtime lacks InvalidDataException. Even an
                 // unexecuted throw can prevent Mono from compiling this iterator.
                 if (width > 8192 || height > 8192) throw new InvalidOperationException("Display exceeds 8192 pixels");
-                if (texture == null) Begin(width, height);
-                if (width != texture.width || height != texture.height) {
-                    var replacement = new Texture2D(width, height, TextureFormat.RGB24, false) { hideFlags = HideFlags.HideAndDontSave };
-                    Destroy(texture);
-                    texture = replacement;
-                    pipe.Resize(width, height);
-                }
-                if (audio != null && (lastIndex < 0 || Time.frameCount % 10 == 0)) AttachAudio();
-                int index = lastIndex < 0 ? 0 : FrameNumber;
+                bool first = !capturing;
+                if (first) Begin(width, height);
+                if (audio != null && (first || Time.frameCount % 10 == 0)) AttachAudio();
+                int index = first ? 0 : FrameNumber;
                 if (index <= lastIndex || (lastIndex >= 0 && pipe.Full)) continue;
-                // Both Unity versions only expose the allocating byte[] readback.
-                // Skip it entirely while backpressured. No GPU upload (Apply).
+                if (capture != null) {
+                    if (screenWidth != width || screenHeight != height) Fallback("display resized");
+                    else {
+                        if (buffer == null) buffer = pipe.Rent(capture.Width * capture.Height * 3);
+                        int ready = capture.Capture(index, buffer);
+                        if (ready >= 0) {
+                            lastReady = index;
+                            if (ready > lastIndex) {
+                                SetInputSize(capture.Width, capture.Height);
+                                SendFrame(ready, buffer, true);
+                                buffer = null;
+                            }
+                            continue;
+                        }
+                        if (ready == -2 || index - lastReady >= fps * 2)
+                            Fallback(ready == -1 ? "capture timeout" : "capture unavailable");
+                        else if (!capture.WarmingUp) continue;
+                        // ScreenCaptureKit starts asynchronously. Use Unity until the
+                        // window stream delivers its first frame, preserving the intro.
+                    }
+                }
+                if (texture == null || width != texture.width || height != texture.height) {
+                    if (texture != null) Destroy(texture);
+                    texture = new Texture2D(width, height, TextureFormat.RGB24, false) { hideFlags = HideFlags.HideAndDontSave };
+                }
+                SetInputSize(width, height);
                 texture.ReadPixels(new Rect(0, 0, width, height), 0, 0, false);
                 var pixels = texture.GetRawTextureData();
                 if (pixels.Length != width * height * 3) throw new InvalidOperationException("Unexpected RGB frame size");
-                pipe.Frame(index, pixels, Samples(index));
-                dropped += index - lastIndex - 1;
-                lastIndex = index;
+                SendFrame(index, pixels, false);
             } catch (Exception ex) {
                 Plugin.Log.LogWarning(ex);
                 Toast.Show("Unable to capture recording");
@@ -201,6 +233,26 @@ internal sealed class LevelRecorder : PluginComponent {
                 yield break;
             }
         }
+    }
+
+    private void SetInputSize(int width, int height) {
+        if (width == inputWidth && height == inputHeight) return;
+        pipe.Resize(width, height);
+        inputWidth = width;
+        inputHeight = height;
+    }
+
+    private void SendFrame(int index, byte[] pixels, bool recycle) {
+        pipe.Frame(index, pixels, Samples(index), recycle);
+        dropped += index - lastIndex - 1;
+        lastIndex = index;
+    }
+
+    private void Fallback(string reason) {
+        Plugin.Log.LogWarning("Replay: " + capture.Name + " switching to Unity capture (" + reason + ")");
+        capture.Dispose();
+        capture = null;
+        buffer = null;
     }
 
     private void AttachAudio() {
@@ -219,7 +271,7 @@ internal sealed class LevelRecorder : PluginComponent {
 
     private void Finish() {
         if (!inLevel) return;
-        if (texture != null) {
+        if (capturing) {
             int final = Math.Max(lastIndex, FrameNumber - 1);
             pipe.Frame(final, null, Samples(final));
             if (queuedSave != null) pipe.Save(queuedSave);
@@ -231,6 +283,10 @@ internal sealed class LevelRecorder : PluginComponent {
 
     private void ReleaseCapture() {
         StopAllCoroutines();
+        capture?.Dispose();
+        capture = null;
+        buffer = null;
+        capturing = false;
         if (tap != null) { tap.Target = null; Destroy(tap); }
         if (texture != null) Destroy(texture);
         tap = null;

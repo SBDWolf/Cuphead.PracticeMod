@@ -17,8 +17,11 @@ def package(game, version, platform, files):
     files[RECORDER + "Go-LICENSE.txt"] = helper / "Go-LICENSE.txt"
     if platform != "macOS":
         files[RECORDER + "recorder.exe"] = helper / "recorder.exe"
+        capture = "capture64.dll" if game == "1.3+" else "capture32.dll"
+        files[RECORDER + capture] = helper / capture
     if platform != "Windows" and game != "1.0":
         files[RECORDER + "recorder-macos"] = helper / "recorder-macos"
+        files[RECORDER + "capture.dylib"] = helper / "capture.dylib"
     folder = OUT / f"{platform}_Cuphead_v{game}"
     archive = OUT / f"Cuphead_v{game}_PracticeMode_v{version}_{platform}.zip"
     with ZipFile(archive.with_suffix(".tmp"), "w", ZIP_DEFLATED) as z:

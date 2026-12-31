@@ -36,10 +36,51 @@ func TestBudgetAcrossAttemptsAndSave(t *testing.T) {
 }
 
 func TestPackets(t *testing.T) {
-	for _, bad := range []string{"F", "B", "X", "E"} {
+	for _, bad := range []string{"F", "B", "X", "E", "P", "P\x06"} {
 		if err := session(bufio.NewReader(strings.NewReader(bad))); err == nil {
 			t.Fatal("invalid packet accepted")
 		}
+	}
+}
+
+func TestPresetKeyframes(t *testing.T) {
+	var err error
+	encoder, err = exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("FFmpeg not installed")
+	}
+	if _, err = exec.LookPath("ffprobe"); err != nil {
+		t.Skip("ffprobe not installed")
+	}
+	for id, name := range encodingPresets {
+		t.Run(name, func(t *testing.T) {
+			folder = t.TempDir()
+			fps := int32(30 + 30*(id%2))
+			var commands bytes.Buffer
+			for _, packet := range []any{
+				[2]byte{'P', byte(id)}, format{160, 90, 160, 90, fps, 4, 0, 256},
+				byte('F'), [2]int32{0, 0}, make([]byte, 160*90*3),
+				byte('E'), [2]int32{2 * fps, 0}, []byte("S2026-03-04 05-06-07Q"),
+			} {
+				if err := binary.Write(&commands, le, packet); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := session(bufio.NewReader(&commands)); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(folder, "2026-03-04 05-06-07.mp4")
+			out, err := exec.Command("ffprobe", "-v", "error", "-show_entries", "packet=flags", "-of", "csv=p=0", path).Output()
+			flags := strings.Fields(string(out))
+			if err != nil || len(flags) != int(2*fps)+1 {
+				t.Fatal(len(flags), err)
+			}
+			for i, flag := range flags {
+				if strings.Contains(flag, "K") != (i == 0 || i == int(2*fps)) {
+					t.Fatalf("unexpected keyframe flag at packet %d: %s", i, flag)
+				}
+			}
+		})
 	}
 }
 
@@ -104,7 +145,7 @@ func TestSaveDuringNextAttempt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	start := func(rate int32) { send(byte('B')); send(format{161, 90, 320, 180, 60, 8, rate, 256}) }
+	start := func(rate int32) { send([2]byte{'P', 2}); send(format{161, 90, 320, 180, 60, 8, rate, 256}) }
 	frame := func(i int32, withAudio bool) {
 		send(byte('F'))
 		send(i)

@@ -16,6 +16,9 @@ public class Settings : PluginComponent {
     public static ConfigEntry<KeyboardShortcut> SaveRecording;
     public static ConfigEntry<bool> RecordLevels, RecordAudio;
     public static ConfigEntry<int> RecordingHeight, RecordingFps, RecordingMbps, RecordingLimit;
+    internal static ConfigEntry<string> RecordingPreset;
+    // Wire order matches encodingPresets in Recorder/main.go.
+    internal static readonly string[] RecordingPresets = { "Ultrafast", "Superfast", "Veryfast", "Faster", "Fast", "Medium" };
     internal static readonly int[] RecordingHeights = { 480, 720, 1080, 0 };
     internal static readonly int[] RecordingRates = { 30, 60 };
     internal static readonly int[] RecordingBitrates = { 4, 6, 8, 12, 16, 24, 32 };
@@ -213,9 +216,10 @@ public class Settings : PluginComponent {
         RecordingHeight = Choice("Recording Height", 720, RecordingHeights);
         RecordingFps = Choice("Recording Framerate", 60, RecordingRates);
         RecordingMbps = Choice("Recording Bitrate", 8, RecordingBitrates);
+        RecordingPreset = Choice("Encoding Preset", "Veryfast", RecordingPresets);
         RecordingLimit = Choice("Replay Buffer Memory Limit", 1024, RecordingLimits);
 
-        ConfigEntry<int> Choice(string key, int fallback, int[] choices) {
+        ConfigEntry<T> Choice<T>(string key, T fallback, T[] choices) {
             var entry = config.Bind("Recording", key, fallback, --order, browsable: false);
             if (Array.IndexOf(choices, entry.Value) < 0) entry.Value = fallback;
             return entry;

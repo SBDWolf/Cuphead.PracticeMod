@@ -12,6 +12,7 @@ namespace BepInEx.CupheadPracticeMod.Recording;
 internal sealed class RecorderPipe {
     private readonly Queue<Action<BinaryWriter>> commands = new();
     private readonly Queue<string> messages = new();
+    private readonly Stack<byte[]> freeFrames = new();
     private readonly Thread writer;
     private readonly Process process;
     private bool closing;
@@ -127,9 +128,10 @@ internal sealed class RecorderPipe {
         }
     }
 
-    internal void Begin(int width, int height, int outWidth, int outHeight, int fps, int mbps, int rate, int limit) {
+    internal void Begin(int width, int height, int outWidth, int outHeight, int fps, int mbps, int rate, int limit, byte preset) {
         Send(w => {
-            w.Write((byte)'B');
+            w.Write((byte)'P');
+            w.Write(preset);
             w.Write(width); w.Write(height); w.Write(outWidth); w.Write(outHeight);
             w.Write(fps); w.Write(mbps); w.Write(rate); w.Write(limit);
         });
@@ -140,7 +142,17 @@ internal sealed class RecorderPipe {
         w.Write(width); w.Write(height);
     });
 
-    internal void Frame(int index, byte[] pixels, byte[] audio) {
+    internal byte[] Rent(int size) {
+        lock (commands) {
+            while (freeFrames.Count > 0) {
+                var buffer = freeFrames.Pop();
+                if (buffer.Length == size) return buffer;
+            }
+        }
+        return new byte[size];
+    }
+
+    internal void Frame(int index, byte[] pixels, byte[] audio, bool recycle = false) {
         if (pixels != null) lock (commands) frames++;
         Send(w => {
             w.Write((byte)(pixels == null ? 'E' : 'F'));
@@ -148,7 +160,10 @@ internal sealed class RecorderPipe {
             if (audio != null) w.Write(audio);
             if (pixels != null) {
                 w.Write(pixels);
-                lock (commands) frames--;
+                lock (commands) {
+                    if (recycle && freeFrames.Count < 3) freeFrames.Push(pixels);
+                    frames--;
+                }
             }
         });
     }
