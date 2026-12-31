@@ -1686,7 +1686,7 @@ internal static class RngSpots {
         new RngSpot(
             PiratePhase2Overall, "Phase 2", "Overall Pattern", RngShape.Choice, true, false,
             mode => PirateListOptions(mode, 1),
-            "The fight picks one of two attack orders once and then walks it; the pick below chooses which attack comes first inside it."
+            "The phase 2 pattern."
         ) { CompoundWith = PiratePhase2OverallStart, Badge = RngBadgeKind.Order, Available = mode => mode != Level.Mode.Easy,
             CompoundStartOptions = (mode, listIndex) => PirateListStartOptions(mode, 1, listIndex),
             CompoundPrimaryLabel = "Attack order", CompoundSecondaryLabel = "First attack" },
@@ -1698,7 +1698,7 @@ internal static class RngSpots {
         new RngSpot(
             PiratePhase3Overall, "Phase 3", "Overall Pattern", RngShape.Choice, true, false,
             mode => PirateListOptions(mode, 2),
-            "The fight picks one of two attack orders once and then walks it; the pick below chooses which attack comes first inside it."
+            "The phase 3 pattern."
         ) { CompoundWith = PiratePhase3OverallStart, Badge = RngBadgeKind.Order, Available = mode => mode != Level.Mode.Easy,
             CompoundStartOptions = (mode, listIndex) => PirateListStartOptions(mode, 2, listIndex),
             CompoundPrimaryLabel = "Attack order", CompoundSecondaryLabel = "First attack" },
@@ -1710,52 +1710,52 @@ internal static class RngSpots {
         new RngSpot(
             PiratePhase4Overall, "Phase 4", "Overall Pattern", RngShape.StartPool, true, true,
             mode => PirateCycleOptions(mode, 3),
-            "Which attack this short phase's fixed cycle begins with."
+            "The phase 4 pattern."
         ) { Available = mode => mode == Level.Mode.Easy },
         new RngSpot(
             PiratePhase7Overall, "Phase 7", "Overall Pattern", RngShape.StartPool, true, true,
             mode => PirateCycleOptions(mode, 6),
-            "Which attack this long phase's fixed cycle begins with."
+            "The phase 7 pattern."
         ) { Available = mode => mode == Level.Mode.Easy },
         new RngSpot(
             PiratePhase1Gun, "Phase 1", "Gun Pattern", RngShape.Choice, true, false,
             mode => PirateGunOptions(mode, 0),
-            "The gun's volley pattern for one Peashot attack, re-rolled per attack (the numbers are how many shots per burst)."
+            "The phase 1 gun pattern. the number after D indicates a delay, while a number after a P indicates how many bullets are fired."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
         new RngSpot(
             PiratePhase2Gun, "Phase 2", "Gun Pattern", RngShape.Choice, true, false,
             mode => PirateGunOptions(mode, 1),
-            "The gun's volley pattern for one Peashot attack, re-rolled per attack."
+            "The phase 2 gun pattern. the number after D indicates a delay, while a number after a P indicates how many bullets are fired."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy },
         new RngSpot(
             PiratePhase3Gun, "Phase 3", "Gun Pattern", RngShape.Choice, true, false,
             mode => PirateGunOptions(mode, 2),
-            "The gun's volley pattern for one Peashot attack, re-rolled per attack."
+            "The phase 3 gun pattern. the number after D indicates a delay, while a number after a P indicates how many bullets are fired."
         ) { PerEvent = true },
         new RngSpot(
             PiratePhase4Gun, "Phase 4", "Gun Pattern", RngShape.Choice, true, false,
             mode => PirateGunOptions(mode, 3),
-            "The gun's volley pattern for one Peashot attack, re-rolled per attack."
+            "The phase 4 gun pattern. the number after D indicates a delay, while a number after a P indicates how many bullets are fired."
         ) { PerEvent = true },
         new RngSpot(
             PiratePhase5Gun, "Phase 5", "Gun Pattern", RngShape.Choice, true, false,
             mode => PirateGunOptions(mode, 4),
-            "The gun's volley pattern for one Peashot attack, re-rolled per attack."
+            "The phase 5 gun pattern. the number after D indicates a delay, while a number after a P indicates how many bullets are fired."
         ) { PerEvent = true, Available = mode => mode == Level.Mode.Easy },
         new RngSpot(
             PiratePhase6Gun, "Phase 6", "Gun Pattern", RngShape.Choice, true, false,
             mode => PirateGunOptions(mode, 5),
-            "The gun's volley pattern for one Peashot attack, re-rolled per attack."
+            "The phase 6 gun pattern. the number after D indicates a delay, while a number after a P indicates how many bullets are fired."
         ) { PerEvent = true, Available = mode => mode == Level.Mode.Easy },
         new RngSpot(
             PiratePhase7Gun, "Phase 7", "Gun Pattern", RngShape.Choice, true, false,
             mode => PirateGunOptions(mode, 6),
-            "The gun's volley pattern for one Peashot attack, re-rolled per attack."
+            "The phase 7 gun pattern. the number after D indicates a delay, while a number after a P indicates how many bullets are fired."
         ) { PerEvent = true, Available = mode => mode == Level.Mode.Easy },
         new RngSpot(
-            PirateDogfishDelay, "Dogfish", "Fish Delay", RngShape.Float, true,
+            PirateDogfishDelay, "Dogfish", "Dogfish Delay", RngShape.Float, true,
             mode => PirateDogfishRange(mode),
-            "The gap between two dogfish of one attack, re-rolled per fish."
+            "The delay between two dogfish."
         ) { PerEvent = true }
     };
 
