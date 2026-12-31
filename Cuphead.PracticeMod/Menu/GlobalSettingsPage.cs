@@ -47,6 +47,9 @@ internal sealed class GlobalSettingsPage {
         y = AddToggle(y, "IgnoreInputWhenLoseFocus", IgnoreInputWhenLoseFocus, "Ignore Input When Lose Focus");
         y = AddToggle(y, "PauseGameWhileMenuOpen", PauseGameWhileMenuOpen, "Pause Game While Menu Is Open");
         y = AddToggle(y, "SkipTitleScreen", SkipTitleScreen, "Skip Title Screen");
+#if v1_2 || v1_3
+        y = AddToggle(y, "PracticeSaveMugman", PracticeSaveMugman, "Use Mugman on Practice Save");
+#endif
 
         y = AddSection(y, "Gameplay");
         y = AddSentinelEnum(y, "LobberExCrit", GuaranteeLobberExCrit, "Lobber EX Crit",

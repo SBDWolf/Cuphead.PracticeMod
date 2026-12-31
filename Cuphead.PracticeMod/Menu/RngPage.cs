@@ -24,7 +24,6 @@ internal sealed class RngPage {
     private readonly Text stageHeaderLabel;
     private readonly Text profileLabel;
     private RectTransform scrollRectTransform;
-    private readonly Action<bool> setCopyVisible;
     private readonly Action<string, Level.Mode, StageLoadOptions> loadStage;
     private readonly Dictionary<string, StageLoadOptions> stageLoadOptionsByStage =
         new Dictionary<string, StageLoadOptions>(StringComparer.Ordinal);
@@ -65,13 +64,12 @@ internal sealed class RngPage {
 
     public RngPage(RectTransform content, RectTransform tabs, RectTransform stageHeader, Text stageHeaderLabel,
         Text profileLabel,
-        Action<bool> setCopyVisible, Action<string, Level.Mode, StageLoadOptions> loadStage) {
+        Action<string, Level.Mode, StageLoadOptions> loadStage) {
         this.content = content;
         this.tabs = tabs;
         this.stageHeader = stageHeader;
         this.stageHeaderLabel = stageHeaderLabel;
         this.profileLabel = profileLabel;
-        this.setCopyVisible = setCopyVisible;
         this.loadStage = loadStage;
 
         canvasGroup = content.GetComponent<CanvasGroup>();
@@ -294,22 +292,15 @@ internal sealed class RngPage {
         Refresh();
     }
 
-    public void CopyToCustom() {
-        RngProfiles.CopyBuiltInToCustom();
-        Refresh();
-    }
-
     private void UpdateProfileHeader() {
         if (ShowingGlobals || ShowingControls) {
             profileLabel.text = ShowingControls ? "Controls" : "Globals";
-            setCopyVisible(false);
             canvasGroup.interactable = true;
             canvasGroup.alpha = 1f;
             return;
         }
         if (currentPage == PageKind.Equipment) {
             profileLabel.text = "Equipment";
-            setCopyVisible(false);
             canvasGroup.interactable = true;
             canvasGroup.alpha = 1f;
             return;
@@ -317,9 +308,6 @@ internal sealed class RngPage {
 
         RngProfile active = RngProfiles.Active;
         profileLabel.text = active != null ? active.Name : "?";
-
-        bool builtIn = active != null && active.BuiltIn;
-        setCopyVisible(builtIn);
 
         bool readOnly = active != null && active.ReadOnly;
         canvasGroup.interactable = !readOnly;

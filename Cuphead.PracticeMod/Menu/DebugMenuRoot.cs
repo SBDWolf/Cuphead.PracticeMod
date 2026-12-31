@@ -33,7 +33,6 @@ public class DebugMenuRoot : PluginComponent {
     private Text titleLabel;
     private Text profileLabel;
     private GameObject profileControls;
-    private Button copyToCustomButton;
     private bool open;
     private Action pendingStageLoad;
     private bool menuPausedTimeScale;
@@ -239,11 +238,9 @@ public class DebugMenuRoot : PluginComponent {
             float width = Mathf.Clamp(windowRect.sizeDelta.x - searchRight - MenuTheme.HeaderTitleWidth -
                 2f * MenuTheme.Padding, 190f, MenuTheme.SearchWidth);
             search.Layout(width);
-            float copyRight = searchRight + width + MenuTheme.Padding;
-            float copyWidth = Mathf.Clamp(windowRect.sizeDelta.x - copyRight - MenuTheme.Padding, 0f, MenuTheme.CopyProfileWidth);
-            Ui.Rect(copyToCustomButton.gameObject).sizeDelta = new Vector2(copyWidth, MenuTheme.ControlSize);
-            Ui.PlaceRight(copyToCustomButton.gameObject, copyRight);
-            SetCopyVisible(copyToCustomButton.gameObject.activeSelf);
+            float titleRight = searchRight + width + MenuTheme.Padding;
+            titleLabel.rectTransform.offsetMax = new Vector2(-titleRight, MenuTheme.HeaderHeight / 2f);
+            titleLabel.enabled = titleLabel.rectTransform.rect.width >= 160f;
             if (open) {
                 page.Refresh();
             }
@@ -306,15 +303,6 @@ public class DebugMenuRoot : PluginComponent {
         UpdateCanvasScale();
     }
 
-    private void SetCopyVisible(bool visible) {
-        copyToCustomButton.gameObject.SetActive(visible);
-        RectTransform copy = Ui.Rect(copyToCustomButton.gameObject);
-        float right = copy.anchoredPosition.x;
-        if (visible) right -= copy.sizeDelta.x + MenuTheme.Padding;
-        titleLabel.rectTransform.offsetMax = new Vector2(right, MenuTheme.HeaderHeight / 2f);
-        titleLabel.enabled = titleLabel.rectTransform.rect.width >= 160f;
-    }
-
     private void BuildHeader(GameObject window) {
         GameObject header = Ui.Create("Header", window.transform);
         Ui.Band(header, 0f, MenuTheme.HeaderHeight);
@@ -329,7 +317,7 @@ public class DebugMenuRoot : PluginComponent {
         titleRect.offsetMax = new Vector2(0f, MenuTheme.HeaderHeight / 2f);
         titleLabel = Ui.Label(title, "Cuphead PracticeMod - Stages", MenuTheme.FontSizeTitle, MenuTheme.Accent, TextAnchor.MiddleLeft);
 
-        // Keep the same font size across pages, even when Copy to Custom takes a second line's worth of space.
+        // Keep the same font size across pages.
         titleLabel.lineSpacing = MenuTheme.HeaderTitleLineSpacing;
         titleLabel.verticalOverflow = VerticalWrapMode.Truncate;
 
@@ -395,9 +383,7 @@ public class DebugMenuRoot : PluginComponent {
         Ui.RowLabel(more, "Show more\nRNG controls", MenuTheme.HeaderCheckFontSize, MenuTheme.Text,
             MenuTheme.CheckSize + 2f * MenuTheme.Padding, 0f);
 
-        copyToCustomButton = Ui.TextButton(profiles, "CopyToCustom", "Copy to Custom", MenuTheme.CopyProfileWidth, MenuTheme.ControlSize, () => page.CopyToCustom(), MenuTheme.FontSizeSmall).GetComponent<Button>();
         searchRight = moreRight + MenuTheme.MoreRngWidth + MenuTheme.Padding;
-        copyToCustomButton.gameObject.SetActive(false);
 
         GameObject close = Ui.Create("Close", header.transform);
         RectTransform closeRect = Ui.Rect(close);
@@ -935,7 +921,7 @@ public class DebugMenuRoot : PluginComponent {
         scrollRectComponent.viewport = viewport.GetComponent<RectTransform>();
         scrollRectComponent.content = contentRect;
 
-        page = new RngPage(contentRect, tabsRect, stageHeaderRect, stageHeaderLabel, profileLabel, SetCopyVisible, LoadStage);
+        page = new RngPage(contentRect, tabsRect, stageHeaderRect, stageHeaderLabel, profileLabel, LoadStage);
         search = new MenuSearch(window, profileControls.transform.parent, searchRight, tabs, scroll, page, OnSearchJump);
     }
 

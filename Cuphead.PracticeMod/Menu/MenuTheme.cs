@@ -138,7 +138,6 @@ internal static class MenuTheme {
     public static readonly int HeaderCheckFontSize = 18;
     public static readonly float HeaderTitleWidth = 490f;
     public static readonly float HeaderTitleLineSpacing = 0.9f;
-    public static readonly float CopyProfileWidth = 170f;
     public static readonly float HeaderHeight = 60f;
     public static readonly float DifficultyTabsHeight = 58f;
     public static readonly float SidebarWidth = 220f;

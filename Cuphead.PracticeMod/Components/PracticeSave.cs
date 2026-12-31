@@ -11,6 +11,18 @@ internal static class PracticeSave {
     private static PlayerData preview;
     private static PlayerData current;
     private static string previousDialogue;
+#if v1_2 || v1_3
+    private static bool previousPlayer1IsMugman;
+
+    // Match SlotSelectScreen. Switch only between scenes so an existing player
+    // and newly spawned effects always agree on the character.
+    private static void ApplyCharacter() {
+        PlayerManager.player1IsMugman = Config.Settings.PracticeSaveMugman.Value;
+        current.isPlayer1Mugman = PlayerManager.player1IsMugman;
+    }
+
+    private static void OnSceneUnloaded(Scene scene) => ApplyCharacter();
+#endif
 
     internal static bool Active => current != null;
     internal static bool AtSlotSelect => !PlayerData.inGame &&
@@ -39,9 +51,16 @@ internal static class PracticeSave {
         PlayerData data = preview ?? PracticeEquipment.CreateProfile();
         preview = null;
         previousDialogue = Dialoguer.GetGlobalVariablesState();
+#if v1_2 || v1_3
+        previousPlayer1IsMugman = PlayerManager.player1IsMugman;
+#endif
         current = data;
         try {
             PracticeProfile.Populate(data);
+#if v1_2 || v1_3
+            ApplyCharacter();
+            SceneManager.sceneUnloaded += OnSceneUnloaded;
+#endif
         } catch {
             End();
             throw;
@@ -68,6 +87,10 @@ internal static class PracticeSave {
     private static void End() {
         preview = null;
         if (!Active) return;
+#if v1_2 || v1_3
+        SceneManager.sceneUnloaded -= OnSceneUnloaded;
+        PlayerManager.player1IsMugman = previousPlayer1IsMugman;
+#endif
         current = null;
         Dialoguer.SetGlobalVariablesState(previousDialogue);
         previousDialogue = null;

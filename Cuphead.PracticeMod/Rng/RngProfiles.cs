@@ -196,27 +196,6 @@ internal static class RngProfiles {
         Save();
     }
 
-    /// <summary>Deep-copies the active built-in profile into Custom and makes Custom active.</summary>
-    public static void CopyBuiltInToCustom() {
-        RngProfile source = Active;
-        if (source == null || !source.BuiltIn) {
-            return;
-        }
-
-        RngProfile custom = GetOrCreateCustom();
-        custom.Spots.Clear();
-        foreach (KeyValuePair<string, RngSpotConfig> pair in source.Spots) {
-            RngSpotConfig copy = custom.GetOrCreateSpot(pair.Key);
-            copy.LockPosition = pair.Value.LockPosition;
-            copy.Pool.AddRange(pair.Value.Pool);
-            copy.Sequence.AddRange(pair.Value.Sequence);
-            copy.FloatSequence.AddRange(pair.Value.FloatSequence);
-            copy.LoopSequence = pair.Value.LoopSequence;
-        }
-
-        SetActive(CustomName);
-    }
-
     public static RngSpotConfig GetSpotConfig(RngSpot spot, Level.Mode mode) {
         RngProfile profile = Active;
         if (profile == null || spot == null) {

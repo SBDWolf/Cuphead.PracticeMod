@@ -29,6 +29,9 @@ public class Settings : PluginComponent {
     public static ConfigEntry<bool> IgnoreInputWhenLoseFocus;
     public static ConfigEntry<bool> PauseGameWhileMenuOpen;
     public static ConfigEntry<bool> SkipTitleScreen;
+#if v1_2 || v1_3
+    public static ConfigEntry<bool> PracticeSaveMugman;
+#endif
     public static ConfigEntry<LobberCritSettings> GuaranteeLobberExCrit;
     public static ConfigEntry<KeyboardShortcut> Invincibility;
     public static ConfigEntry<KeyboardShortcut> NoDamageOrKnockback;
@@ -123,6 +126,9 @@ public class Settings : PluginComponent {
         IgnoreInputWhenLoseFocus = config.Bind("Misc", "Ignore Input When Lose Focus", false, --order, browsable: false);
         PauseGameWhileMenuOpen = config.Bind("General", "Pause Game While Menu Is Open", true, --order, browsable: false);
         SkipTitleScreen = config.Bind("Misc", "Skip Title Screen", true, --order, browsable: false);
+#if v1_2 || v1_3
+        PracticeSaveMugman = config.Bind("Misc", "Use Mugman on Practice Save", false, --order, browsable: false);
+#endif
         QuickRestart = config.Bind("Misc", "Quick Restart", new KeyboardShortcut(KeyCode.R), --order, browsable: false);
         LevelSelector = config.Bind("Misc", "Level Selector", new KeyboardShortcut(KeyCode.BackQuote), --order, browsable: false);
         Gain5ExCards = config.Bind("Misc", "Gain 5 Ex Cards", new KeyboardShortcut(KeyCode.Alpha1), --order, browsable: false);
