@@ -21,7 +21,7 @@ internal sealed class LevelRecorder : PluginComponent {
     private AudioRing audio;
     private int fps, rate, lastIndex, dropped, sequence;
     private bool inLevel, scoreboard, won, loss, quitting;
-    private string queuedSave;
+    private string queuedSave, levelScene;
 #if v1_3
     private string nextPiece;
 #endif
@@ -123,10 +123,14 @@ internal sealed class LevelRecorder : PluginComponent {
         bool helper = scene.name == "scene_load_helper";
         string destination = helper ? SceneLoader.SceneName : scene.name;
         bool score = inLevel && won && !scoreboard && destination == "scene_win";
-        bool continuation = false;
+        // Keep the outgoing scene until the real destination has loaded.
+        // A load helper can run between either pair of King Dice scenes.
+        bool continuation = inLevel && !scoreboard && !loss &&
+            ReplayScenes.ContinuesKingDice(levelScene, destination, won,
+                SceneLoader.properties.transitionStart == SceneLoader.Transition.Fade);
 #if v1_3
         bool gauntlet = SceneLoader.CurrentContext is GauntletContext context && !context.complete;
-        continuation = inLevel && won && gauntlet && nextPiece != null && destination == nextPiece;
+        continuation |= inLevel && won && gauntlet && nextPiece != null && destination == nextPiece;
 #endif
         if (!score && !continuation) Finish();
         if (audio != null) AttachAudio();
@@ -144,6 +148,7 @@ internal sealed class LevelRecorder : PluginComponent {
         nextPiece = gauntlet && piece >= 0 && piece + 1 < Level.kingOfGamesLevels.Length
             ? LevelProperties.GetLevelScene(Level.kingOfGamesLevels[piece + 1]) : null;
 #endif
+        levelScene = scene.name;
         won = loss = false;
         if (continuation) return;
         inLevel = true;
@@ -305,6 +310,7 @@ internal sealed class LevelRecorder : PluginComponent {
         audio = null;
         texture = null;
         queuedSave = null;
+        levelScene = null;
         inLevel = scoreboard = won = loss = false;
     }
 }

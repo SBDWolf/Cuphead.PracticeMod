@@ -115,7 +115,7 @@ Recording is optional and off by default. It runs inside `Cuphead.PracticeMod.dl
 * Install the included `BepInEx/recording` folder for fast Direct3D 11 capture, including when using the PluginsOnly ZIP. Update the capture DLL and mod together. The old recorder executable is no longer used.
 
 1. In **F7 → Globals → Recording**, enable **Level Replay Buffer** before entering a stage. Check for **FFmpeg detected**. If FFmpeg was missing, install it and toggle the setting back on.
-2. Play the level. Recording begins with the next battle or run 'n gun. Normal wins include the scoreboard. The Gauntlet records all five consecutive pieces together. Retries, loops and stage switches start a fresh attempt. Loading an in-level savestate keeps the recording going.
+2. Play the level. Recording begins with the next battle or run 'n gun. Normal wins include the scoreboard. King Dice records the board, minibosses, intervening loads and final fight together. The Gauntlet records all five consecutive pieces together. Retries, loops and stage switches start a fresh attempt. Loading an in-level savestate keeps the recording going.
 3. Press **Ctrl+K** to save. On the victory screen or scoreboard the save waits for the transition out, so the entire finish is included. On the death screen it ends and saves the attempt immediately. During a fresh attempt it saves the preceding one. Rebind **Save Last Level Recording** in **F7 → Controls**.
 4. Find the MP4 in `Recordings` beside the game, named for the local time of the request, such as `2026-03-04 15-32-04.mp4`. Wait for the save confirmation before closing the game.
 

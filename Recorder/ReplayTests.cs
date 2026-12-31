@@ -16,6 +16,22 @@ internal static class ReplayTests {
         if (!ok) throw new Exception(error);
     }
 
+    private static void TestKingDice() {
+        const string board = "scene_level_dice_palace_main";
+        foreach (string name in new[] { "booze", "chips", "cigar", "domino", "rabbit",
+                                       "flying_horse", "roulette", "eight_ball", "flying_memory" }) {
+            string mini = "scene_level_dice_palace_" + name;
+            Require(ReplayScenes.ContinuesKingDice(board, mini, false, true), "Board to " + name);
+            Require(ReplayScenes.ContinuesKingDice(mini, board, true, true), "Return from " + name);
+            Require(!ReplayScenes.ContinuesKingDice(mini, board, false, true), "Retry joined");
+            Require(!ReplayScenes.ContinuesKingDice(board, mini, false, false), "F7 joined");
+            Require(!ReplayScenes.ContinuesKingDice(mini, mini, true, true), "Miniboss loop joined");
+        }
+        Require(!ReplayScenes.ContinuesKingDice(board, board, false, true), "Board retry joined");
+        Require(!ReplayScenes.ContinuesKingDice(board, "scene_win", true, true), "Scoreboard treated as level");
+        Require(!ReplayScenes.ContinuesKingDice("scene_level_veggies", board, true, true), "Unrelated win joined");
+    }
+
     private static void TestMemory() {
         var bytes = new byte[2 * 1024 * 1024];
         new Random(42).NextBytes(bytes);
@@ -104,6 +120,7 @@ internal static class ReplayTests {
     }
 
     public static void Main(string[] args) {
+        TestKingDice();
         TestMemory();
         TestAudio(48000, 60);
         TestAudio(44100, 30);
