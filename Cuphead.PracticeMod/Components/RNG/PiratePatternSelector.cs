@@ -132,8 +132,6 @@ public class PiratePatternSelector : PluginComponent {
             case 1: return RngSpots.PiratePhase2Gun;
             case 2: return RngSpots.PiratePhase3Gun;
             case 3: return RngSpots.PiratePhase4Gun;
-            case 4: return RngSpots.PiratePhase5Gun;
-            case 5: return RngSpots.PiratePhase6Gun;
             case 6: return RngSpots.PiratePhase7Gun;
             default: return null;
         }

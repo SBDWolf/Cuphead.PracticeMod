@@ -589,8 +589,6 @@ internal static class RngSpots {
     public const string PiratePhase2Gun = "Pirate/Phase2/Gun";
     public const string PiratePhase3Gun = "Pirate/Phase3/Gun";
     public const string PiratePhase4Gun = "Pirate/Phase4/Gun";
-    public const string PiratePhase5Gun = "Pirate/Phase5/Gun";
-    public const string PiratePhase6Gun = "Pirate/Phase6/Gun";
     public const string PiratePhase7Gun = "Pirate/Phase7/Gun";
     public const string PirateDogfishDelay = "Pirate/Dogfish/Delay";
 
@@ -1736,16 +1734,6 @@ internal static class RngSpots {
             PiratePhase4Gun, "Phase 4", "Gun Pattern", RngShape.Choice, true, false,
             mode => PirateGunOptions(mode, 3),
             "The phase 4 gun pattern. the number after D indicates a delay, while a number after a P indicates how many bullets are fired."
-        ) { PerEvent = true },
-        new RngSpot(
-            PiratePhase5Gun, "Phase 5", "Gun Pattern", RngShape.Choice, true, false,
-            mode => PirateGunOptions(mode, 4),
-            "The phase 5 gun pattern. the number after D indicates a delay, while a number after a P indicates how many bullets are fired."
-        ) { PerEvent = true, Available = mode => mode == Level.Mode.Easy },
-        new RngSpot(
-            PiratePhase6Gun, "Phase 6", "Gun Pattern", RngShape.Choice, true, false,
-            mode => PirateGunOptions(mode, 5),
-            "The phase 6 gun pattern. the number after D indicates a delay, while a number after a P indicates how many bullets are fired."
         ) { PerEvent = true, Available = mode => mode == Level.Mode.Easy },
         new RngSpot(
             PiratePhase7Gun, "Phase 7", "Gun Pattern", RngShape.Choice, true, false,

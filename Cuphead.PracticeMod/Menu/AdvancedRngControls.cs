@@ -212,8 +212,6 @@ internal static class AdvancedRngControls {
         Card(false, PiratePhase2Gun);                       // Phase 2 - Gun Pattern
         Card(false, PiratePhase3Gun);                       // Phase 3 - Gun Pattern
         Card(false, PiratePhase4Gun);                       // Phase 4 - Gun Pattern
-        Card(false, PiratePhase5Gun);                       // Phase 5 - Gun Pattern
-        Card(false, PiratePhase6Gun);                       // Phase 6 - Gun Pattern
         Card(false, PiratePhase7Gun);                       // Phase 7 - Gun Pattern
         Card(false,  PirateDogfishDelay);                    // Dogfish - Fish Delay
 
