@@ -31,9 +31,8 @@ public class DebugInfo : PluginComponent {
     // Value types keep the two independent measurements in DebugInfo's savestate statics.
     private static QuadBlast firstBlast;
     private static QuadBlast secondBlast;
-    // Raw timeline damage counts the full hit that kills a phase's local health pool, so
-    // overkill inflates damage against the later pools. This display-only correction is
-    // kept in DebugInfo statics so savestates restore it with the timeline.
+    // Signed difference between timeline damage and phase HP spent (negative for
+    // excess refunds). Keep the existing field names for saved snapshots.
     private static Level.Timeline poolDamageTimeline;
     private static float poolDamageOverkill;
     public static float levelRealTime;
@@ -68,7 +67,7 @@ public class DebugInfo : PluginComponent {
         });
     }
 
-    internal static void AddTimelinePoolOverkill(Level.Timeline timeline, float amount) {
+    internal static void AddTimelinePoolCorrection(Level.Timeline timeline, float amount) {
         if (!ReferenceEquals(poolDamageTimeline, timeline)) {
             poolDamageTimeline = timeline;
             poolDamageOverkill = 0f;

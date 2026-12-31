@@ -413,8 +413,8 @@ public class Misc : PluginComponent {
         }
     }
 
-    // Track when a hit overkills a phase with its own local health field but the level
-    // reports the full raw hit to a multi-pool timeline. The correction is display-only;
+    // Compare the damage reported to the timeline with the HP spent in a local
+    // phase pool. The correction is display-only;
     // Level.Timeline.damage itself is left untouched so the game-over timeline stays exact.
     [HarmonyPatch(typeof(DamageReceiver), nameof(DamageReceiver.TakeDamage))]
     [HarmonyPrefix]
@@ -437,6 +437,11 @@ public class Misc : PluginComponent {
 
         foreach (Delegate callback in handlers.GetInvocationList()) {
             if (!(callback.Target is UnityEngine.Component actor) || actor == null || actor is HitFlash) {
+                continue;
+            }
+            // Only the active candy miniboss contributes a local pool. The Baroness's
+            // shotgun retreat counter is separate from the final shared boss HP.
+            if (level is BaronessLevel && !ReferenceEquals(actor, BaronessLevelCastle.CURRENT_MINI_BOSS)) {
                 continue;
             }
             float? hp = HitboxHealth.RawLocalHealth(actor);
@@ -508,8 +513,12 @@ public class Misc : PluginComponent {
             }
         }
 
-        if (localHealthDecreased && reportedDelta > largestLoss) {
-            DebugInfo.AddTimelinePoolOverkill(timeline, reportedDelta - largestLoss);
+        // Some candy minibosses die strictly below zero. After an exact-zero hit
+        // the next shot can report only a negative overkill refund. Reconcile
+        // both directions here, but never count unrelated enemies as boss HP.
+        float correction = reportedDelta - largestLoss;
+        if (localHealthDecreased && (correction > 0f || (level is BaronessLevel && correction < 0f))) {
+            DebugInfo.AddTimelinePoolCorrection(timeline, correction);
         }
 
         DamagePoolSnapshots.Clear();
