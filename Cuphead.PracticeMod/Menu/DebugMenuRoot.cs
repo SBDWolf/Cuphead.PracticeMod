@@ -81,6 +81,7 @@ public class DebugMenuRoot : PluginComponent {
     }
 
     private void Open() {
+        FastForwardController.Suspend();
         ApplyMenuTimeScale();
         RngProfiles.Initialize();
         EquipmentIcons.EnsureLoaded(() => {

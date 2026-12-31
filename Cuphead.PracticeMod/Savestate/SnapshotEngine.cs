@@ -35,7 +35,7 @@ internal static class SnapshotEngine {
         FieldDumper.CaptureStatics(walker);
 
         snapshot.UnityRandomState = UnityEngine.Random.state;
-        snapshot.TimeScale = Time.timeScale;
+        snapshot.TimeScale = Components.FastForwardController.BaseSpeed;
         snapshot.AudioPaused = AudioListener.pause;
 
         Plugin.Log.LogInfo($"Savestate: captured slot {slot + 1}: {snapshot.GameObjects.Count} GameObjects, {snapshot.PlainNodes.Count} graph nodes, {snapshot.Statics.Count} static fields");
@@ -110,6 +110,7 @@ internal static class SnapshotEngine {
                 FieldDumper.RestoreStatics(snapshot);
                 snapshot.RngSession.Restore();
                 UnityEngine.Random.state = snapshot.UnityRandomState;
+                Components.FastForwardController.Suspend();
                 Time.timeScale = snapshot.TimeScale;
                 AudioListener.pause = snapshot.AudioPaused;
             });

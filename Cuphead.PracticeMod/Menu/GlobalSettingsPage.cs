@@ -63,6 +63,7 @@ internal sealed class GlobalSettingsPage {
 
         y = AddSection(y, "Fast Forward");
         y = AddToggle(y, "FastForwardToggle", FastForwardToggle, "Toggle Fast Forward?");
+        y = AddToggle(y, "FastForwardFixedStep", FastForwardFixedStep, FastForwardFixedStepLabel);
         y = AddSlider(y, "FastForwardSpeed", FastForwardSpeed, "Fast Forward Speed", 0f, 100f, 0.1f);
 
         y = AddSection(y, "Info HUD");

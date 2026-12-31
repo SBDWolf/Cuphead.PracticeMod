@@ -47,6 +47,8 @@ public class Settings : PluginComponent {
     public static ConfigEntry<KeyboardShortcut> SwapBetweenFrameLimit;
     public static ConfigEntry<KeyboardShortcut> FastForward;
     public static ConfigEntry<bool> FastForwardToggle;
+    public const string FastForwardFixedStepLabel = "Use More Accurate (But Slower) Fast-Forward";
+    public static ConfigEntry<bool> FastForwardFixedStep;
     public static ConfigEntry<float> FastForwardSpeed;
     public static ConfigEntry<KeyboardShortcut> ClearCharmsSupers;
     public static ConfigEntry<KeyboardShortcut> QuickRestart;
@@ -144,6 +146,7 @@ public class Settings : PluginComponent {
         SwapBetweenFrameLimit = config.Bind("Misc", "Swap Between Frame Limit", new KeyboardShortcut(KeyCode.F5), --order, browsable: false);
         FastForward = config.Bind("Misc", "Fast Forward", new KeyboardShortcut(KeyCode.F6), --order, browsable: false);
         FastForwardToggle = config.Bind("Misc", "Toggle Fast Forward?", false, --order, browsable: false);
+        FastForwardFixedStep = config.Bind("Misc", FastForwardFixedStepLabel, false, --order, browsable: false);
         FastForwardSpeed = config.Bind("Misc", "Fast Forward Speed (0-100, decimals allowed)", 5.0f, --order, browsable: false);
         GuaranteeLobberExCrit = config.Bind("Misc", "Lobber EX Crit", LobberCritSettings.Random, --order, browsable: false);
 

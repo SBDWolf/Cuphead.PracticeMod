@@ -45,23 +45,11 @@ public class Misc : PluginComponent {
         SceneLoader.OnFadeInEndEvent += OnSceneFadeInEnd;
         keyUpdateHandler = () => {
             if (Settings.SwapBetweenFrameLimit.IsDownEx()) {
+                FastForwardController.Suspend();
                 SwapBetweenFrameLimit();
             }
 
-            if (Settings.FastForward.IsDownEx()) {
-                if (Settings.FastForwardToggle.Value && Time.timeScale != 1.0f) {
-                    NormalSpeed();
-                }
-                else {
-                    FastForward();
-                }
-            }
-
-            if (Settings.FastForward.IsUpEx()) {
-                if (!Settings.FastForwardToggle.Value) {
-                    NormalSpeed();
-                }
-            }
+            FastForwardController.Tick();
 
             if (Settings.ClearCharmsSupers.IsDownEx()) {
                 ClearCharmsSupers();
@@ -117,6 +105,7 @@ public class Misc : PluginComponent {
     }
 
     private void OnDestroy() {
+        FastForwardController.Cancel();
         SceneLoader.OnFadeInStartEvent -= OnSceneFadeInStart;
         SceneLoader.OnFadeInEndEvent -= OnSceneFadeInEnd;
         if (keyUpdateHandler != null) {
@@ -551,14 +540,6 @@ public class Misc : PluginComponent {
             Application.targetFrameRate = 60;
             Toast.Show("Unlimited FPS");
         }
-    }
-
-    private static void FastForward() {
-        Time.timeScale = Settings.FastForwardSpeed.Value;
-    }
-
-    private static void NormalSpeed() {
-        Time.timeScale = 1f;
     }
 
     private static void ClearCharmsSupers() {
