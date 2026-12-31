@@ -51,7 +51,7 @@ internal sealed class RngPage {
         }
     }
 
-    /// <summary>The build-time width of the spot rows (window minus sidebar), kept current
+    /// <summary>The build-time width of the spot rows (window minus sidebar and scrollbar), kept current
     /// by the menu root when the window resizes; fixed-width controls derive from it so
     /// they fit any aspect ratio.</summary>
     public float ContentWidth {
@@ -106,33 +106,6 @@ internal sealed class RngPage {
 
     internal Level.Mode PreferredMode => selectedDifficulty;
 
-    internal string DescribeLoad(SearchEntry entry) {
-        string mode = SearchIndex.Labels[Array.IndexOf(SearchIndex.Modes, entry.Mode)];
-        string text = "Load " + entry.Title + " (" + mode + ")";
-        StageLoadOptions options = GetStageLoadOptions(entry.Page);
-        if (entry.Stage.DicePalace) {
-            DicePalaceLoadOptions dice = options.DicePalace;
-            text += "\nHP " + dice.Health + "   Super " + dice.SuperMeter;
-            if (entry.Page == RngSpots.DiceMainPage)
-                text += "   Spot " + DicePalaceLoadOptions.StartingSpaceLabels[dice.StartingSpace];
-        } else if (entry.Stage.OptionsKind == StageOptionsKind.Scoreboard) {
-            WinScreenLoadOptions score = options.Scoreboard;
-            text += "\n" + (score.Variant == WinScreenVariant.Boss ? "Boss" : "Run & Gun") +
-                "   Time " + score.Time + "   HP " + score.Health + "\nParries " + score.Parries +
-                "   Super " + score.SuperMeter + "   Coin " + score.GoldCoin + (score.NewBest ? "   New Best" : "");
-        } else if (entry.Stage.OptionsKind == StageOptionsKind.DiceGate) {
-            text += "\n" + (options.DiceGate.Location == DiceGateLocation.Isle1 ? "Isle 1" : "Isle 2") +
-                "   " + options.DiceGate.Passage;
-        } else if (entry.Stage.OptionsKind == StageOptionsKind.House) {
-            text += "\nCutscene " + (options.House.Cutscene == HouseCutscene.With ? "With" : "Without");
-        }
-        return text;
-    }
-
-    internal void LoadResult(SearchEntry entry) {
-        if (entry.IsStage) loadStage(entry.Page, entry.Mode, GetStageLoadOptions(entry.Page));
-    }
-
     private GameObject searchHighlight;
 
     internal void Jump(SearchEntry entry, int form) {
@@ -163,7 +136,7 @@ internal sealed class RngPage {
                     expanded.Add(key);
                     target = "Card_" + key;
                 }
-            } else header = !entry.IsStage;
+            } else header = true;
         }
 
         ScrollRect scroll = content.GetComponentInParent<ScrollRect>();

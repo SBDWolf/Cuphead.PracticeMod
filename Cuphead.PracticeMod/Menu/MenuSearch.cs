@@ -13,6 +13,7 @@ internal sealed class MenuSearch {
     private readonly Action navigated;
     private readonly GameObject field, clear, overlay, tabs, scroll;
     private readonly Text input, count;
+    private readonly Scrollbar scrollbar;
     private readonly UiCaret caret;
     private readonly Image[] filters = new Image[4];
     private readonly List<Row> pool = new();
@@ -57,6 +58,11 @@ internal sealed class MenuSearch {
             GameObject button = Button(bar, label, () => { filter = id; Find(false); }, ref offset, MenuTheme.SearchModeWidth);
             filters[i] = button.GetComponent<Image>();
         }
+        scrollbar = Ui.PageScrollbar(overlay.transform, MenuTheme.DifficultyTabsHeight);
+        scrollbar.onValueChanged.AddListener(value => {
+            int range = results.Count - visible;
+            if (range > 0) ScrollTo(Mathf.RoundToInt((1f - value) * range));
+        });
         overlay.SetActive(false);
     }
 
@@ -132,12 +138,25 @@ internal sealed class MenuSearch {
     private void Draw() {
         selected = Mathf.Clamp(selected, 0, Mathf.Max(0, results.Count - 1));
         first = Mathf.Clamp(first, 0, Mathf.Max(0, results.Count - visible));
+        scrollbar.gameObject.SetActive(results.Count > visible);
+        if (results.Count > visible) {
+            scrollbar.size = (float)visible / results.Count;
+            scrollbar.value = 1f - (float)first / (results.Count - visible);
+        }
         UiTooltip.Hide();
         count.text = results.Count == 0 ? "No matches" : (selected + 1) + " / " + results.Count + "    Up / Down to select    Enter to open    Esc to clear";
         for (int i = 0; i < filters.Length; i++)
             filters[i].color = filter == i ? MenuTheme.SearchSelected : MenuTheme.ButtonBg;
         for (int i = 0; i < pool.Count; i++)
             pool[i].Bind(i < visible && first + i < results.Count ? results[first + i] : null, first + i == selected);
+    }
+
+    private void ScrollTo(int row) {
+        int next = Mathf.Clamp(row, 0, Mathf.Max(0, results.Count - visible));
+        // Updating the thumb in Draw also fires onValueChanged on older Unity builds.
+        if (next == first) return;
+        first = next;
+        Select(Mathf.Clamp(selected, first, first + visible - 1));
     }
 
     private void Select(int position) {
@@ -206,8 +225,7 @@ internal sealed class MenuSearch {
             if (Input.GetKeyDown(KeyCode.PageDown)) Select(selected + visible);
             if (Input.GetKeyDown(KeyCode.PageUp)) Select(selected - visible);
             if (Input.mouseScrollDelta.y != 0 && RectTransformUtility.RectangleContainsScreenPoint(Ui.Rect(overlay), Input.mousePosition, null)) {
-                first = Mathf.Clamp(first - Mathf.RoundToInt(Input.mouseScrollDelta.y * 3), 0, Mathf.Max(0, results.Count - visible));
-                Select(Mathf.Clamp(selected, first, first + visible - 1));
+                ScrollTo(first - Mathf.RoundToInt(Input.mouseScrollDelta.y * 3));
             }
         }
         string before = buffer.Text;
@@ -222,21 +240,18 @@ internal sealed class MenuSearch {
 
     // Only the visible rows have Unity objects, even for single-letter queries.
     private sealed class Row {
-        private readonly GameObject root, load;
+        private readonly GameObject root;
         private readonly GameObject[] modes = new GameObject[3];
         private readonly Text title, context;
         private SearchResult result;
-        private readonly UiTooltip loadHint, matchHint;
-        private readonly RngPage page;
+        private readonly UiTooltip matchHint;
 
         public Row(MenuSearch owner, int slot) {
-            page = owner.page;
             root = Ui.Row(owner.overlay.transform, "Result", MenuTheme.RowBg,
                 MenuTheme.DifficultyTabsHeight + slot * MenuTheme.SearchRowHeight, MenuTheme.SearchRowHeight - 2f);
+            Ui.Rect(root).offsetMax -= Vector2.right * MenuTheme.PageScrollbarWidth;
             Ui.MakeButton(root, () => owner.Open(result, result.Entry), MenuTheme.RowBg);
             float offset = MenuTheme.Padding;
-            load = Button(root, "Load Stage", () => owner.page.LoadResult(result.Entry), ref offset, MenuTheme.SearchLoadWidth);
-            loadHint = load.AddComponent<UiTooltip>();
             matchHint = root.AddComponent<UiTooltip>();
             for (int i = 2; i >= 0; i--) {
                 Level.Mode mode = SearchIndex.Modes[i];
@@ -264,9 +279,7 @@ internal sealed class MenuSearch {
             title.text = row.Form >= 0 ? "      " + row.Detail : e.Title;
             title.color = AdvancedRngControls.IsAdvanced(e.Spot) ? MenuTheme.AdvancedRngTitle : MenuTheme.Text;
             context.text = e.Context + (row.Form >= 0 ? " / " + e.Title : string.IsNullOrEmpty(row.Detail) ? "" : "   -   " + row.Detail);
-            load.SetActive(e.IsStage);
-            if (e.IsStage) loadHint.HintText = page.DescribeLoad(e);
-            matchHint.enabled = !e.IsStage && context.text.Length > 70;
+            matchHint.enabled = context.text.Length > 70;
             if (matchHint.enabled) {
                 matchHint.HintText = context.text;
                 context.text = context.text.Substring(0, 67) + "...";

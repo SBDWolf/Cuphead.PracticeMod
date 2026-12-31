@@ -36,6 +36,26 @@ internal static class Ui {
         rt.sizeDelta = new Vector2(0f, height);
     }
 
+    public static Scrollbar PageScrollbar(Transform parent, float top = 0f) {
+        GameObject track = Create("PageScrollbar", parent);
+        RectTransform rect = Rect(track);
+        rect.anchorMin = new Vector2(1f, 0f);
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = new Vector2(-MenuTheme.PageScrollbarWidth, 0f);
+        rect.offsetMax = new Vector2(0f, -top);
+        Panel(track, MenuTheme.PageScrollbarTrack).raycastTarget = true;
+
+        GameObject thumb = Create("Thumb", track.transform);
+        Stretch(thumb);
+        Rect(thumb).sizeDelta = new Vector2(-2f * MenuTheme.PageScrollbarInset, 0f);
+        Scrollbar bar = track.AddComponent<Scrollbar>();
+        bar.navigation = new Navigation { mode = Navigation.Mode.None };
+        bar.targetGraphic = Panel(thumb, MenuTheme.PageScrollbarThumb);
+        bar.direction = Scrollbar.Direction.BottomToTop;
+        bar.handleRect = Rect(thumb);
+        return bar;
+    }
+
     public static Image Panel(GameObject go, Color color) {
         Image image = go.AddComponent<Image>();
         image.color = color;

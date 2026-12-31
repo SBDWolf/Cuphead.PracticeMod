@@ -124,7 +124,6 @@ internal static class MenuTheme {
     public static readonly float SearchWidth = 300f;
     public static readonly float SearchRowHeight = 62f;
     public static readonly float SearchModeWidth = 86f;
-    public static readonly float SearchLoadWidth = 114f;
     public static readonly float SearchHighlightSeconds = 2.5f;
     public static readonly Color SearchHighlight = Accent;
     public static readonly Color TextSelection = GlobalsButtonSelectedBg;
@@ -141,6 +140,10 @@ internal static class MenuTheme {
     public static readonly float HeaderHeight = 60f;
     public static readonly float DifficultyTabsHeight = 58f;
     public static readonly float SidebarWidth = 220f;
+    public static readonly float PageScrollbarWidth = 14f;
+    public static readonly float PageScrollbarInset = 2f;
+    public static readonly Color PageScrollbarTrack = WindowBg;
+    public static readonly Color PageScrollbarThumb = ButtonBg;
     public static readonly float SidebarStageHeight = 38f;
     public static readonly float SidebarStageStep = 40f;
     public static readonly float RowHeight = 46f;

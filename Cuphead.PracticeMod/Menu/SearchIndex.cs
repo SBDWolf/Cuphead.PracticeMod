@@ -17,7 +17,6 @@ internal sealed class SearchEntry {
     public RngSpot Spot;
     public RngOption[] Options;
     public int Form = -1;
-    public bool IsStage => Stage != null && Target == null;
     public string Destination => Page + "|" + Target + "|" + Title;
     public string StageKey => RngSpots.StageOfPage(Page);
 
@@ -113,13 +112,12 @@ internal sealed class SearchIndex {
         foreach (T item in items) Utility("Equipment", slot, name(item), group + "_" + item);
     }
 
-    private void AddStage(StageDefinition stage, string group, Level.Mode mode) {
+    private void AddStage(StageDefinition stage, Level.Mode mode) {
         string aliases = stage.Label.Replace(" ", "") + (stage.DicePalace ? " king dice" : "");
         if (stage.Id == "Dragon") aliases += " dragon";
         if (stage.Id == "FlyingMermaid") aliases += " mermaid";
         if (stage.Id == "Frogs") aliases += " frogs";
         if (stage.Id == "Pirate") aliases += " pirate";
-        Add(new SearchEntry { Stage = stage, Page = stage.Id, Mode = mode, Title = stage.Label, Context = group + " / Load Stage" }, aliases);
         void Header(string target, string label, string extra, params string[] values) {
             Add(new SearchEntry { Stage = stage, Page = stage.Id, Mode = mode, Title = label,
                 Context = stage.Label + " / Load options", Target = target }, aliases + " " + extra, values);
@@ -197,7 +195,7 @@ internal sealed class SearchIndex {
                 foreach (StageGroup group in StageCatalog.Groups)
                     foreach (StageDefinition stage in group.Stages)
                         foreach (Level.Mode mode in Modes)
-                            if (!stage.FixedMode.HasValue || stage.FixedMode == mode) AddStage(stage, group.Label, mode);
+                            if (!stage.FixedMode.HasValue || stage.FixedMode == mode) AddStage(stage, mode);
                 staticCount = entries.Count;
             } finally { Random.state = state; }
         }

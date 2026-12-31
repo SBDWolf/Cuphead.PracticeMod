@@ -333,6 +333,8 @@ For every boss/setting:
 
 ## Build and validation
 
+Honor automatic deployment in `Deployment.local.props` during normal builds. When enabled, verify that the final build's DLL matches the one in `BepInEx/scripts` because copy failures can be warnings.
+
 Build in this order, with `1.3+` last because it is the user's current test build:
 
 ```powershell

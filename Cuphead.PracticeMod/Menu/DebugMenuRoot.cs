@@ -234,7 +234,7 @@ public class DebugMenuRoot : PluginComponent {
         // sliders and other fixed-width controls are computed from the row width at build
         // time, so the page has to rebuild for the new content width
         if (page != null) {
-            page.ContentWidth = windowRect.sizeDelta.x - MenuTheme.SidebarWidth;
+            page.ContentWidth = windowRect.sizeDelta.x - MenuTheme.SidebarWidth - MenuTheme.PageScrollbarWidth;
             float width = Mathf.Clamp(windowRect.sizeDelta.x - searchRight - MenuTheme.HeaderTitleWidth -
                 2f * MenuTheme.Padding, 190f, MenuTheme.SearchWidth);
             search.Layout(width);
@@ -906,6 +906,8 @@ public class DebugMenuRoot : PluginComponent {
 
         GameObject viewport = Ui.Create("Viewport", scroll.transform);
         Ui.Stretch(viewport);
+        // Keep the row width stable when expanding a card makes the scrollbar appear.
+        Ui.Rect(viewport).offsetMax = new Vector2(-MenuTheme.PageScrollbarWidth, 0f);
         Image viewportImage = viewport.AddComponent<Image>();
         viewportImage.color = MenuTheme.WindowBg;
         viewportImage.raycastTarget = true;
@@ -920,6 +922,8 @@ public class DebugMenuRoot : PluginComponent {
 
         scrollRectComponent.viewport = viewport.GetComponent<RectTransform>();
         scrollRectComponent.content = contentRect;
+        scrollRectComponent.verticalScrollbar = Ui.PageScrollbar(scroll.transform);
+        scrollRectComponent.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
 
         page = new RngPage(contentRect, tabsRect, stageHeaderRect, stageHeaderLabel, profileLabel, LoadStage);
         search = new MenuSearch(window, profileControls.transform.parent, searchRight, tabs, scroll, page, OnSearchJump);
