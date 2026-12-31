@@ -5458,10 +5458,44 @@ internal static class RngSpots {
             if (state == null) {
                 return new RngOption[0];
             }
-            return NamedOptions(state.peashot.patterns);
+            return PirateGunPatternOptions(state.peashot.patterns);
         } catch (Exception) {
         }
         return new RngOption[0];
+    }
+
+    private static RngOption[] PirateGunPatternOptions(string[] patterns) {
+        RngOption[] options = new RngOption[patterns.Length];
+        for (int i = 0; i < patterns.Length; i++) {
+            options[i] = new RngOption(PirateGunPatternLabel(patterns[i]), i);
+        }
+        return options;
+    }
+
+    // A few vanilla gun strings have a typo ('.' between steps, or a missing ':') that makes
+    // KeyValue.ListFromString drop the affected steps. Show the steps the game actually keeps.
+    private static string PirateGunPatternLabel(string pattern) {
+        if (!PirateGunPatternHasDroppedStep(pattern)) {
+            return pattern;
+        }
+        KeyValue[] steps = KeyValue.ListFromString(pattern, new[] { 'P', 'D' });
+        string[] labels = new string[steps.Length];
+        for (int i = 0; i < steps.Length; i++) {
+            labels[i] = steps[i].key + ":" + steps[i].value.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+        return string.Join(", ", labels);
+    }
+
+    private static bool PirateGunPatternHasDroppedStep(string pattern) {
+        foreach (string chunk in pattern.Split(',')) {
+            string[] parts = chunk.Split(':');
+            float value;
+            if (parts.Length != 2 || parts[0].Replace(" ", string.Empty).Length == 0 ||
+                !float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out value)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static RngFloatRange PirateDogfishRange(Level.Mode mode) {
