@@ -83,31 +83,34 @@ internal sealed class ReplayAvi {
     internal void Push(int index, byte[] pixels, byte[] audio, int w, int h, bool bgr) {
         long end = index + 1L;
         if (end < next || end - next > fps * 3600L) throw new IOException("Invalid replay timestamp");
+        long audioEnd = AudioEnd(end, fps, pixels == null);
+        long offset = (audio?.Length ?? 0) - (audioEnd * rate / fps - nextAudio * rate / fps) * 4;
         for (; next < end; next++) {
             if (next == index && pixels != null) {
                 CopyPicture(pixels, w, h, bgr);
                 HasVideo = true;
             }
             output.Write(0x62643030); // 00db
-            // AVI dropped frames advance time without copying megabytes of
-            // identical pixels through the pipe during scene loads. Send a
-            // real final picture so the last timestamp survives demuxing.
-            bool picture = next == index || next == 0;
+            // Empty AVI chunks advance time without repeating pixels. End a
+            // trailing hold with real pictures for the H.264 reorder window.
+            bool picture = next == index || next == 0 || (pixels == null && index - next < 4);
             output.Write(picture ? frame.Length : 0);
             if (picture) output.Write(frame);
+            if (rate != 0 && nextAudio < audioEnd) WriteAudio(audio, ref offset);
         }
         if (rate == 0) return;
-        long audioEnd = AudioEnd(end, fps, pixels == null);
-        long offset = (audio?.Length ?? 0) - (audioEnd * rate / fps - nextAudio * rate / fps) * 4;
-        for (; nextAudio < audioEnd; nextAudio++) {
-            int n = (int)(((nextAudio + 1) * rate / fps - nextAudio * rate / fps) * 4);
-            output.Write(0x62773130); // 01wb
-            output.Write(n);
-            int pad = (int)Math.Min(n, Math.Max(0L, -offset));
-            if (pad > 0) output.Write(silence, 0, pad);
-            if (pad < n) output.Write(audio, (int)offset + pad, n - pad);
-            offset += n;
-        }
+        while (nextAudio < audioEnd) WriteAudio(audio, ref offset);
+    }
+
+    private void WriteAudio(byte[] audio, ref long offset) {
+        int n = (int)(((nextAudio + 1) * rate / fps - nextAudio * rate / fps) * 4);
+        output.Write(0x62773130); // 01wb
+        output.Write(n);
+        int pad = (int)Math.Min(n, Math.Max(0L, -offset));
+        if (pad > 0) output.Write(silence, 0, pad);
+        if (pad < n) output.Write(audio, (int)offset + pad, n - pad);
+        offset += n;
+        nextAudio++;
     }
 
     private void CopyPicture(byte[] pixels, int w, int h, bool bgr) {

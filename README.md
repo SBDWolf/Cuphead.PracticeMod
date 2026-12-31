@@ -119,16 +119,16 @@ Recording is optional and off by default. It runs inside `Cuphead.PracticeMod.dl
 3. Press **Ctrl+K** to save. On the victory screen or scoreboard the save waits for the transition out, so the entire finish is included. On the death screen it ends and saves the attempt immediately. During a fresh attempt it saves the preceding one. Rebind **Save Last Level Recording** in **F7 → Controls**.
 4. Find the MP4 in `Recordings` beside the game, named for the local time of the request, such as `2026-03-04 15-32-04.mp4`. Wait for the save confirmation before closing the game.
 
-The default is native resolution at 60 FPS and 8 Mbps with game audio and the **Veryfast** encoding preset. Settings apply to the next attempt. **Encoding Preset** ranges from Ultrafast to Medium. Moving toward Medium generally improves quality at the same bitrate but uses more CPU. Try Superfast or Ultrafast if the recording stutters. Keyframes are at most two seconds apart.
+The default is native resolution at 60 FPS and 8 Mbps with game audio and the **Veryfast** encoding preset. Settings apply to the next attempt. **Encoding Preset** ranges from Ultrafast to Medium. Moving toward Medium generally improves quality at the same bitrate but uses more CPU. Try Superfast or Ultrafast if the recording stutters.
 
 The mod keeps compressed video and audio in anonymous, page-file-backed memory sections, with a default 1024 MB budget shared by the current and previous attempts and any save in progress. Encoder and capture memory are additional. If the budget runs out, recording stops instead of dropping the beginning. Disabling the feature or exiting discards unsaved buffers.
 
-The video includes visible game menus and overlays. Capture runs in real time, so pauses and slow motion are visible. The recorder repeats frames when it falls behind. Check the first saved clip for audio and timing on your system.
+The video includes visible game menus and overlays. Capture runs in real time, so pauses and slow motion are visible. When capture misses frames, the MP4 holds the previous picture until the next timestamp. This preserves elapsed time and can produce a variable frame rate. Each new attempt starts its own encoder while the previous clip finishes. Check the first saved clip for audio and timing on your system.
 
 Capture is selected automatically.
 
 * **Windows and Proton** use asynchronous Direct3D 11 capture on compatible renderers. Selecting a smaller recording resolution reduces the amount of data sent back from the GPU.
-* Unsupported configurations use Unity's built-in capture, which can affect frame pacing. Resizing the game can also switch the current attempt to Unity capture. Check `BepInEx/LogOutput.log` for `Replay capture`, fallback messages and the number of repeated frames. If the game stutters, try 30 FPS or a lower game resolution.
+* Resizing the game reopens Direct3D capture and fits the new picture into the original video dimensions. Unsupported configurations use Unity's built-in capture, which can affect frame pacing. Check `BepInEx/LogOutput.log` for `Replay capture`, fallback messages and the number of repeated frames. If the game stutters, try 30 FPS or a lower game resolution.
 
 ## How to use
 Match the ZIP to your **Cuphead version**. In Steam, use Manage → Browse local files. Start with a working vanilla game and back up any existing mod setup. Install one loader only.

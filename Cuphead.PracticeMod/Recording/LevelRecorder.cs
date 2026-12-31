@@ -15,7 +15,7 @@ internal sealed class LevelRecorder : PluginComponent {
     private Texture2D texture;
     private AsyncCapture capture;
     private byte[] buffer;
-    private int screenWidth, screenHeight, inputWidth, inputHeight, lastReady;
+    private int screenWidth, screenHeight, inputWidth, inputHeight, outputWidth, outputHeight, lastReady;
     private bool capturing;
     private RecordingAudio tap;
     private AudioRing audio;
@@ -162,26 +162,39 @@ internal sealed class LevelRecorder : PluginComponent {
         fps = Settings.RecordingFps.Value;
         rate = Settings.RecordAudio.Value ? AudioSettings.outputSampleRate : 0;
         if (rate < 8000 || rate > 192000) rate = 0;
-        screenWidth = width;
-        screenHeight = height;
-        double scale = Math.Min(1.0, Math.Min((double)w / width, (double)h / height));
-        int sw = Math.Max(1, (int)Math.Round(width * scale));
-        int sh = Math.Max(1, (int)Math.Round(height * scale));
-        capture = AsyncCapture.TryOpen(width, height, sw, sh);
+        outputWidth = w;
+        outputHeight = h;
+        OpenCapture(width, height, 0);
         inputWidth = capture?.Width ?? width;
         inputHeight = capture?.Height ?? height;
-        Plugin.Log.LogInfo("Replay capture: " + (capture?.Name ?? "Unity") + " " + inputWidth + "x" + inputHeight);
-        audio = rate == 0 ? null : new AudioRing(rate);
+        audio = rate == 0 ? null : new AudioRing(rate, clock);
         sequence++;
         string preset = Settings.RecordingPreset.Value;
         if (Array.IndexOf(Settings.RecordingPresets, preset) < 0) preset = "Veryfast";
         pipe.Begin(inputWidth, inputHeight, w, h, fps, Settings.RecordingMbps.Value, rate, Settings.RecordingLimit.Value, preset);
         capturing = true;
-        lastReady = 0;
         lastIndex = -1;
         dropped = 0;
         clock.Reset();
         clock.Start();
+    }
+
+    private void OpenCapture(int width, int height, int index) {
+        capture?.Dispose();
+        buffer = null;
+        if (texture != null) Destroy(texture);
+        texture = null;
+        screenWidth = width;
+        screenHeight = height;
+        lastReady = index;
+        // Keep the original video canvas. Let D3D scale the new backbuffer
+        // to fit it before readback, retaining the new aspect ratio.
+        double scale = Math.Min(1.0, Math.Min((double)outputWidth / width, (double)outputHeight / height));
+        int sw = Math.Max(1, (int)Math.Round(width * scale));
+        int sh = Math.Max(1, (int)Math.Round(height * scale));
+        capture = AsyncCapture.TryOpen(width, height, sw, sh);
+        Plugin.Log.LogInfo("Replay capture: " + (capture?.Name ?? "Unity") + " " +
+            (capture?.Width ?? width) + "x" + (capture?.Height ?? height));
     }
 
     private int FrameNumber => (int)Math.Round(clock.Elapsed.TotalSeconds * fps);
@@ -190,10 +203,7 @@ internal sealed class LevelRecorder : PluginComponent {
         if (audio == null) return null;
         long end = ReplayAvi.AudioEnd(index + 1L, fps, finishing) * rate / fps;
         long start = ReplayAvi.AudioEnd(lastIndex + 1L, fps, false) * rate / fps;
-        // Asynchronous readback can return an older frame after a scene load.
-        // Audio for the intervening frames still belongs to the recording.
-        long ahead = Math.Max(0, (long)(clock.Elapsed.TotalSeconds * rate) - end);
-        return audio.Take(end - start, rate, ahead);
+        return audio.Take(start, end);
     }
 
     private IEnumerator Capture() {
@@ -216,24 +226,22 @@ internal sealed class LevelRecorder : PluginComponent {
                 if (audio != null && (tap == null || !tap.isActiveAndEnabled || Time.frameCount % 10 == 0)) AttachAudio();
                 int index = first ? 0 : FrameNumber;
                 if (index <= lastIndex || (lastIndex >= 0 && pipe.Full)) continue;
+                if (screenWidth != width || screenHeight != height) OpenCapture(width, height, index);
                 if (capture != null) {
-                    if (screenWidth != width || screenHeight != height) Fallback("display resized");
-                    else {
-                        if (buffer == null) buffer = pipe.Rent(capture.Width * capture.Height * 3);
-                        int ready = capture.Capture(index, buffer);
-                        if (ready >= 0) {
-                            lastReady = index;
-                            if (ready > lastIndex) {
-                                SetInputSize(capture.Width, capture.Height);
-                                SendFrame(ready, buffer, true);
-                                buffer = null;
-                            }
-                            continue;
+                    if (buffer == null) buffer = pipe.Rent(capture.Width * capture.Height * 3);
+                    int ready = capture.Capture(index, buffer);
+                    if (ready >= 0) {
+                        lastReady = index;
+                        if (ready > lastIndex) {
+                            SetInputSize(capture.Width, capture.Height);
+                            SendFrame(ready, buffer, true);
+                            buffer = null;
                         }
-                        if (ready == -2 || index - lastReady >= fps * 2)
-                            Fallback(ready == -1 ? "capture timeout" : "capture unavailable");
-                        else continue;
+                        continue;
                     }
+                    if (ready == -2 || index - lastReady >= fps * 2)
+                        Fallback(ready == -1 ? "capture timeout" : "capture unavailable");
+                    else continue;
                 }
                 if (texture == null || width != texture.width || height != texture.height) {
                     if (texture != null) Destroy(texture);

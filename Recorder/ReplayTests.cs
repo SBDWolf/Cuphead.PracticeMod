@@ -85,12 +85,12 @@ internal static class ReplayTests {
             int due = finish ? now + block.Length : now - i % 4 * rate / 250;
             while (written + block.Length <= due) {
                 for (int j = 0; j < block.Length; j++) block[j] = ((written + j) % 512 + 1) / 1024f;
-                ring.Push(block, 1);
+                ring.Push(block, 1, written + written / block.Length % 4 * rate / 250);
                 written += block.Length;
             }
             int end = (int)(ReplayAvi.AudioEnd(finish ? i : i + 1, fps, finish) * rate / fps);
             if (read == end) continue;
-            var data = ring.Take(end - read, rate, now - end);
+            var data = ring.Take(read, end);
             Require(data != null && data.Length == (end - read) * 4, "Audio gap at " + i);
             for (int j = 0; read < end; j += 4, read++) {
                 if (read < rate / 500) continue;
@@ -104,20 +104,53 @@ internal static class ReplayTests {
         // A missing scene listener should leave one gap. Once the mixer
         // returns, irregular callbacks must not keep creating new gaps.
         int perFrame = rate / fps;
-        int lead = rate / 15;
-        for (int i = 0; i < fps; i++) ring.Take(perFrame, rate, lead);
+        for (int i = 0; i < fps; i++) ring.Take(read + i * perFrame, read + (i + 1) * perFrame);
         bool resumed = false;
         written = 0;
         for (int i = 1; i <= fps; i++) {
             while (written + block.Length <= i * perFrame - i % 4 * rate / 250) {
-                ring.Push(block, 1);
+                ring.Push(block, 1, 7 * rate + written);
                 written += block.Length;
             }
-            var data = ring.Take(perFrame, rate, lead);
-            if (resumed) Require(data != null && data.Length == perFrame * 4, "Repeated dropout");
-            if (data != null) resumed = true;
+            int end = 7 * rate + i * perFrame - rate / 15;
+            var data = ring.Take(end - perFrame, end);
+            if (resumed) Require(data != null && data.Length == perFrame * 4 &&
+                BitConverter.ToInt16(data, 0) != 0, "Repeated dropout");
+            if (end > 7 * rate && data != null) resumed = true;
         }
         Require(resumed, "Mixer never recovered");
+    }
+
+    // Audio starts 46 ms late, then the listener disappears for 60 ms.
+    // The pulses and white flashes must still coincide at 1s and 3s.
+    private static void TestSync(RecorderPipe pipe) {
+        const int rate = 48000, fps = 60;
+        var ring = new AudioRing(rate);
+        var block = new float[1024];
+        var black = new byte[160 * 90 * 3];
+        var white = new byte[black.Length];
+        for (int i = 0; i < white.Length; i++) white[i] = 255;
+        int next = 2208, read = 0;
+        pipe.Begin(160, 90, 160, 90, fps, 4, rate, 256, "Veryfast");
+        for (int i = 0; i <= 240; i++) {
+            while (next <= i * 800) {
+                for (int j = 0; j < block.Length; j++) {
+                    int t = next + j;
+                    block[j] = t == rate || t == 3 * rate ? 0.9f : 0f;
+                }
+                ring.Push(block, 1, next);
+                next += block.Length;
+                if (next >= 2 * rate && next < 2 * rate + block.Length) next += 2880;
+            }
+            bool final = i == 240;
+            int end = (int)ReplayAvi.AudioEnd(final ? i : i + 1, fps, final) * 800;
+            var pcm = ring.Take(read, end);
+            while (pipe.Full) Thread.Sleep(1);
+            if (final) pipe.Frame(239, null, pcm, saveOnSuccess: "2026-03-04 05-06-12");
+            else pipe.Frame(i, i == 60 || i == 180 ? white : black, pcm);
+            read = end;
+        }
+        Wait(pipe, "Recording saved!");
     }
 
     private static void Wait(RecorderPipe pipe, string message) {
@@ -164,6 +197,28 @@ internal static class ReplayTests {
         pipe.Frame(15, red, null);
         pipe.Frame(29, null, null, saveOnSuccess: "2026-03-04 05-06-08");
         Wait(pipe, "Recording saved!");
+
+        // A long gap in a finishing run must not fill the next run's queue.
+        // Queue saves on both so the older attempt cannot be discarded.
+        pipe.Begin(320, 180, 320, 180, 60, 8, 48000, 256, "Veryfast");
+        var image = new byte[320 * 180 * 3];
+        for (int i = 0; i < 60; i++) {
+            while (pipe.Full) Thread.Sleep(1);
+            pipe.Frame(i, image, null);
+        }
+        pipe.Frame(59 + 32942, null, null, saveOnSuccess: "2026-03-04 05-06-09");
+        pipe.Begin(101, 100, 320, 180, 60, 8, 0, 256, "Veryfast");
+        Require(!pipe.Full, "Inherited previous attempt's queue");
+        for (int i = 0; i < 60; i++) {
+            while (pipe.Full) Thread.Sleep(1);
+            pipe.Frame(i, red, null);
+        }
+        pipe.Frame(59, null, null, saveOnSuccess: "2026-03-04 05-06-10");
+        Wait(pipe, "Recording saved!");
+        Wait(pipe, "Recording saved!");
+        pipe.Save("2026-03-04 05-06-11");
+        Wait(pipe, "Recording saved!");
+        TestSync(pipe);
         pipe.Close(true);
         Console.WriteLine("Passed " + (IntPtr.Size * 8) + "-bit buffer and save checks");
     }
