@@ -1751,22 +1751,22 @@ internal static class RngSpots {
         new RngSpot(
             MermaidMainPattern, "Phase 1", "Overall Pattern", RngShape.StartPool, true, true,
             mode => MermaidCycleOptions(mode, 0),
-            "Which attack Cala's fixed cycle begins with; it then repeats the cycle in order."
+            "The Phase 1 pattern."
         ),
         new RngSpot(
             MermaidGenericPattern, "Phase 2", "Overall Pattern", RngShape.StartPool, true, true,
             mode => MermaidCycleOptions(mode, 1),
-            "Which attack the mid-fight state's fixed cycle begins with."
+            "The Phase 2 pattern."
         ) { Available = mode => mode == Level.Mode.Easy },
         new RngSpot(
             MermaidFishType, "Phase 1", "Fish Type", RngShape.StartPool, true, true,
             mode => Fixed("Red", "Yellow"),
-            "The fight carries exactly two fish (a red spreadshot and a yellow homer) in a shuffled order; this picks which one appears first."
+            "The Phase 1 fish type."
         ),
         new RngSpot(
             MermaidSummonOrder, "Phase 1", "Summon Order", RngShape.Choice, true, false,
             mode => MermaidSummonOrderOptions(),
-            "The fight shuffles the three summons once and then walks them. The two cyclic orders cover every vanilla shuffle; First Summon chooses where that cycle begins."
+            "The Phase 1 summon type"
         ) { CompoundWith = MermaidSummonStart, Badge = RngBadgeKind.Order,
             CompoundStartOptions = (mode, orderIndex) => MermaidSummonStartOptions(orderIndex),
             CompoundPrimaryLabel = "Summon order", CompoundSecondaryLabel = "First summon" },
@@ -1777,20 +1777,20 @@ internal static class RngSpots {
         ) { CompoundSecondary = true },
 #if !v1_0
         new RngSpot(
-            MermaidSpreadPink, "Phase 1", "Spreadshot Parry Pattern", RngShape.StartPool, true, false,
+            MermaidSpreadPink, "Phase 1", "Red Fish Parry Pattern", RngShape.StartPool, true, false,
             mode => MermaidPinkOptions(mode),
-            "The spreadshot fish walks a fixed sequence of regular and parryable shots; this picks where the sequence begins."
+            "The Red Fish parry pattern. The order of projectiles is chosen from top to bottom."
         ),
 #endif
         new RngSpot(
             MermaidRedFishPattern, "Phase 1", "Red Fish Attack Pattern", RngShape.StartPool, true, true,
             mode => MermaidStringListOptions(mode, state => state.spreadshotFish.shootString),
-            "The red fish walks a fixed set of attack patterns; this picks the first one. Each row determines the vanilla speed, shot count and angle range together."
+            "The speed, shot count, and angles chosen to the projectiles fired. Each entry contains multiple \"Sets\" which determine those properties for each shot round."
         ),
         new RngSpot(
             MermaidPufferfishPattern, "Phase 1", "Pufferfish Pattern", RngShape.Choice, true, false,
             mode => MermaidStringListOptions(mode, state => state.pufferfish.spawnString),
-            "One pufferfish spawn row is picked per summon attack and walked from a starting location; each block below edits one attack."
+            "The Pufferfish pattern. Each number indicates the x coordinate a pufferfish will spawn at."
         ) { PerEvent = true, CompoundWith = MermaidPufferfishStart, Badge = RngBadgeKind.Sequence,
             CompoundStartOptions = (mode, patternIndex) => MermaidPufferfishStartOptions(mode, patternIndex),
             CompoundPrimaryLabel = "Pattern string", CompoundSecondaryLabel = "Starting location" },
@@ -1802,15 +1802,15 @@ internal static class RngSpots {
         new RngSpot(
             MermaidPufferfishParry, "Phase 1", "Pufferfish Parry Spacing", RngShape.Choice, true, false,
             mode => MermaidRangeOptions(mode, state => state.pufferfish.pinkPufferSpawnRange),
-            "How many pufferfish spawn before a pink (parryable) one, re-rolled per pink cycle."
+            "How many pufferfish spawn before a parriable one."
         ) { PerEvent = true },
         new RngSpot(
             MermaidPillarStart, "Phase 3", "Pillar Positions", RngShape.StartPool, true, false,
             mode => MermaidStringListOptions(mode, state => state.coral.yellowDotPosString),
-            "The final phase walks a fixed set of pillar height rows; this picks where the walk begins."
+            "The y coordinates that pillars spawn at."
         ),
         new RngSpot(
-            MermaidPillarDelay, "Phase 3", "Yellow Dot Delay", RngShape.Float, true,
+            MermaidPillarDelay, "Phase 3", "Pillar Delay", RngShape.Float, true,
             mode => MermaidPillarDelayRange(mode),
             "The delay between yellow-dot waves, re-rolled before every wave."
         ) { PerEvent = true, Available = mode => mode != Level.Mode.Easy }
@@ -1820,13 +1820,13 @@ internal static class RngSpots {
         new RngSpot(
             TrainPumpkinSide, "Main", "Pumpkin Side", RngShape.Choice, true, false,
             mode => Fixed("Left", "Right"),
-            "Which side the first pumpkin drops from; the pumpkins then strictly alternate sides for the whole fight."
+            "The side that pumpkins start spawning from. Their side alternates for the rest of the fight."
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true,
             Available = mode => mode != Level.Mode.Easy },
         new RngSpot(
             TrainStartingGhoul, "Lollipop Ghoul", "Starting Ghoul", RngShape.Choice, true, false,
             mode => Fixed("Left", "Right"),
-            "Which lollipop ghoul pops out first; the two then take turns for the rest of the phase."
+            "Which lollipop ghoul attacks first."
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true }
     };
 
@@ -1834,17 +1834,17 @@ internal static class RngSpots {
         new RngSpot(
             DiceHeart1, "Board", "Heart Position 1", RngShape.Choice, true, false,
             mode => Numbered(1, 3),
-            "Where the first heart sits on the top row of the board; re-rolled whenever the board resets."
+            "The heart position for the first set of spaces."
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
         new RngSpot(
             DiceHeart2, "Board", "Heart Position 2", RngShape.Choice, true, false,
             mode => Numbered(4, 3),
-            "Where the second heart sits on the middle row of the board; re-rolled whenever the board resets."
+            "The heart position for the second set of spaces."
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
         new RngSpot(
             DiceHeart3, "Board", "Heart Position 3", RngShape.Choice, true, false,
             mode => Numbered(7, 3),
-            "Where the third heart sits on the bottom row of the board; re-rolled whenever the board resets."
+            "The heart position for the third set of spaces."
         ) { PerEvent = true, Badge = RngBadgeKind.Once, OncePerFight = true },
         new RngSpot(
             DiceCigarSpit, "Mr. Wheezy", "Spit Attack Count", RngShape.StartPool, true, false,
