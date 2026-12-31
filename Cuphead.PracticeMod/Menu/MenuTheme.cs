@@ -144,6 +144,8 @@ internal static class MenuTheme {
     public static readonly float PageScrollbarInset = 2f;
     public static readonly Color PageScrollbarTrack = WindowBg;
     public static readonly Color PageScrollbarThumb = ButtonBg;
+    public static readonly Vector2 TrustDialogSize = new Vector2(840f, 388f);
+    public static readonly Vector2 TrustButtonSize = new Vector2(230f, 50f);
     public static readonly float SidebarStageHeight = 38f;
     public static readonly float SidebarStageStep = 40f;
     public static readonly float RowHeight = 46f;

@@ -35,6 +35,7 @@ public class SavestateManager : PluginComponent {
 
     private static bool pendingSave;
     private static bool pendingRestore;
+    private static SavestateFiles.UnknownSignerException approvedFile;
     private static int pruneCounter;
     private static int selectedSlot;
 
@@ -46,6 +47,8 @@ public class SavestateManager : PluginComponent {
     internal static event Action Restored;
 
     private void Awake() {
+        Settings.SaveSavestatesToDisk.SettingChanged += DiskSettingChanged;
+        SavestateFiles.Prepare(Settings.SaveSavestatesToDisk.Value);
         Settings.OnKeyUpdate += HandleKeys;
         HookHelper.ActiveSceneChanged(OnActiveSceneChanged);
         SceneManager.sceneLoaded += AnimatorRegistry.RememberSceneSprites;
@@ -54,9 +57,14 @@ public class SavestateManager : PluginComponent {
     }
 
     private void OnDestroy() {
+        Settings.SaveSavestatesToDisk.SettingChanged -= DiskSettingChanged;
         Settings.OnKeyUpdate -= HandleKeys;
         SceneManager.sceneLoaded -= AnimatorRegistry.RememberSceneSprites;
         SceneManager.sceneUnloaded -= OnSceneUnloaded;
+    }
+
+    private static void DiskSettingChanged(object sender, EventArgs args) {
+        if (Settings.SaveSavestatesToDisk.Value) SavestateFiles.Prepare();
     }
 
     private static void HandleKeys() {
@@ -120,14 +128,15 @@ public class SavestateManager : PluginComponent {
         return true;
     }
 
-    private static Snapshot BindSlot(LevelSlots bank, int slot) {
+    private static Snapshot BindSlot(LevelSlots bank, int slot, SavestateFiles.UnknownSignerException approved) {
         if (!Settings.PersistSavestates.Value) {
             Toast.Show($"Save Slot {slot + 1} is empty");
             return null;
         }
-        if (bank.Portable[slot] == null && !bank.Overwritten[slot] && Settings.SaveSavestatesToDisk.Value)
-            bank.Portable[slot] = SavestateFiles.Load(Level.Current.CurrentLevel, slot);
         var saved = bank.Portable[slot];
+        if (saved == null && !bank.Overwritten[slot] && Settings.SaveSavestatesToDisk.Value)
+            saved = approved != null ? approved.OpenApproved(Level.Current.CurrentLevel) :
+                SavestateFiles.Load(Level.Current.CurrentLevel, slot);
         if (saved == null) {
             Toast.Show($"Save Slot {slot + 1} is empty");
             return null;
@@ -145,6 +154,7 @@ public class SavestateManager : PluginComponent {
             return null;
         }
         var live = saved.Bind(slot);
+        bank.Portable[slot] = saved;
         DestroyInterceptor.Armed = true;
         DestroyInterceptor.RegisterCapture(live);
         bank.Live[slot] = live;
@@ -228,6 +238,8 @@ public class SavestateManager : PluginComponent {
     }
 
     private static void DoRestore() {
+        var approved = approvedFile;
+        approvedFile = null;
         // The KO/death sequences already wrote the save file with post-event data before
         // this restore; remember it so the restored pre-event state can be re-persisted.
         if (!InsideLevel()) {
@@ -239,11 +251,24 @@ public class SavestateManager : PluginComponent {
         int activeSlot = selectedSlot;
         bool restored = false;
         try {
-            Snapshot snapshot = bank.Live[activeSlot] ?? BindSlot(bank, activeSlot);
+            Snapshot snapshot = bank.Live[activeSlot] ?? BindSlot(bank, activeSlot, approved);
             if (snapshot == null) return;
             SnapshotEngine.Restore(snapshot);
             restored = true;
             Toast.Show($"Loaded Slot {activeSlot + 1}");
+            if (approved != null) {
+                try { approved.Remember(); }
+                catch (Exception e) {
+                    Plugin.Log.LogWarning("Cannot remember savestate signer: " + e.Message);
+                    Toast.Show("Loaded, but could not remember creator");
+                }
+            }
+        } catch (SavestateFiles.UnknownSignerException exception) {
+            var level = Level.Current;
+            DebugMenuRoot.ConfirmSavestate(exception.Fingerprint, () => {
+                if (level == Level.Current && selectedSlot == activeSlot && TryQueueRestore())
+                    approvedFile = exception;
+            });
         } catch (Exception exception) {
             Plugin.Log.LogError($"Savestate: restore failed: {exception}");
             Toast.Show("Load State failed (see log)");
@@ -286,6 +311,8 @@ public class SavestateManager : PluginComponent {
     }
 
     private static void ClearLiveBindings() {
+        DebugMenuRoot.CancelSavestatePrompt();
+        approvedFile = null;
         DestroyInterceptor.ClearRegisteredCaptures();
         CoroutineTracker.ClearRestoreHistory();
         ActivationReplay.Clear();

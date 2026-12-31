@@ -20,8 +20,9 @@ public class DebugMenuRoot : PluginComponent {
     private static DebugMenuRoot activeRoot;
     private GameObject root;
     private Canvas menuCanvas;
-    public bool IsOpen => open;
-    public static bool MenuIsOpen() => activeRoot != null && activeRoot.open;
+    private GameObject trustPrompt;
+    public bool IsOpen => open || trustPrompt != null;
+    public static bool MenuIsOpen() => activeRoot != null && activeRoot.IsOpen;
     private static int closedFrame = -1;
     internal static bool BlocksGameMenuInput => MenuIsOpen() || closedFrame == Time.frameCount;
     private RectTransform windowRect;
@@ -71,6 +72,7 @@ public class DebugMenuRoot : PluginComponent {
     }
 
     private void OnDestroy() {
+        DismissPrompt();
         if (activeRoot == this) {
             activeRoot = null;
         }
@@ -78,6 +80,41 @@ public class DebugMenuRoot : PluginComponent {
             Time.timeScale = timeScaleBeforeMenu;
             menuPausedTimeScale = false;
         }
+    }
+
+    internal static void ConfirmSavestate(string fingerprint, Action approve) {
+        if (activeRoot == null || activeRoot.IsOpen || SceneLoader.CurrentlyLoading) return;
+        var host = activeRoot;
+        host.trustPrompt = SavestateTrustDialog.Create(fingerprint, () => host.DismissPrompt(), () => {
+            if (host.DismissPrompt()) approve();
+        });
+        FastForwardController.Suspend();
+        host.prevCursorVisible = Cursor.visible;
+        host.prevCursorLock = Cursor.lockState;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+        host.ApplyMenuTimeScale();
+        host.EnableMouseInput();
+    }
+
+    internal static void CancelSavestatePrompt() {
+        if (activeRoot != null) activeRoot.DismissPrompt();
+    }
+
+    private bool DismissPrompt() {
+        if (trustPrompt == null) return false;
+        trustPrompt.SetActive(false);
+        Destroy(trustPrompt);
+        trustPrompt = null;
+        closedFrame = Time.frameCount;
+        if (menuPausedTimeScale) {
+            Time.timeScale = timeScaleBeforeMenu;
+            menuPausedTimeScale = false;
+        }
+        Cursor.visible = prevCursorVisible;
+        Cursor.lockState = prevCursorLock;
+        RestoreMouseInput();
+        return true;
     }
 
     private void Open() {
@@ -128,6 +165,11 @@ public class DebugMenuRoot : PluginComponent {
     }
 
     private void Update() {
+        if (trustPrompt != null) {
+            if (SceneLoader.CurrentlyLoading || Input.GetKeyDown(KeyCode.Escape) || Settings.RngMenu.IsDownEx())
+                DismissPrompt();
+            return;
+        }
         // Keep F7 from pausing the outgoing transition again. The closed
         // menu also keeps the selected load options unchanged while we wait.
         if (pendingStageLoad != null) {
@@ -179,13 +221,13 @@ public class DebugMenuRoot : PluginComponent {
     }
 
     private void LateUpdate() {
-        if (open) {
+        if (IsOpen) {
             ApplyMenuTimeScale();
         }
     }
 
     private void ApplyMenuTimeScale() {
-        if (Settings.PauseGameWhileMenuOpen.Value) {
+        if (trustPrompt != null || Settings.PauseGameWhileMenuOpen.Value) {
             if (!menuPausedTimeScale) {
                 timeScaleBeforeMenu = Time.timeScale;
                 menuPausedTimeScale = true;
