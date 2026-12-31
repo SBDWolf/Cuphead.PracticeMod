@@ -40,7 +40,7 @@ int main(void) {
         ID3D11DeviceContext_OMSetRenderTargets(ctx,1,&view,NULL);
         for (int mode=0; mode<3; mode++) {
             int w = mode == 2 ? 1280 : width, h = mode == 2 ? 720 : height;
-            Capture *c = open_capture((ID3D11Resource*)tex,width,height,w,h,60);
+            Capture *c = open_capture((ID3D11Resource*)tex,width,height,w,h);
             assert(c);
             ID3D11Resource_GetDevice(c->deviceSource,&c->dev);
             ID3D11Device_GetImmediateContext(c->dev,&c->ctx);
@@ -57,7 +57,7 @@ int main(void) {
                     publish(&c->q,i+10,map.pData,map.RowPitch,bgra);
                     ID3D11DeviceContext_Unmap(ctx,src,0);
                 } else render(enqueue(c,i+10));
-                int frame = read_rgb(&c->q,pixels,w*h*3);
+                int frame = read_bgr(&c->q,pixels,w*h*3);
                 long long dt = ticks()-start;
                 assert(frame != -2);
                 if (i>=0) { elapsed += dt; if (dt>worst) worst=dt; }
@@ -65,7 +65,7 @@ int main(void) {
                     assert(frame>prev);
                     prev=frame;
                     if (i>=0) got++;
-                    assert(pixels[0]==255*bgra && pixels[1]==77 && pixels[w*h*3-3]==255*(1-bgra));
+                    assert(pixels[0]==255*(1-bgra) && pixels[1]==77 && pixels[w*h*3-3]==255*bgra);
                 }
                 ID3D11DeviceContext_Flush(ctx);
                 Sleep(4);

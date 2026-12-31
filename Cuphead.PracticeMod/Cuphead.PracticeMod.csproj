@@ -19,8 +19,6 @@
         <RunPostBuildEvent>Always</RunPostBuildEvent>
         <DisableImplicitConfigurationDefines>true</DisableImplicitConfigurationDefines>
         <RepositoryRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/..'))</RepositoryRoot>
-        <PackagePython Condition="'$(PackagePython)' == '' and '$(OS)' == 'Windows_NT'">python</PackagePython>
-        <PackagePython Condition="'$(PackagePython)' == ''">python3</PackagePython>
     </PropertyGroup>
 
     <PropertyGroup Condition=" '$(Configuration)' == '1.0' ">
@@ -122,16 +120,24 @@
       <Folder Include="Properties\" />
     </ItemGroup>
 
+    <Import Project="../Deployment.local.props" Condition="Exists('../Deployment.local.props')" />
+
+    <UsingTask TaskName="PackageCuphead" TaskFactory="RoslynCodeTaskFactory"
+               AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+        <Task>
+            <Code Type="Class" Language="cs" Source="$(RepositoryRoot)/Misc/PackageCuphead.cs" />
+        </Task>
+    </UsingTask>
     <Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(PackageMod)' != 'false'">
-        <Exec Command="&quot;$(PackagePython)&quot; &quot;$(RepositoryRoot)/Misc/package.py&quot; &quot;$(Configuration)&quot; &quot;$(Version)&quot; &quot;$(TargetPath)&quot;" />
+        <PackageCuphead Root="$(RepositoryRoot)" Game="$(Configuration)" Version="$(Version)" Plugin="$(TargetPath)" />
     </Target>
 
     <!-- Dev deployment: puts the freshly built dll + pdb into the Steam game's BepInEx
          scripts folder after every build, so a rebuild is immediately testable in game.
          Skips when no Cuphead install is found at the expected path, and copy failures
          (e.g. the game currently running) only warn instead of failing the build.
-         Disable with -p:DeployToCupheadGame=false; override with -p:CupheadGameDir=... -->
-    <Target Name="DeployToCupheadGame" AfterTargets="Build" Condition="'$(DeployToCupheadGame)' != 'false'">
+         Opt in via Deployment.local.props or -p:DeployToCupheadGame=true. -->
+    <Target Name="DeployToCupheadGame" AfterTargets="Build" Condition="'$(DeployToCupheadGame)' == 'true'">
         <PropertyGroup>
             <CupheadGameDir Condition="'$(CupheadGameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Cuphead</CupheadGameDir>
             <CupheadScriptsDir>$(CupheadGameDir)\BepInEx\scripts</CupheadScriptsDir>
@@ -139,8 +145,8 @@
 
         <ItemGroup>
             <CupheadDeployFiles Include="$(TargetDir)Cuphead.PracticeMod.dll;$(TargetDir)Cuphead.PracticeMod.pdb" />
-            <RecordingHelpers Include="$(RepositoryRoot)/obj/recording/recorder.exe;$(RepositoryRoot)/obj/recording/Go-LICENSE.txt" Condition="Exists('$(RepositoryRoot)/obj/recording/recorder.exe')" />
-            <RecordingHelpers Include="$(RepositoryRoot)/obj/recording/capture*.dll" />
+            <RecordingHelpers Include="$(RepositoryRoot)/Recorder/native/capture64.dll" Condition="'$(Configuration)' == '1.3+'" />
+            <RecordingHelpers Include="$(RepositoryRoot)/Recorder/native/capture32.dll" Condition="'$(Configuration)' != '1.3+'" />
         </ItemGroup>
 
         <Message Condition="!Exists('$(CupheadGameDir)')" Importance="high" Text="Deploy skipped: no Cuphead install found at $(CupheadGameDir)" />

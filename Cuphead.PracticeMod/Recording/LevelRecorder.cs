@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Globalization;
-using System.IO;
 using BepInEx.CupheadPracticeMod.Components;
 using BepInEx.CupheadPracticeMod.Config;
 using UnityEngine;
@@ -30,6 +29,7 @@ internal sealed class LevelRecorder : PluginComponent {
 
     private void Awake() {
         enabled = false;
+        if (!Settings.RecordingSupported) return;
         Settings.RecordLevels.SettingChanged += Changed;
         if (Settings.RecordLevels.Value) StartRecorder();
     }
@@ -44,7 +44,6 @@ internal sealed class LevelRecorder : PluginComponent {
         try {
             string encoder = RecorderPipe.LocateEncoder();
             if (encoder == null) { Status = "FFmpeg missing"; return; }
-            if (!File.Exists(RecorderPipe.Helper)) { Status = "Recording helper missing"; return; }
             pipe = new RecorderPipe(encoder);
             sequence = 0;
             Status = "Checking FFmpeg...";
@@ -71,6 +70,7 @@ internal sealed class LevelRecorder : PluginComponent {
 
     private void OnApplicationQuit() { quitting = true; StopRecorder(); }
     private void OnDestroy() {
+        if (!Settings.RecordingSupported) return;
         Settings.RecordLevels.SettingChanged -= Changed;
         StopRecorder();
     }
@@ -90,7 +90,7 @@ internal sealed class LevelRecorder : PluginComponent {
         if (pipe.Failed) {
             bool ready = pipe.Ready;
             StopRecorder();
-            Status = ready ? "Recorder disconnected" : "Check helper and FFmpeg";
+            Status = ready ? "Recorder disconnected" : "Check FFmpeg";
             Toast.Show(Status);
             return;
         }
@@ -152,14 +152,15 @@ internal sealed class LevelRecorder : PluginComponent {
         double scale = Math.Min(1.0, Math.Min((double)w / width, (double)h / height));
         int sw = Math.Max(1, (int)Math.Round(width * scale));
         int sh = Math.Max(1, (int)Math.Round(height * scale));
-        capture = AsyncCapture.TryOpen(width, height, sw, sh, fps);
+        capture = AsyncCapture.TryOpen(width, height, sw, sh);
         inputWidth = capture?.Width ?? width;
         inputHeight = capture?.Height ?? height;
         Plugin.Log.LogInfo("Replay capture: " + (capture?.Name ?? "Unity") + " " + inputWidth + "x" + inputHeight);
         audio = rate == 0 ? null : new AudioRing(rate);
         sequence++;
-        int preset = Array.IndexOf(Settings.RecordingPresets, Settings.RecordingPreset.Value);
-        pipe.Begin(inputWidth, inputHeight, w, h, fps, Settings.RecordingMbps.Value, rate, Settings.RecordingLimit.Value, (byte)preset);
+        string preset = Settings.RecordingPreset.Value;
+        if (Array.IndexOf(Settings.RecordingPresets, preset) < 0) preset = "Veryfast";
+        pipe.Begin(inputWidth, inputHeight, w, h, fps, Settings.RecordingMbps.Value, rate, Settings.RecordingLimit.Value, preset);
         capturing = true;
         lastReady = 0;
         lastIndex = -1;
@@ -212,9 +213,7 @@ internal sealed class LevelRecorder : PluginComponent {
                         }
                         if (ready == -2 || index - lastReady >= fps * 2)
                             Fallback(ready == -1 ? "capture timeout" : "capture unavailable");
-                        else if (!capture.WarmingUp) continue;
-                        // ScreenCaptureKit starts asynchronously. Use Unity until the
-                        // window stream delivers its first frame, preserving the intro.
+                        else continue;
                     }
                 }
                 if (texture == null || width != texture.width || height != texture.height) {
@@ -242,8 +241,8 @@ internal sealed class LevelRecorder : PluginComponent {
         inputHeight = height;
     }
 
-    private void SendFrame(int index, byte[] pixels, bool recycle) {
-        pipe.Frame(index, pixels, Samples(index), recycle);
+    private void SendFrame(int index, byte[] pixels, bool nativeBgr) {
+        pipe.Frame(index, pixels, Samples(index), nativeBgr);
         dropped += index - lastIndex - 1;
         lastIndex = index;
     }
@@ -273,8 +272,7 @@ internal sealed class LevelRecorder : PluginComponent {
         if (!inLevel) return;
         if (capturing) {
             int final = Math.Max(lastIndex, FrameNumber - 1);
-            pipe.Frame(final, null, Samples(final));
-            if (queuedSave != null) pipe.Save(queuedSave);
+            pipe.Frame(final, null, Samples(final), saveOnSuccess: queuedSave);
             if (audio != null && !audio.HeardAudio) Toast.Show("No game audio received");
             Plugin.Log.LogInfo("Replay: " + (final + 1) + " frames, " + (dropped + final - lastIndex) + " repeated");
         }

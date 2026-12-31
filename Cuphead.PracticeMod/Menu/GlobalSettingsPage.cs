@@ -103,6 +103,12 @@ internal sealed class GlobalSettingsPage {
         y = AddToggle(y, "SavestateRerollShrimpRng", SavestateRerollShrimpRng, "Re-randomize Shrimp RNG (Perilous Piers)");
 
         y = AddSection(y, "Recording");
+        if (!RecordingSupported) {
+            const string label = "Level Replay Buffer unavailable on MacOS";
+            if (index != null) index.Utility("Globals", section, label, "Global_RecordLevels");
+            else Ui.AddCheckboxRow(AddRow(y, "RecordLevels"), "RecordLevels", label, false, null).SetInteractable(false);
+            return y + MenuTheme.RowHeight + 2f;
+        }
         Action<bool> setEnabled = null;
         y = AddToggle(y, "RecordLevels", RecordLevels, "Enable Level Replay Buffer", on => setEnabled?.Invoke(on));
         Choice("RecordingHeight", "Recording Resolution", RecordingHeight, RecordingHeights,

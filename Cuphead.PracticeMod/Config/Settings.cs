@@ -17,7 +17,7 @@ public class Settings : PluginComponent {
     public static ConfigEntry<bool> RecordLevels, RecordAudio;
     public static ConfigEntry<int> RecordingHeight, RecordingFps, RecordingMbps, RecordingLimit;
     internal static ConfigEntry<string> RecordingPreset;
-    // Wire order matches encodingPresets in Recorder/main.go.
+    internal static bool RecordingSupported => Application.platform == RuntimePlatform.WindowsPlayer;
     internal static readonly string[] RecordingPresets = { "Ultrafast", "Superfast", "Veryfast", "Faster", "Fast", "Medium" };
     internal static readonly int[] RecordingHeights = { 480, 720, 1080, 0 };
     internal static readonly int[] RecordingRates = { 30, 60 };
@@ -210,6 +210,7 @@ public class Settings : PluginComponent {
         PersistSavestates = config.Bind("Savestate", "Make Savestates Persist across Scene Changes", false, --order, browsable: false);
         SaveSavestatesToDisk = config.Bind("Savestate", "Save Savestates to Disk", false, --order, browsable: false);
         if (!PersistSavestates.Value) SaveSavestatesToDisk.Value = false;
+        if (!RecordingSupported) return;
         SaveRecording = config.Bind("Recording", "Save Last Level Recording", new KeyboardShortcut(KeyCode.K, KeyCode.LeftControl), --order, browsable: false);
         RecordLevels = config.Bind("Recording", "Enable Level Replay Buffer", false, --order, browsable: false);
         RecordAudio = config.Bind("Recording", "Record Game Audio", true, --order, browsable: false);

@@ -1,4 +1,5 @@
 out/
+/Deployment.local.props
 bin/
 obj/
 /packages/

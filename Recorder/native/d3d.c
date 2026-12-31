@@ -209,7 +209,7 @@ API int enqueue(Capture *c, int frame) {
     return frame < 0 ? c->stopEvent : reserve(c,frame);
 }
 
-API Capture *open_capture(ID3D11Resource *texture, int width, int height, int w, int h, int fps) {
+API Capture *open_capture(ID3D11Resource *texture, int width, int height, int w, int h) {
     if (!texture) return NULL;
     Capture *c = calloc(1,sizeof(Capture));
     if (!c || !init(&c->q,w,h)) { free(c); return NULL; }

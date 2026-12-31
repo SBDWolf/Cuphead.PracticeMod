@@ -109,27 +109,25 @@ Semantics and caveats:
 
 ## Level replay buffer
 
-Recording is optional and off by default. The release includes the recording helper. Supply your own [FFmpeg](https://ffmpeg.org/download.html) with the `libx264` and `aac` encoders. No OBS setup is needed.
+Recording is optional and off by default. It runs inside `Cuphead.PracticeMod.dll` on Windows and Linux through Proton. macOS still supports the practice mod, but recording is unavailable there.
 
-* **Windows or Linux through Proton** — Put the Windows `ffmpeg.exe` beside `Cuphead.exe` or in `BepInEx/ffmpeg/`. The recorder uses a 64-bit helper even on older 32-bit Cuphead versions. On Linux use a 64-bit Proton prefix.
-* **macOS** — Put native `ffmpeg` beside `Cuphead.app` or in `BepInEx/ffmpeg/`. The recorder also checks `/opt/homebrew/bin`, `/usr/local/bin` and the game's PATH. Make sure both FFmpeg and `BepInEx/recording/recorder-macos` are executable.
-* **PluginsOnly** — Copy the included `BepInEx/recording` folder into your loader's BepInEx directory as well as installing the plugins.
+* Supply a Windows [FFmpeg](https://ffmpeg.org/download.html) build with the `libx264` and `aac` encoders. Put `ffmpeg.exe` beside `Cuphead.exe` or in `BepInEx/ffmpeg/`. The recorder also checks PATH.
+* Install the included `BepInEx/recording` folder for fast Direct3D 11 capture, including when using the PluginsOnly ZIP. Update the capture DLL and mod together. The old recorder executable is no longer used.
 
-1. In **F7 → Globals → Recording**, enable **Level Replay Buffer** before entering a stage. Check for **FFmpeg detected**. If the helper or FFmpeg was missing, install it and toggle the setting back on.
+1. In **F7 → Globals → Recording**, enable **Level Replay Buffer** before entering a stage. Check for **FFmpeg detected**. If FFmpeg was missing, install it and toggle the setting back on.
 2. Play the level. Recording begins with the next battle or run 'n gun. Normal wins include the scoreboard. The Gauntlet records all five consecutive pieces together. Retries, loops and stage switches start a fresh attempt. Loading an in-level savestate keeps the recording going.
 3. Press **Ctrl+K** to save. On the victory screen or scoreboard the save waits for the transition out, so the entire finish is included. On the death screen it ends and saves the attempt immediately. During a fresh attempt it saves the preceding one. Rebind **Save Last Level Recording** in **F7 → Controls**.
 4. Find the MP4 in `Recordings` beside the game, named for the local time of the request, such as `2026-03-04 15-32-04.mp4`. Wait for the save confirmation before closing the game.
 
 The default is 720p60 at 8 Mbps with game audio and the **Veryfast** encoding preset. Settings apply to the next attempt. **Encoding Preset** ranges from Ultrafast to Medium. Moving toward Medium generally improves quality at the same bitrate but uses more CPU. Try Superfast or Ultrafast if the recording stutters. Keyframes are at most two seconds apart.
 
-The helper keeps compressed video and audio in RAM, with a default 1024 MB budget shared by the current and previous attempts and any save in progress. Encoder and capture memory are additional. If the budget runs out, recording stops instead of dropping the beginning. Disabling the feature or exiting discards unsaved buffers.
+The mod keeps compressed video and audio in anonymous, page-file-backed memory sections, with a default 1024 MB budget shared by the current and previous attempts and any save in progress. Encoder and capture memory are additional. If the budget runs out, recording stops instead of dropping the beginning. Disabling the feature or exiting discards unsaved buffers.
 
 The video includes visible game menus and overlays. Capture runs in real time, so pauses and slow motion are visible. The recorder repeats frames when it falls behind. Check the first saved clip for audio and timing on your system.
 
-Capture is selected automatically. Keep the matching capture library alongside the recording helper when updating.
+Capture is selected automatically.
 
 * **Windows and Proton** use asynchronous Direct3D 11 capture on compatible renderers. Selecting a smaller recording resolution reduces the amount of data sent back from the GPU.
-* **macOS** can use ScreenCaptureKit when available and already authorized for Cuphead. It captures only the Cuphead window. The mod does not request screen recording permission.
 * Unsupported configurations use Unity's built-in capture, which can affect frame pacing. Resizing the game can also switch the current attempt to Unity capture. Check `BepInEx/LogOutput.log` for `Replay capture`, fallback messages and the number of repeated frames. If the game stutters, try 30 FPS or a lower game resolution.
 
 ## How to use
@@ -161,9 +159,36 @@ chmod +x ./run_bepinex.sh
 
 Look in `BepInEx/LogOutput.log` for `Loading [Cuphead.PracticeMod` and `Chainloader startup complete`. At slot select, press **F7** for the practice menu and **F1** to change its shortcut. Try Fn with function keys on a Mac. Search for Root Pack, load the stage, check Ctrl+H and Ctrl+G, save and restore twice, then load another stage. Change a custom RNG setting and check that it survives a restart. If reporting a problem, include the game version, OS, CPU architecture, loader or Proton version, log and first failing step.
 
-### Packaging from source
+### Building from source
 
-Release packaging uses Python 3.8+, Go 1.22+ and Zig 0.13.0 on PATH. `Recorder/build.py` builds the recording helpers and native capture libraries. Players do not need these build tools. Run `go test ./...` in `Recorder` with FFmpeg and ffprobe on PATH for the encoder tests. On Windows, compile the standalone GPU test with `zig cc -target x86_64-windows-gnu -O3 -UNDEBUG Recorder/native/benchmark.c -ld3d11 -o obj/benchmark.exe`. Set `-p:PackagePython=path-to-python` to choose the interpreter or `-p:PackageMod=false` to skip packaging. Use `-p:DeployToCupheadGame=false` to avoid local Steam deployment. After building all four configurations, run `python3 Misc/test_packages.py` (Windows uses `python`) to verify the 11 ZIPs in `out/`.
+1. Open `Cuphead.PracticeMod.sln` in Visual Studio with the **.NET desktop development** workload. Allow NuGet to restore dependencies.
+2. Select **1.0**, **1.1**, **1.2**, or **1.3+** in the solution configuration dropdown.
+3. Choose **Build Solution** (Ctrl+Shift+B). Find the ZIPs and unpacked builds in `out/`. Each ZIP includes `steam_appid.txt` at its root.
+
+MSBuild runs `Misc/PackageCuphead.cs` and uses the prebuilt capture DLLs in `Recorder/native/`. Building requires no game installation, Python, FFmpeg or native compiler. Pass `-p:PackageMod=false` on the command line to skip packaging.
+
+### Optional local deployment
+
+To copy the DLL and PDB to `BepInEx/scripts` and the capture DLL to `BepInEx/recording` after each build, create `Deployment.local.props` beside the solution. Git ignores this file. Adjust the path for your development installation. All configurations deploy to the same folder.
+
+```xml
+<Project>
+    <PropertyGroup>
+        <DeployToCupheadGame>true</DeployToCupheadGame>
+        <CupheadGameDir>C:\Program Files (x86)\Steam\steamapps\common\Cuphead</CupheadGameDir>
+    </PropertyGroup>
+</Project>
+```
+
+Use `-p:DeployToCupheadGame=false` to skip deployment for one command-line build.
+
+### Optional tests and native development
+
+Only when modifying the native capture code, use `Recorder\native\build.cmd` on Windows with MSVC, C11 atomics support and the Windows SDK installed. Run `obj\capture\benchmark32.exe` and `obj\capture\benchmark64.exe` to test capture and scaling.
+
+Run `python Recorder/test.py` on Windows with the .NET SDK, FFmpeg and ffprobe on PATH to check the recorder in 32-bit and 64-bit processes. These tests use synthetic images and audio and do not launch Cuphead.
+
+After building all four configurations, run `python3 Misc/test_packages.py` (Windows uses `python`) to verify the 11 ZIPs in `out/`.
 
 ## Credits
 * [BepInEx](https://github.com/BepInEx/BepInEx)
