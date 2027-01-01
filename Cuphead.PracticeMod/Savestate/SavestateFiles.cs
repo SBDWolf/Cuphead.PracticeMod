@@ -22,8 +22,19 @@ internal static class SavestateFiles {
     private static readonly byte[][] Exponents = { new byte[] { 17 }, new byte[] { 1, 0, 1 } };
     private static readonly int PayloadOffset = Magic.Length + 1 + SignatureBytes;
 
+    // Both Die Houses use the same scene and Level ID. The F7 load override
+    // sets CurrentMap before level initialization, just as a map entry does.
+    internal static string SlotGroup(Levels level) {
+        if (level != Levels.DiceGate) return level.ToString();
+        switch (PlayerData.Data.CurrentMap) {
+            case Scenes.scene_map_world_1: return "DiceGate_Isle1";
+            case Scenes.scene_map_world_2: return "DiceGate_Isle2";
+            default: throw new IOException("Unknown Die House island");
+        }
+    }
+
     private static string FileName(Levels level, int slot) =>
-        Path.Combine(Path.Combine(Root, level.ToString()), $"Slot{slot + 1:D3}.state");
+        Path.Combine(Path.Combine(Root, SlotGroup(level)), $"Slot{slot + 1:D3}.state");
 
     internal sealed class DuplicateSlotException : IOException {
         internal DuplicateSlotException(int slot) : base($"Multiple files for Slot {slot + 1}.\nKeep only one.") { }

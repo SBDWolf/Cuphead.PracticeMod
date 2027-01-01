@@ -33,6 +33,8 @@ internal static class SnapshotEngine {
         AnimatorRegistry.Capture(snapshot);
         ActivationReplay.CaptureAwokenPreCapture(snapshot);
         FieldDumper.CaptureStatics(walker);
+        if (Level.Current.type == Level.Type.Tutorial)
+            snapshot.Dialogue = DialogueSnapshot.Capture(snapshot);
 
         snapshot.UnityRandomState = UnityEngine.Random.state;
         snapshot.TimeScale = PausedCapture.ResumeScale;
@@ -94,6 +96,8 @@ internal static class SnapshotEngine {
             throw new InvalidOperationException("Savestate belongs to another scene");
         }
 
+        if (Level.Current.type == Level.Type.Tutorial)
+            DialogueSnapshot.Validate(snapshot.Dialogue);
         bool leavingMenu = PausedCapture.Menu() != null;
         // Activation changes while rebuilding the scene must not consume the old slot's replays.
         ActivationReplay.PrepareRestore(snapshot);
@@ -135,6 +139,8 @@ internal static class SnapshotEngine {
             complete &= RunPhase("restore sprite visuals", delegate {
                 RestoreSpriteVisuals(snapshot);
             });
+            if (Level.Current.type == Level.Type.Tutorial)
+                complete &= RunPhase("restore dialogue", () => DialogueSnapshot.Restore(snapshot));
             complete &= RunPhase("restore invokes", delegate {
                 DestroyInterceptor.RestoreDelayed(snapshot);
                 InvokeTracker.Restore(snapshot);

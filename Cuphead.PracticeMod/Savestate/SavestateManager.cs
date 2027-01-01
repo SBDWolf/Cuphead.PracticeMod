@@ -39,11 +39,11 @@ public class SavestateManager : PluginComponent {
         }
     }
 
-    private static readonly Dictionary<Levels, LevelSlots> banks = new Dictionary<Levels, LevelSlots>();
+    private static readonly Dictionary<string, LevelSlots> banks = new Dictionary<string, LevelSlots>();
 
     private static LevelSlots CurrentSlots() {
-        Levels level = Level.Current.CurrentLevel;
-        if (!banks.TryGetValue(level, out var bank)) banks.Add(level, bank = new LevelSlots());
+        string group = SavestateFiles.SlotGroup(Level.Current.CurrentLevel);
+        if (!banks.TryGetValue(group, out var bank)) banks.Add(group, bank = new LevelSlots());
         return bank;
     }
 
@@ -161,7 +161,8 @@ public class SavestateManager : PluginComponent {
 
     private static bool InPlayableLevel() {
         Level level = Level.Current;
-        return level != null && (level.type == Level.Type.Battle || level.type == Level.Type.Platforming);
+        return level != null && (level.type == Level.Type.Battle || level.type == Level.Type.Platforming ||
+            level.type == Level.Type.Tutorial);
     }
 
     // Started waits for the Ready animation. Initialized already has the
@@ -175,11 +176,15 @@ public class SavestateManager : PluginComponent {
         return PausedCapture.Menu() != null;
     }
 
+    // Some noncombat levels set Ending to lock controls during dialogue.
+    private static bool CanCaptureLevel() => InsideLevel() && (!Level.Current.Ending ||
+        (Level.Current.type == Level.Type.Tutorial && DialogueSnapshot.Active));
+
     private static bool TryQueueSave() {
         if (pendingSave || pendingRestore) {
             return false;
         }
-        if (InsideLevel() && !Level.Current.Ending) {
+        if (CanCaptureLevel()) {
             if (!CanCapturePause()) {
                 Toast.Show("Wait for gameplay or the main pause menu");
                 return false;
@@ -299,7 +304,7 @@ public class SavestateManager : PluginComponent {
     }
 
     private static void DoSave() {
-        if (!InsideLevel() || Level.Current.Ending || !CanCapturePause()) {
+        if (!CanCaptureLevel() || !CanCapturePause()) {
             Toast.Show("Cannot save during a freeze or transition");
             return;
         }
@@ -360,12 +365,12 @@ public class SavestateManager : PluginComponent {
             Toast.Show("Wait for gameplay or the main pause menu");
             return;
         }
-        bool endingAtRestore = Level.Current.Ending;
-        var bank = CurrentSlots();
+        bool endingAtRestore = Level.Current.Ending && Level.Current.type != Level.Type.Tutorial;
         int activeSlot = selectedSlot;
         bool restored = false;
         SavestateFiles.SlotFile file = null;
         try {
+            var bank = CurrentSlots();
             if (bank.UseDisk(activeSlot)) file = SavestateFiles.Find(Level.Current.CurrentLevel, activeSlot);
             if (approved != null && !source.Matches(file)) {
                 Toast.Show("Savestate changed. Load again.");
@@ -472,6 +477,7 @@ public class SavestateManager : PluginComponent {
         private static void BeforeSceneLoad() {
             openingTransition = false;
             pendingSave = pendingRestore = false;
+            DialogueSnapshot.LeaveScene();
             DestroyInterceptor.Unarm();
         }
     }

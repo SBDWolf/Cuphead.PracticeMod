@@ -24,6 +24,7 @@ internal sealed class Snapshot {
     public Rng.RngState.SessionSnapshot RngSession = new Rng.RngState.SessionSnapshot();
     public Random.State UnityRandomState;
     public float TimeScale = 1f;
+    public DialogueSnapshot Dialogue;
     public bool FrameAdvancePaused;
     public bool AudioPaused;
     public float CaptureTime;

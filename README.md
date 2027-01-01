@@ -90,7 +90,9 @@ Press `F7` to open the in-game RNG menu built on uGUI. Press `F7` or `Esc` again
 * Glumstone The Giant, Esther Winchester, Mortimer Freeze, The Howling Aces, The Moonshine Mob, Chef Saltbaker and Angel and Devil are wired for the 1.3+ build only (DLC stages).
 
 ## Savestates
-Each boss and Run & Gun level has 100 independent slots. Entering or restarting a stage silently selects slot 1 without clearing any saved states. Rebind the shortcuts under **F7 → Controls → Savestates**.
+Each boss, Run & Gun, tutorial, Elder Kettle's House, Die House and King of Games' Castle has 100 independent slots. The two Die Houses use separate folders, `DiceGate_Isle1` and `DiceGate_Isle2`. Overworld maps and shops are excluded.
+
+Entering or restarting a stage silently selects slot 1 without clearing any saved states. Rebind the shortcuts under **F7 → Controls → Savestates**.
 
 - `F8` / `F9` - cycle through slots 1–100. The selected slot appears briefly in the bottom left with `(Free)` next to its number if empty.
 - `Ctrl+F8` / `Ctrl+F9` - jump back or forward 10 slots, wrapping around at either end. Rebind **Back 10 Slots** and **Forward 10 Slots** under **F7 → Controls → Savestates**.
@@ -100,6 +102,7 @@ Each boss and Run & Gun level has 100 independent slots. Entering or restarting 
 - `F11` - **Load State** restores the selected slot for the current level only. Neither shortcut changes stages.
 - Both shortcuts work from the main Esc/Start pause menu once it has finished opening, and while paused with the mod's frame advance controls. Restoring a paused save returns to the same pause mode. Restoring a running save resumes gameplay even if you load it while paused. Pause submenus and temporary freezes such as supers remain excluded.
 - You can save and load during the level intro before gameplay starts. Once the level has initialized, requests made during the opening fade run on the first frame after the scene loader finishes.
+- In the tutorials, houses and King's Castle you can save and load during conversations, including at a choice. Loading a pre-conversation slot exits the conversation. Restored dialogue flags last for the practice scene and are kept out of profile saves.
 
 Semantics and caveats:
 

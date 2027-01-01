@@ -27,6 +27,10 @@ internal sealed class PortableSnapshot {
             Mode = (Level.Mode)r.ReadInt32();
             Scene = r.ReadString();
             Multiplayer = r.ReadBoolean();
+            // Only the newly supported Die House needs a location discriminator.
+            // A renamed or shared file must still match the active island.
+            if (LevelId == Levels.DiceGate && (Scenes)r.ReadInt32() != PlayerData.Data.CurrentMap)
+                throw new PortableCompatibilityException("Savestate belongs to a different Die House");
             body = (int)r.BaseStream.Position;
         }
     }
@@ -60,6 +64,7 @@ internal sealed class PortableSnapshot {
             w.Write((int)Level.Current.mode);
             w.Write(s.SceneName);
             w.Write(PlayerManager.Multiplayer);
+            if (Level.Current.CurrentLevel == Levels.DiceGate) w.Write((int)PlayerData.Data.CurrentMap);
             var schema = new PortableSchema();
             scene.Write(w, s, schema);
             var graph = new PortableGraph(scene, schema, output: w);
@@ -101,7 +106,8 @@ internal sealed class PortableSnapshot {
             graph.Write(s.AwokenPreCapture);
             graph.Write(s.UnstartedCollisionChildren);
             // Optional extension. Earlier saves stored only the running speed.
-            if (s.FrameAdvancePaused) w.Write(true);
+            if (s.FrameAdvancePaused || s.Dialogue != null) w.Write(s.FrameAdvancePaused);
+            if (s.Dialogue != null) graph.Write(s.Dialogue);
             int end = checked((int)stream.Position);
             schema.Write(w);
             w.Write(end);
@@ -182,6 +188,8 @@ internal sealed class PortableSnapshot {
                 s.AwokenPreCapture.AddRange((List<GameObject>)graph.Read());
                 s.UnstartedCollisionChildren.AddRange((List<MonoBehaviour>)graph.Read());
                 if (r.BaseStream.Position < end) s.FrameAdvancePaused = r.ReadBoolean();
+                if (r.BaseStream.Position < end && Level.Current.type == Level.Type.Tutorial)
+                    s.Dialogue = (DialogueSnapshot)graph.Read();
                 if (r.BaseStream.Position != end) throw new IOException("Incomplete snapshot");
                 s.PortableHandles.AddRange(graph.Handles);
                 return s;
