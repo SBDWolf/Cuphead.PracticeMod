@@ -23,7 +23,52 @@ internal static class SavestateFiles {
     private static readonly int PayloadOffset = Magic.Length + 1 + SignatureBytes;
 
     private static string FileName(Levels level, int slot) =>
-        Path.Combine(Path.Combine(Root, level.ToString()), "Slot" + (slot + 1) + ".state");
+        Path.Combine(Path.Combine(Root, level.ToString()), $"Slot{slot + 1:D3}.state");
+
+    internal sealed class DuplicateSlotException : IOException {
+        internal DuplicateSlotException(int slot) : base($"Multiple files for Slot {slot + 1}.\nKeep only one.") { }
+    }
+
+    // Filename metadata is local to this installation, outside the signed payload.
+    internal sealed class SlotFile {
+        internal readonly string FilePath, Name;
+        private readonly long length;
+        private readonly DateTime modified;
+
+        internal SlotFile(string path, string name) {
+            FilePath = path;
+            Name = name;
+            var info = new FileInfo(path);
+            length = info.Length;
+            modified = info.LastWriteTimeUtc;
+        }
+
+        internal bool Matches(SlotFile other) => other != null && FilePath == other.FilePath &&
+            length == other.length && modified == other.modified;
+    }
+
+    internal static SlotFile Find(Levels level, int slot) {
+        string path = FileName(level, slot);
+        string directory = Path.GetDirectoryName(path);
+        if (!Directory.Exists(directory)) return null;
+        string plain = Path.GetFileName(path);
+        // Keep old names readable. Both spellings refer to the same slot,
+        // including for duplicate detection and replacement.
+        string legacy = $"Slot{slot + 1}.state";
+        SlotFile found = null;
+        foreach (string candidate in Directory.GetFiles(directory)) {
+            string file = Path.GetFileName(candidate);
+            int split = file.LastIndexOf("__", StringComparison.Ordinal);
+            string tail = split < 0 ? file : file.Substring(split + 2);
+            if (!tail.Equals(plain, StringComparison.OrdinalIgnoreCase) &&
+                !tail.Equals(legacy, StringComparison.OrdinalIgnoreCase)) continue;
+            string name = split < 0 ? null : file.Substring(0, split).Trim();
+            if (name == "") continue;
+            if (found != null) throw new DuplicateSlotException(slot);
+            found = new SlotFile(candidate, name);
+        }
+        return found;
+    }
 
     private static string PublicName(byte[] fingerprint) =>
         "Savestate-" + BitConverter.ToString(fingerprint).Replace("-", "") + ".pub";
@@ -40,25 +85,24 @@ internal static class SavestateFiles {
 
     // Key generation can take seconds on Unity Mono. Keep Unity and the snapshot
     // graph off the worker thread. Save retries any failed setup synchronously.
-    internal static void Prepare(bool create = true) {
-        if (!create && !File.Exists(PrivateKey)) return;
+    // The optional callback runs on the worker thread. Only publish the public
+    // fingerprint there, leaving any Unity UI updates to the main thread.
+    internal static void Prepare(Action<string> onPrepared = null) {
         ThreadPool.QueueUserWorkItem(_ => {
+            string fingerprint = null;
             try {
                 Directory.CreateDirectory(TrustedKeys);
                 EnsureKey();
+                if (onPrepared == null) return;
                 using (var rsa = Provider())
                 using (var hash = new SHA256Managed()) {
                     rsa.ImportCspBlob(File.ReadAllBytes(PrivateKey));
-                    string fingerprint = DisplayFingerprint(hash.ComputeHash(rsa.ExportCspBlob(false)));
-                    string path = Path.Combine(Config, "savestate-fingerprint.txt");
-                    lock (KeyLock) {
-                        if (!File.Exists(path) || File.ReadAllText(path) != fingerprint)
-                            File.WriteAllText(path, fingerprint);
-                    }
+                    fingerprint = DisplayFingerprint(hash.ComputeHash(rsa.ExportCspBlob(false)));
                 }
             } catch (Exception e) {
                 Plugin.Log.LogWarning("Savestate key setup failed: " + e.Message);
             }
+            onPrepared?.Invoke(fingerprint);
         });
     }
 
@@ -79,7 +123,7 @@ internal static class SavestateFiles {
         }
     }
 
-    internal static void Save(int slot, PortableSnapshot snapshot) {
+    internal static SlotFile Save(int slot, PortableSnapshot snapshot) {
         if (snapshot.Data.Length > MaxSnapshotBytes) throw new IOException("Savestate too large");
         string path = FileName(snapshot.LevelId, slot);
         Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -108,8 +152,22 @@ internal static class SavestateFiles {
                     file.Write(signature, 0, signature.Length);
                 }
             }
-            if (File.Exists(path)) File.Replace(temp, path, null);
-            else File.Move(temp, path);
+            // Recheck after capture and signing. Never discard a named file
+            // until the replacement is ready, and roll back a failed replace.
+            SlotFile previous = Find(snapshot.LevelId, slot);
+            if (previous == null) File.Move(temp, path);
+            else if (previous.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase)) {
+                path = previous.FilePath;
+                File.Replace(temp, path, null);
+            } else {
+                File.Move(previous.FilePath, path);
+                try { File.Replace(temp, path, null); }
+                catch {
+                    File.Move(path, previous.FilePath);
+                    throw;
+                }
+            }
+            return new SlotFile(path, null);
         } finally {
             if (File.Exists(temp)) File.Delete(temp);
         }
@@ -206,11 +264,9 @@ internal static class SavestateFiles {
         }
     }
 
-    internal static PortableSnapshot Load(Levels level, int slot) {
-        string path = FileName(level, slot);
-        if (!File.Exists(path)) return null;
+    internal static PortableSnapshot Load(Levels level, SlotFile file) {
         byte[] bytes;
-        using (var reader = new BinaryReader(File.OpenRead(path))) {
+        using (var reader = new BinaryReader(File.OpenRead(file.FilePath))) {
             long length = reader.BaseStream.Length;
             if (length <= 32 || length > MaxFileBytes) throw new IOException("Invalid savestate size");
             bytes = reader.ReadBytes((int)length);

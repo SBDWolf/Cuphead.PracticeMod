@@ -9,15 +9,12 @@ using Object = UnityEngine.Object;
 
 namespace BepInEx.CupheadPracticeMod.Savestate;
 
-// Only read authenticated, same-build files. The wire format uses runtime field
-// order and method tokens. References are numbered before descending into fields.
+// Type and callback IDs index the authenticated snapshot's prevalidated schema.
+// Object references are numbered before descending into fields.
 internal sealed class PortableGraph {
-    private const BindingFlags Declared = BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic;
+    private readonly PortableSchema schema;
     private readonly Dictionary<object, int> written = new Dictionary<object, int>(FieldDumper.RefComparer);
     private readonly List<object> read = new List<object>();
-    private readonly Dictionary<Type, int> typeIds = new Dictionary<Type, int>();
-    private readonly List<Type> types = new List<Type>();
-    private readonly Dictionary<Type, FieldInfo[]> fields = new Dictionary<Type, FieldInfo[]>();
     private readonly PortableScene scene;
     private readonly BinaryWriter output;
     private readonly BinaryReader input;
@@ -27,39 +24,15 @@ internal sealed class PortableGraph {
     // A real, short-lived ticket is safe to stop. A fabricated wrapper isn't.
     private static IEnumerator Ticket() { yield return null; }
 
-    internal PortableGraph(PortableScene scene, BinaryWriter output = null, BinaryReader input = null) {
+    internal PortableGraph(PortableScene scene, PortableSchema schema, BinaryWriter output = null, BinaryReader input = null) {
         this.scene = scene;
+        this.schema = schema;
         this.output = output;
         this.input = input;
     }
 
-    private FieldInfo[] Fields(Type type) {
-        if (!fields.TryGetValue(type, out var result)) {
-            var list = new List<FieldInfo>();
-            for (Type t = type; t != null && t != typeof(object); t = t.BaseType) {
-                foreach (var field in t.GetFields(Declared | BindingFlags.Instance)) {
-                    if (!field.FieldType.IsPointer) list.Add(field);
-                }
-            }
-            fields[type] = result = list.ToArray();
-        }
-        return result;
-    }
-
-    private void WriteType(Type type) {
-        if (typeIds.TryGetValue(type, out int id)) output.Write(id);
-        else {
-            output.Write(typeIds.Count);
-            typeIds.Add(type, typeIds.Count);
-            output.Write(PortableTypeName.Write(type));
-        }
-    }
-
-    private Type ReadType() {
-        int id = input.ReadInt32();
-        if (id == types.Count) types.Add(PortableTypeName.Read(input.ReadString()));
-        return types[id];
-    }
+    private void WriteType(Type type) => output.Write(schema.Id(type));
+    private Type ReadType() => schema.TypeAt(input.ReadInt32());
 
     private enum Kind : byte {
         Null, Reference, Native, Handle, Scalar, Array, Dictionary, Callback, RuntimeType, Fields, Current, Input
@@ -131,13 +104,12 @@ internal sealed class PortableGraph {
                 var calls = ((Delegate)value).GetInvocationList();
                 output.Write(calls.Length);
                 foreach (var call in calls) {
-                    WriteType(call.Method.DeclaringType);
-                    output.Write(call.Method.MetadataToken);
+                    output.Write(schema.MethodId(call.Method));
                     Write(call.Target);
                 }
                 break;
             default:
-                foreach (var field in Fields(t)) Write(field.GetValue(value));
+                foreach (var field in schema.Fields(t)) Write(field.GetValue(value));
                 break;
         }
     }
@@ -200,22 +172,18 @@ internal sealed class PortableGraph {
                 Delegate callbacks = null;
                 int n = input.ReadInt32();
                 for (int j = 0; j < n; j++) {
-                    Type owner = ReadType();
-                    int token = input.ReadInt32();
+                    var method = schema.MethodAt(input.ReadInt32());
                     object target = Read();
-                    foreach (var method in owner.GetMethods(Declared | BindingFlags.Instance | BindingFlags.Static)) {
-                        if (method.MetadataToken != token || (!method.IsStatic && target == null)) continue;
-                        var callback = Delegate.CreateDelegate(t, target, method, false);
-                        if (callback != null) callbacks = Delegate.Combine(callbacks, callback);
-                        break;
-                    }
+                    // A destroyed Unity target may have been serialized as null.
+                    if (target == null && !method.IsStatic) continue;
+                    callbacks = Delegate.Combine(callbacks, Delegate.CreateDelegate(t, target, method, true));
                 }
                 value = callbacks;
                 break;
             case Kind.Fields:
                 value = FormatterServices.GetUninitializedObject(t);
                 if (!t.IsValueType) read[id] = value;
-                foreach (var field in Fields(t)) field.SetValue(value, Read());
+                foreach (var field in schema.Fields(t)) field.SetValue(value, Read());
                 break;
             default: throw new IOException("Unknown savestate value");
         }

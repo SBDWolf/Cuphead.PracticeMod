@@ -11,6 +11,8 @@ namespace BepInEx.CupheadPracticeMod.Menu;
 /// FontName can be set to the name of any Unity Font loaded by the game to override the default pick.
 /// </summary>
 internal static class MenuTheme {
+    public const int SlotToastWidth = 640;
+
     // Hitbox outline colors use six-digit RGB hex codes without a leading #.
     internal static class HitboxColors {
         // Pickup zones and map secrets
@@ -144,7 +146,9 @@ internal static class MenuTheme {
     public static readonly float PageScrollbarInset = 2f;
     public static readonly Color PageScrollbarTrack = WindowBg;
     public static readonly Color PageScrollbarThumb = ButtonBg;
-    public static readonly Vector2 TrustDialogSize = new Vector2(840f, 388f);
+    public static readonly Vector2 TrustDialogSize = new Vector2(840f, 312f);
+    public const float TrustFingerprintGap = 32f;
+    public const float TrustFingerprintHeight = 108f + TrustFingerprintGap;
     public static readonly Vector2 TrustButtonSize = new Vector2(230f, 50f);
     public static readonly float SidebarStageHeight = 38f;
     public static readonly float SidebarStageStep = 40f;

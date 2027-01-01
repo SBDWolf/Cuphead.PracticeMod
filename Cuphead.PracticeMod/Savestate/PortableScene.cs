@@ -22,7 +22,7 @@ internal sealed class PortableScene {
         objects.Add(obj);
     }
 
-    internal void Write(BinaryWriter w, Snapshot snapshot) {
+    internal void Write(BinaryWriter w, Snapshot snapshot, PortableSchema schema) {
         w.Write(snapshot.GameObjects.Count);
         foreach (var record in snapshot.GameObjects) {
             var go = record.GameObject;
@@ -32,7 +32,7 @@ internal sealed class PortableScene {
             Add(go);
             w.Write(record.Components.Count);
             foreach (var c in record.Components) {
-                w.Write(PortableTypeName.Write(c.Component.GetType()));
+                w.Write(schema.ComponentId(c.Component.GetType()));
                 Add(c.Component);
             }
         }
@@ -91,7 +91,7 @@ internal sealed class PortableScene {
         foreach (var go in created) if (go != null) Object.Destroy(go);
     }
 
-    internal int Read(BinaryReader r, Snapshot snapshot) {
+    internal int Read(BinaryReader r, Snapshot snapshot, PortableSchema schema) {
         var activeScene = SceneManager.GetActiveScene();
         var roots = new List<GameObject>(activeScene.GetRootGameObjects());
         roots.AddRange(DestroyInterceptor.GetAliveDontDestroyRoots());
@@ -117,7 +117,7 @@ internal sealed class PortableScene {
             Transform parent = p < 0 ? null : ((GameObject)objects[p]).transform;
             string name = r.ReadString();
             var types = new Type[r.ReadInt32()];
-            for (int j = 0; j < types.Length; j++) types[j] = PortableTypeName.Read(r.ReadString());
+            for (int j = 0; j < types.Length; j++) types[j] = schema.TypeAt(r.ReadInt32());
             GameObject go = null;
             int length = parent == null ? roots.Count : parent.childCount;
             for (int j = 0; j < length; j++) {

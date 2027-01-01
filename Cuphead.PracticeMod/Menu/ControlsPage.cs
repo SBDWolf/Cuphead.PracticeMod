@@ -81,6 +81,8 @@ internal sealed class ControlsPage {
         Add("Load State", Settings.LoadState);
         Add("Previous Slot", Settings.SavestateSlotDecrement);
         Add("Next Slot", Settings.SavestateSlotIncrement);
+        Add("Back 10 Slots", Settings.SavestateSlotDecrementTen);
+        Add("Forward 10 Slots", Settings.SavestateSlotIncrementTen);
 
         if (Settings.RecordingSupported) {
             Section("Recording");

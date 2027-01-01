@@ -1,4 +1,6 @@
 ﻿using System.Collections;
+using System.Globalization;
+using BepInEx.CupheadPracticeMod.Menu;
 using UnityEngine;
 
 namespace BepInEx.CupheadPracticeMod.Components;
@@ -6,6 +8,8 @@ namespace BepInEx.CupheadPracticeMod.Components;
 public class Toast : PluginComponent {
     private static Toast instance;
     private string text = "";
+    private string slotName, fittedText;
+    private int fittedWidth;
 
     private static GUIStyle textStyle = new() {
         alignment = TextAnchor.LowerLeft,
@@ -19,7 +23,14 @@ public class Toast : PluginComponent {
     public static void Show(string text) {
         instance.StopAllCoroutines();
         instance.text = text;
+        instance.slotName = null;
+        instance.fittedText = null;
         instance.StartCoroutine(ClearToast());
+    }
+
+    internal static void ShowSlot(string message, string name) {
+        Show(message);
+        instance.slotName = name;
     }
 
     private static IEnumerator ClearToast() {
@@ -35,8 +46,27 @@ public class Toast : PluginComponent {
 
     private void OnGUI() {
         if (text.Length > 0) {
-            DrawTextWithOutline(new Rect(0, Screen.height - 100, 400, 100), text, textStyle, Color.black, Color.white, 0);
+            int width = slotName == null ? 400 : Mathf.Min(Screen.width, MenuTheme.SlotToastWidth);
+            if (slotName != null && (fittedText == null || width != fittedWidth)) {
+                fittedWidth = width;
+                fittedText = text + "\n" + FitName(slotName, width);
+            }
+            DrawTextWithOutline(new Rect(0, Screen.height - 100, width, 100), fittedText ?? text, textStyle, Color.black, Color.white, 0);
         }
+    }
+
+    private static string FitName(string name, int width) {
+        var content = new GUIContent(name);
+        if (textStyle.CalcSize(content).x <= width) return name;
+        int[] starts = StringInfo.ParseCombiningCharacters(name);
+        int low = 0, high = starts.Length;
+        while (low + 1 < high) {
+            int mid = (low + high) / 2;
+            content.text = name.Substring(0, starts[mid]) + "...";
+            if (textStyle.CalcSize(content).x <= width) low = mid;
+            else high = mid;
+        }
+        return name.Substring(0, starts[low]) + "...";
     }
 
     // http://answers.unity.com/answers/1386982/view.html

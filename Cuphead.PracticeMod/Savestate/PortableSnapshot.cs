@@ -18,21 +18,11 @@ internal sealed class PortableSnapshot {
     internal PortableSnapshot(byte[] data) {
         Data = data;
         using (var r = new BinaryReader(new MemoryStream(data))) {
-            // Narrow migration for the last release that captured SceneLoader. These
-            // builds have identical field layouts and method tokens. Remove this
-            // exception before changing either, including compiler-generated members.
-#if v1_0
-            const string previousBuild = "09861da7-5549-4e4c-ab24-7c407b20e146";
-#elif v1_1
-            const string previousBuild = "7b4b8ad1-311b-42b3-92fd-62581f9db42a";
-#elif v1_2
-            const string previousBuild = "d0f566fa-6471-4a32-ab9f-0fd3d62d00a1";
-#else
-            const string previousBuild = "4d91e339-5177-4a29-8694-ffef5be60eee";
-#endif
             string source = r.ReadString();
-            if (source != Build && source != "CPM1/" + typeof(Level).Module.ModuleVersionId + "/" + previousBuild)
-                throw new IOException("Incompatible game or mod build");
+            if (source != Build)
+                throw new PortableCompatibilityException(source.StartsWith("CPM1/")
+                    ? "Old savestate format. Please recreate this slot."
+                    : "Incompatible savestate format or Cuphead build");
             LevelId = (Levels)r.ReadInt32();
             Mode = (Level.Mode)r.ReadInt32();
             Scene = r.ReadString();
@@ -42,10 +32,14 @@ internal sealed class PortableSnapshot {
     }
 
     private readonly int body;
-    private static readonly string Build = "CPM1/" + typeof(Level).Module.ModuleVersionId + "/" +
-        typeof(PortableSnapshot).Module.ModuleVersionId;
+    // Bump the format for incompatible wire or restore semantics. The schema
+    // separately checks the actual types used by this slot across mod releases.
+    private static readonly string Build = "CPM2/" + typeof(Level).Module.ModuleVersionId;
 
-    private static bool GameplayStatic(FieldInfo field) {
+    internal static bool RestoreScriptFields(Type type) =>
+        type.Assembly == typeof(Level).Assembly && !FieldDumper.IsExcludedType(type);
+
+    internal static bool GameplayStatic(FieldInfo field) {
         Type owner = field.DeclaringType;
         // Never import the profile, file selection, platform services, device
         // bindings or scene loader from another run.
@@ -66,8 +60,9 @@ internal sealed class PortableSnapshot {
             w.Write((int)Level.Current.mode);
             w.Write(s.SceneName);
             w.Write(PlayerManager.Multiplayer);
-            scene.Write(w, s);
-            var graph = new PortableGraph(scene, output: w);
+            var schema = new PortableSchema();
+            scene.Write(w, s, schema);
+            var graph = new PortableGraph(scene, schema, output: w);
             foreach (var record in s.GameObjects) {
                 graph.Write(record.GameObject);
                 w.Write(record.ActiveInHierarchy);
@@ -81,15 +76,14 @@ internal sealed class PortableSnapshot {
                     graph.Write(c.Enabled);
                     graph.Write(c.Props);
                     if (c.Fields == null) throw new IOException("Incomplete component capture");
-                    if (RestoreScriptFields(c.Component))
+                    if (RestoreScriptFields(c.Component.GetType()))
                         foreach (var value in c.Fields.Values) graph.Write(value);
                 }
             }
             foreach (var entry in s.Statics) {
                 if (!GameplayStatic(entry.Field)) continue;
                 w.Write(true);
-                graph.Write(entry.Field.DeclaringType);
-                w.Write(entry.Field.Name);
+                w.Write(schema.AddStatic(entry.Field));
                 graph.Write(entry.Value);
             }
             w.Write(false);
@@ -106,6 +100,9 @@ internal sealed class PortableSnapshot {
             graph.Write(s.PendingCrossFades);
             graph.Write(s.AwokenPreCapture);
             graph.Write(s.UnstartedCollisionChildren);
+            int end = checked((int)stream.Position);
+            schema.Write(w);
+            w.Write(end);
             w.Flush();
             return new PortableSnapshot(stream.ToArray());
         }
@@ -114,20 +111,22 @@ internal sealed class PortableSnapshot {
     // Third-party components like TextMeshPro own instance-specific meshes
     // and materials. Replacing their caches with assets matched by name can
     // cause two components to destroy the same native resource at unload.
-    private static readonly FieldInfo[] NoFields = new FieldInfo[0];
-    private static bool RestoreScriptFields(Component component) =>
-        component.GetType().Assembly == typeof(Level).Assembly &&
-        !FieldDumper.IsExcludedType(component.GetType());
-
     internal Snapshot Bind(int slot) {
         var scene = new PortableScene();
         var s = new Snapshot(Scene, slot);
         var walker = new GraphWalker(s);
         try {
             using (var r = new BinaryReader(new MemoryStream(Data))) {
+                // Resolve the entire schema before scene.Read can instantiate anything.
+                r.BaseStream.Position = Data.Length - sizeof(int);
+                int end = r.ReadInt32();
+                if (end < body || end >= Data.Length - sizeof(int)) throw new IOException("Invalid schema offset");
+                r.BaseStream.Position = end;
+                var schema = PortableSchema.Read(r);
+                if (r.BaseStream.Position != Data.Length - sizeof(int)) throw new IOException("Invalid schema length");
                 r.BaseStream.Position = body;
-                int objectCount = scene.Read(r, s);
-                var graph = new PortableGraph(scene, input: r);
+                int objectCount = scene.Read(r, s, schema);
+                var graph = new PortableGraph(scene, schema, input: r);
                 for (int objectIndex = 0; objectIndex < objectCount; objectIndex++) {
                     var record = new GameObjectRecord((GameObject)graph.Read()) {
                         ActiveInHierarchy = r.ReadBoolean(), ActiveSelf = r.ReadBoolean(),
@@ -140,8 +139,7 @@ internal sealed class PortableSnapshot {
                     int count = r.ReadInt32();
                     for (int i = 0; i < count; i++) {
                         Component component = (Component)graph.Read();
-                        var fields = RestoreScriptFields(component)
-                            ? FieldDumper.GetInstanceFields(component.GetType()) : NoFields;
+                        var fields = schema.ComponentFields(component.GetType());
                         var node = new PlainNode(component, fields, new object[fields.Length]);
                         if (!loader) s.PlainNodes.Add(node);
                         var c = new ComponentRecord(component, node) { Enabled = (bool?)graph.Read() };
@@ -160,10 +158,7 @@ internal sealed class PortableSnapshot {
                     }
                 }
                 while (r.ReadBoolean()) {
-                    Type owner = (Type)graph.Read();
-                    var field = owner.GetField(r.ReadString(), BindingFlags.DeclaredOnly | BindingFlags.Static |
-                        BindingFlags.Public | BindingFlags.NonPublic);
-                    if (!GameplayStatic(field)) throw new IOException("Unexpected static");
+                    var field = schema.StaticAt(r.ReadInt32());
                     object value = graph.Read(field.GetValue(null));
                     s.Statics.Add(new StaticNode(field, value));
                     walker.DiscoverValue(value);
@@ -184,7 +179,7 @@ internal sealed class PortableSnapshot {
                 s.PendingCrossFades.AddRange((List<CrossFadeRecord>)graph.Read());
                 s.AwokenPreCapture.AddRange((List<GameObject>)graph.Read());
                 s.UnstartedCollisionChildren.AddRange((List<MonoBehaviour>)graph.Read());
-                if (r.BaseStream.Position != Data.Length) throw new IOException("Incomplete snapshot");
+                if (r.BaseStream.Position != end) throw new IOException("Incomplete snapshot");
                 s.PortableHandles.AddRange(graph.Handles);
                 return s;
             }

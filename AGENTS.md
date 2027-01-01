@@ -351,7 +351,7 @@ There is no comprehensive automated RNG test suite. Compilation validates API/ve
 
 ## Savestate engine principles
 
-- Disk compatibility depends on serialized field order, generated iterator types, and callback metadata tokens. The `previousBuild` exception in `PortableSnapshot` covers the specific builds that captured SceneLoader. Remove the exception if those layouts or tokens change. Check each target against its previous DLL before carrying compatibility forward.
+- Disk saves use the Cuphead module ID and a separate format version in `PortableSnapshot`. Keep the version stable for compatible mod updates. Bump it for incompatible wire or restore semantics that `PortableSchema` cannot detect, including changes to the meaning of saved fields, enum values, or callbacks. Preserve preflight validation before scene mutation, stable callback signatures and iterator checks. Test updates with a file from the previous release, including Script Engine loads. Never use mod metadata tokens as persistent IDs.
 
 The savestate engine (Cuphead.PracticeMod/Savestate/) snapshots the live scene and replays it on load. Its rules are system-level; boss-specific patchwork must be avoided.
 

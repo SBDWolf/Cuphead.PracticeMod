@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -24,29 +24,46 @@ internal static class SavestateTrustDialog {
         Ui.Rect(panel).sizeDelta = MenuTheme.TrustDialogSize;
         Ui.Panel(panel, MenuTheme.WindowBg);
 
-        void Line(string message, float top, float height, int size, Color color) {
+        GameObject Line(string message, float top, float height, int size, Color color) {
             var line = Ui.Create("Label", panel.transform);
             Ui.Band(line, top, height);
             Ui.Rect(line).sizeDelta -= Vector2.right * MenuTheme.Padding * 4f;
             Ui.Label(line, message, size, color, TextAnchor.MiddleCenter);
+            return line;
         }
 
         Line("Unrecognized Savestate Creator", 12f, 50f, MenuTheme.FontSizeTitle, MenuTheme.Accent);
-        Line("A malicious savestate may run harmful code on your computer.\nOnly continue if you trust the creator.",
-            66f, 64f, MenuTheme.FontSizeLabel, MenuTheme.Text);
-        Line("Verify this fingerprint with the creator before loading.",
-            142f, 30f, MenuTheme.FontSizeButton, MenuTheme.TextDim);
-        Line(fingerprint, 176f, 64f, MenuTheme.FontSizeLabel, MenuTheme.Accent);
-        Line("This also trusts future savestates signed by the same key.",
-            254f, 32f, MenuTheme.FontSizeButton, MenuTheme.Text);
+        Line("You haven't trusted this creator before.", 64f, 32f, MenuTheme.FontSizeLabel, MenuTheme.Text);
+        Line("Malicious savestates may run harmful code on your computer.\nOnly continue if you trust the person who provided this file.",
+            104f, 68f, MenuTheme.FontSizeLabel, MenuTheme.Text);
+        Line("Future savestates from this creator will load without confirmation.",
+            182f, 36f, MenuTheme.FontSizeButton, MenuTheme.TextDim);
+        var hint = Line("Compare this fingerprint with the creator’s to confirm who made this savestate.",
+            222f + MenuTheme.TrustFingerprintGap, 32f, MenuTheme.FontSizeButton, MenuTheme.TextDim);
+        var key = Line(fingerprint, 254f + MenuTheme.TrustFingerprintGap, 64f, MenuTheme.FontSizeLabel, MenuTheme.Accent);
+        key.name = "Fingerprint";
+        hint.SetActive(false);
+        key.SetActive(false);
 
-        void Choice(string name, Action action, int side) {
+        GameObject Choice(string name, Action action, int side) {
             Vector2 size = MenuTheme.TrustButtonSize;
             var button = Ui.TextButton(panel.transform, name, name, size.x, size.y, action, MenuTheme.FontSizeButton);
-            Ui.Rect(button).anchoredPosition = new Vector2(side * (size.x / 2f + MenuTheme.Padding),
-                (size.y - MenuTheme.TrustDialogSize.y) / 2f + MenuTheme.Padding * 3f);
+            var rect = Ui.Rect(button);
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);
+            rect.anchoredPosition = new Vector2(side * (size.x + MenuTheme.Padding * 2f),
+                size.y / 2f + MenuTheme.Padding * 2f);
+            return button;
         }
         Choice("Cancel", cancel, -1);
+        GameObject toggle = null;
+        toggle = Choice("Show Fingerprint", () => {
+            bool show = !key.activeSelf;
+            hint.SetActive(show);
+            key.SetActive(show);
+            Ui.Rect(panel).sizeDelta = MenuTheme.TrustDialogSize +
+                Vector2.up * (show ? MenuTheme.TrustFingerprintHeight : 0f);
+            toggle.GetComponentInChildren<Text>().text = show ? "Hide Fingerprint" : "Show Fingerprint";
+        }, 0);
         Choice("Trust and Load", approve, 1);
         return root;
     }

@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Reflection;
 using BepInEx.Configuration;
 using BepInEx.CupheadPracticeMod.Config;
+using BepInEx.CupheadPracticeMod.Savestate;
 using UnityEngine;
 using UnityEngine.UI;
 using static BepInEx.CupheadPracticeMod.Config.Settings;
@@ -105,6 +106,7 @@ internal sealed class GlobalSettingsPage {
         diskCheck?.SetInteractable(PersistSavestates.Value);
         y = AddToggle(y, "SavestateRerollHotdogRng", SavestateRerollHotdogRng, "Re-randomize Hotdog RNG (Funfair Fever)");
         y = AddToggle(y, "SavestateRerollShrimpRng", SavestateRerollShrimpRng, "Re-randomize Shrimp RNG (Perilous Piers)");
+        y = AddFingerprint(y);
 
         y = AddSection(y, "Recording");
         if (!RecordingSupported) {
@@ -154,6 +156,72 @@ internal sealed class GlobalSettingsPage {
                 title.color = on ? MenuTheme.Text : MenuTheme.TextDim;
             };
             y += MenuTheme.RowHeight + 2f;
+        }
+    }
+
+    private float AddFingerprint(float y) {
+        const string id = "SavestateFingerprint";
+        if (index != null) {
+            index.Utility("Globals", section, FingerprintRow.Show, "Global_" + id, FingerprintRow.CopyTitle);
+            return y;
+        }
+        var row = AddRow(y, id);
+        var display = row.AddComponent<FingerprintRow>();
+        float width = MenuTheme.TrustButtonSize.x;
+        display.Label = Ui.RowLabel(row, FingerprintRow.Title, MenuTheme.FontSizeLabel,
+            MenuTheme.Text, MenuTheme.Padding, width * 2f + MenuTheme.Padding * 3f);
+        var button = Ui.TextButton(row.transform, id, FingerprintRow.Show, width, MenuTheme.ControlSize,
+            display.Toggle, MenuTheme.FontSizeButton);
+        display.ButtonLabel = button.GetComponentInChildren<Text>();
+        Ui.PlaceRight(button, MenuTheme.Padding);
+        display.CopyButton = Ui.TextButton(row.transform, "CopyFingerprint", FingerprintRow.CopyTitle,
+            width, MenuTheme.ControlSize, display.Copy, MenuTheme.FontSizeButton);
+        Ui.PlaceRight(display.CopyButton, width + MenuTheme.Padding * 2f);
+        display.CopyButton.SetActive(false);
+        display.enabled = false;
+        return y + MenuTheme.RowHeight + 2f;
+    }
+
+    private sealed class FingerprintRow : MonoBehaviour {
+        internal const string Title = "Your Savestate Fingerprint";
+        internal const string Show = "Show Fingerprint";
+        internal const string CopyTitle = "Copy Fingerprint";
+        internal Text Label, ButtonLabel;
+        internal GameObject CopyButton;
+        private bool visible, requested;
+        private volatile string result;
+        private float copiedUntil;
+
+        internal void Toggle() {
+            visible = !visible;
+            ButtonLabel.text = visible ? "Hide Fingerprint" : Show;
+            Label.fontSize = visible ? MenuTheme.FontSizeSmall : MenuTheme.FontSizeLabel;
+            Label.text = visible ? "Preparing fingerprint..." : Title;
+            CopyButton.SetActive(false);
+            copiedUntil = 0f;
+            if (visible && !requested) {
+                requested = true;
+                SavestateFiles.Prepare(onPrepared: value => result = value ?? "");
+            }
+            enabled = visible;
+        }
+
+        internal void Copy() {
+            if (!visible || string.IsNullOrEmpty(result)) return;
+            GUIUtility.systemCopyBuffer = result;
+            CopyButton.GetComponentInChildren<Text>().text = "Copied!";
+            copiedUntil = Time.unscaledTime + 1.5f;
+            enabled = true;
+        }
+
+        private void Update() {
+            if (result == null || Time.unscaledTime < copiedUntil) return;
+            Label.text = result.Length == 0 ? "Fingerprint unavailable (see log)" : result;
+            if (result.Length != 0) {
+                CopyButton.SetActive(true);
+                CopyButton.GetComponentInChildren<Text>().text = CopyTitle;
+            }
+            enabled = false;
         }
     }
 

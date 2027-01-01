@@ -102,6 +102,8 @@ public class Settings : PluginComponent {
 
     public static ConfigEntry<KeyboardShortcut> SavestateSlotDecrement;
     public static ConfigEntry<KeyboardShortcut> SavestateSlotIncrement;
+    public static ConfigEntry<KeyboardShortcut> SavestateSlotDecrementTen;
+    public static ConfigEntry<KeyboardShortcut> SavestateSlotIncrementTen;
     public static ConfigEntry<KeyboardShortcut> SaveState;
     public static ConfigEntry<KeyboardShortcut> LoadState;
     public static ConfigEntry<bool> SavestateRerollHotdogRng;
@@ -212,6 +214,8 @@ public class Settings : PluginComponent {
 
         SavestateSlotDecrement = config.Bind("Savestate", "Decrement Save State Slot", new KeyboardShortcut(KeyCode.F8), --order, browsable: false);
         SavestateSlotIncrement = config.Bind("Savestate", "Increment Save State Slot", new KeyboardShortcut(KeyCode.F9), --order, browsable: false);
+        SavestateSlotDecrementTen = config.Bind("Savestate", "Back 10 Slots", new KeyboardShortcut(KeyCode.F8, KeyCode.LeftControl), --order, browsable: false);
+        SavestateSlotIncrementTen = config.Bind("Savestate", "Forward 10 Slots", new KeyboardShortcut(KeyCode.F9, KeyCode.LeftControl), --order, browsable: false);
         SaveState = config.Bind("Savestate", "Save State", new KeyboardShortcut(KeyCode.F10), --order, browsable: false);
         LoadState = config.Bind("Savestate", "Load State", new KeyboardShortcut(KeyCode.F11), --order, browsable: false);
         SavestateRerollHotdogRng = config.Bind("Savestate", "Re-randomize Hotdog RNG", false, --order, browsable: false);
