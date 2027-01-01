@@ -17,7 +17,7 @@ internal static class RngCardUi {
     /// card body, or already past the collapsed card when it is closed.</summary>
     public static float Begin(RectTransform content, HashSet<string> expanded, string key, float y,
         RngSpot spot, bool isConfigured, Action refresh, Action addStep = null,
-        string title = null, string hint = null) {
+        string title = null, string hint = null, Action<CardTitle> captureTitle = null) {
         bool isExpanded = expanded.Contains(key);
         BuildCardHeader(content, key, y, spot, isExpanded, isConfigured, () => {
             if (isExpanded) {
@@ -26,7 +26,7 @@ internal static class RngCardUi {
                 expanded.Add(key);
             }
             refresh();
-        }, addStep, title);
+        }, addStep, title, captureTitle);
 
         y += MenuTheme.RowHeight;
         if (!isExpanded) {
@@ -40,7 +40,7 @@ internal static class RngCardUi {
 
     public static GameObject BuildCardHeader(RectTransform content, string key, float y,
         RngSpot spot, bool isExpanded, bool isConfigured, Action toggleExpand,
-        Action addStep, string titleOverride = null) {
+        Action addStep, string titleOverride = null, Action<CardTitle> captureTitle = null) {
         GameObject header = Ui.Row(content, "Card_" + key, MenuTheme.CardBg, y, MenuTheme.RowHeight);
         AddExpandButton(header, isExpanded, toggleExpand, MenuTheme.ControlSize, 6f);
 
@@ -59,11 +59,15 @@ internal static class RngCardUi {
         labelRect.pivot = new Vector2(0f, 0.5f);
         labelRect.offsetMin = new Vector2(40f, 0f);
         labelRect.offsetMax = new Vector2(-labelRight, 0f);
-        Color titleColor = AdvancedRngControls.IsAdvanced(spot)
-            ? (isConfigured ? MenuTheme.AdvancedRngTitle : MenuTheme.AdvancedRngTitleDim)
-            : (isConfigured ? MenuTheme.Text : MenuTheme.TextDim);
-        Ui.Label(labelGo, (titleOverride ?? spot.Label) + RandomSuffix(isConfigured),
+        bool advanced = AdvancedRngControls.IsAdvanced(spot);
+        Color configuredColor = advanced ? MenuTheme.AdvancedRngTitle : MenuTheme.Text;
+        Color dimColor = advanced ? MenuTheme.AdvancedRngTitleDim : MenuTheme.TextDim;
+        Color titleColor = isConfigured ? configuredColor : dimColor;
+        Text titleLabel = Ui.Label(labelGo, (titleOverride ?? spot.Label) + RandomSuffix(isConfigured),
             MenuTheme.FontSizeLabel, titleColor, TextAnchor.MiddleLeft);
+        if (captureTitle != null) {
+            captureTitle(new CardTitle(titleLabel, titleOverride ?? spot.Label, configuredColor, dimColor));
+        }
         return header;
     }
 
@@ -333,7 +337,33 @@ internal static class RngCardUi {
         return MenuTheme.BadgeSize;
     }
 
+    public const string RandomTitleSuffix = "  (Random)";
+
     private static string RandomSuffix(bool isConfigured) {
-        return isConfigured ? "" : "  (Random)";
+        return isConfigured ? "" : RandomTitleSuffix;
+    }
+}
+
+/// <summary>Live handle to a card header's title so a step being pinned can drop the
+/// (Random) suffix on pointer-down before the page is rebuilt on commit.</summary>
+internal sealed class CardTitle {
+    private readonly Text label;
+    private readonly string baseText;
+    private readonly Color configuredColor;
+    private readonly Color dimColor;
+
+    public CardTitle(Text label, string baseText, Color configuredColor, Color dimColor) {
+        this.label = label;
+        this.baseText = baseText;
+        this.configuredColor = configuredColor;
+        this.dimColor = dimColor;
+    }
+
+    public void SetConfigured(bool isConfigured) {
+        if (label == null) {
+            return;
+        }
+        label.text = baseText + (isConfigured ? "" : RngCardUi.RandomTitleSuffix);
+        label.color = isConfigured ? configuredColor : dimColor;
     }
 }

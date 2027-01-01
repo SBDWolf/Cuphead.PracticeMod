@@ -327,17 +327,18 @@ internal static class SequenceUi {
     /// <summary>The first value row of a float spot: slider, a per-value Random checkbox
     /// (checked = this occurrence rolls naturally) and the loop checkbox while it is the
     /// last value in play.</summary>
-    public static float BuildFloatFirstRow(RectTransform content, string key, int paritySeed, FloatSequenceBackend backend, RngFloatRange range, Action refresh, float y, float contentWidth, bool showRepeat) {
+    public static float BuildFloatFirstRow(RectTransform content, string key, int paritySeed, FloatSequenceBackend backend, RngFloatRange range, Action refresh, float y, float contentWidth, bool showRepeat, Action<bool> onPinPreview = null) {
         List<float> values = PaddedFloatValues(backend);
         bool firstRandom = RngProfiles.IsRandomFloat(values[0]);
         float shown = firstRandom ? range.Default : values[0];
 
         GameObject row = Ui.Row(content, key + "_First", paritySeed % 2 == 0 ? MenuTheme.RowBg : MenuTheme.RowBgAlt, y, 46f);
         UiSliderField slider = AddFloatSlider(row, "First", backend, range, 0, shown, refresh, contentWidth);
-        slider.SetGrayed(firstRandom);
+        // a random step can still be pinned by clicking, dragging, stepping or typing
+        slider.SetGrayed(firstRandom, pinOnInteract: true);
 
         // same Random checkbox the sequence steps get: checked = step 1 rolls naturally
-        AddRandomCheckbox(row, firstRandom, on => {
+        UiCheck randomCheck = AddRandomCheckbox(row, firstRandom, on => {
             List<float> current = backend.GetValues();
             if (current.Count == 0) {
                 current.Add(on ? RngProfiles.RandomFloatValue : range.Default);
@@ -346,6 +347,13 @@ internal static class SequenceUi {
             }
             backend.WriteValues(current, backend.GetLoop());
             refresh();
+        });
+        // pressing the slider unticks Random right away; a cancelled edit restores it
+        slider.SetPinPreview(previewing => {
+            randomCheck.SetVisual(!previewing);
+            if (onPinPreview != null) {
+                onPinPreview(previewing);
+            }
         });
 
         // with no further steps, this value is the last configuration in play, so its
@@ -363,7 +371,7 @@ internal static class SequenceUi {
 
     /// <summary>Step rows 2..n of a float spot's sequence, each with a slider, a per-step
     /// random checkbox and a remove button; the last one carries the loop checkbox.</summary>
-    public static float BuildFloatSteps(RectTransform content, string keyPrefix, int paritySeed, FloatSequenceBackend backend, RngFloatRange range, Action refresh, float y, float contentWidth) {
+    public static float BuildFloatSteps(RectTransform content, string keyPrefix, int paritySeed, FloatSequenceBackend backend, RngFloatRange range, Action refresh, float y, float contentWidth, Action<bool> onPinPreview = null) {
         List<float> values = backend.GetValues();
         for (int i = 1; i < values.Count; i++) {
             bool isLast = i == values.Count - 1;
@@ -373,16 +381,22 @@ internal static class SequenceUi {
 
             GameObject stepRow = Ui.Row(content, keyPrefix + "_Step" + i, (paritySeed + i) % 2 == 0 ? MenuTheme.RowBg : MenuTheme.RowBgAlt, y, 46f);
             UiSliderField slider = AddFloatSlider(stepRow, "Step" + i, backend, range, i, isRandom ? range.Default : capturedValue, refresh, contentWidth);
-            slider.SetGrayed(isRandom);
+            slider.SetGrayed(isRandom, pinOnInteract: true);
 
             // per-step random checkbox: checked = this occurrence rolls naturally again
-            AddRandomCheckbox(stepRow, isRandom, on => {
+            UiCheck randomCheck = AddRandomCheckbox(stepRow, isRandom, on => {
                 List<float> current = backend.GetValues();
                 if (captured < current.Count) {
                     current[captured] = on ? RngProfiles.RandomFloatValue : range.Default;
                 }
                 backend.WriteValues(current, backend.GetLoop());
                 refresh();
+            });
+            slider.SetPinPreview(previewing => {
+                randomCheck.SetVisual(!previewing);
+                if (onPinPreview != null) {
+                    onPinPreview(previewing);
+                }
             });
 
             if (isLast) {

@@ -14,7 +14,9 @@ namespace BepInEx.CupheadPracticeMod.Menu;
 /// dragging), the box accepts typed values (committed with Enter or a click elsewhere), and
 /// the arrows step by `step`. Trackless mode keeps only the compact box and arrows.
 /// Limits can be supplied dynamically — attempts beyond them are clamped and shown as a
-/// ghosted track region so it is visible why the value did not move.
+/// ghosted track region so it is visible why the value did not move. A grayed control can be
+/// made pinnable (numeric steps that currently roll naturally): the first interaction
+/// brightens it and the commit path pins the clicked, stepped or typed value.
 /// </summary>
 internal sealed class UiSliderField {
     private readonly float min;
@@ -39,6 +41,8 @@ internal sealed class UiSliderField {
 
     private float value;
     private bool grayed;
+    private bool pinnable;
+    private bool pinPreview;
     private bool locked;
     private bool dragging;
 
@@ -47,6 +51,7 @@ internal sealed class UiSliderField {
     private Action<float> onDrag;
     private Action onCommit;
     private Action<bool> onLockToggle;
+    private Action<bool> onPinPreview;
 
     private float ghostFrom = float.NaN;
     private float ghostTo = float.NaN;
@@ -260,16 +265,64 @@ internal sealed class UiSliderField {
         }
     }
 
-    public void SetGrayed(bool isGrayed) {
+    public void SetGrayed(bool isGrayed, bool pinOnInteract = false) {
         grayed = isGrayed;
+        pinnable = isGrayed && pinOnInteract;
+        pinPreview = false;
         RefreshColors();
+        RefreshInteractivity();
+    }
 
+    private bool CanInteract() {
+        return !grayed || pinnable;
+    }
+
+    /// <summary>Notifies an owner while a grayed step is being pinned: true when the
+    /// interaction starts, false if it ends without committing (cancelled box edit).</summary>
+    public void SetPinPreview(Action<bool> onPreview) {
+        onPinPreview = onPreview;
+    }
+
+    // A grayed step that rolls naturally still reacts to input: the first interaction
+    // brightens it and the normal commit path pins the value, so Random does not have to
+    // be unticked first. The value itself is only written on commit.
+    private bool BeginInteraction() {
+        if (grayed && !pinnable) {
+            return false;
+        }
+        if (grayed) {
+            pinPreview = true;
+            RefreshColors();
+            RefreshInteractivity();
+            if (onPinPreview != null) {
+                onPinPreview(true);
+            }
+        }
+        return true;
+    }
+
+    private void EndPinPreview() {
+        if (!pinPreview) {
+            return;
+        }
+        pinPreview = false;
+        RefreshColors();
+        RefreshInteractivity();
+        if (onPinPreview != null) {
+            onPinPreview(false);
+        }
+    }
+
+    private void RefreshInteractivity() {
+        if (root == null) {
+            return;
+        }
         CanvasGroup group = root.GetComponent<CanvasGroup>();
         if (group == null) {
             group = root.AddComponent<CanvasGroup>();
         }
-        group.alpha = isGrayed ? 0.5f : 1f;
-        group.interactable = !isGrayed;
+        group.alpha = grayed && !pinPreview ? 0.5f : 1f;
+        group.interactable = CanInteract();
     }
 
     public void SetBoxText(string text) {
@@ -348,20 +401,23 @@ internal sealed class UiSliderField {
         if (caret != null) {
             caret.SetEditing(false);
         }
+        bool applied = false;
         if (commit && buffer != null) {
             float parsed;
             if (float.TryParse(buffer.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out parsed)) {
                 ApplyAttempt(parsed, false);
+                applied = true;
             }
         }
+        EndPinPreview();
         RefreshVisual();
-        if (onCommit != null) {
+        if (applied && onCommit != null) {
             onCommit();
         }
     }
 
     private void ToggleLock() {
-        if (grayed) {
+        if (!CanInteract()) {
             return;
         }
         locked = !locked;
@@ -372,7 +428,7 @@ internal sealed class UiSliderField {
     }
 
     public void Step(int direction) {
-        if (grayed) {
+        if (!BeginInteraction()) {
             return;
         }
         ApplyAttempt(value + direction * step, false);
@@ -382,7 +438,7 @@ internal sealed class UiSliderField {
     }
 
     private void PointerDown(PointerEventData eventData) {
-        if (grayed) {
+        if (!BeginInteraction()) {
             return;
         }
         dragging = true;
@@ -390,7 +446,7 @@ internal sealed class UiSliderField {
     }
 
     private void Drag(PointerEventData eventData) {
-        if (!dragging || grayed) {
+        if (!dragging || !CanInteract()) {
             return;
         }
         DragTo(eventData);
@@ -501,13 +557,14 @@ internal sealed class UiSliderField {
         if (root == null) {
             return;
         }
-        Color dim = new Color(0.42f, 0.42f, 0.48f);
-        fillImage.color = grayed ? dim : MenuTheme.Accent;
-        handleImage.color = grayed ? new Color(0.55f, 0.55f, 0.60f) : new Color(0.95f, 0.95f, 0.97f);
-        boxText.color = grayed ? MenuTheme.TextDim : MenuTheme.Text;
+        bool dim = grayed && !pinPreview;
+        Color dimColor = new Color(0.42f, 0.42f, 0.48f);
+        fillImage.color = dim ? dimColor : MenuTheme.Accent;
+        handleImage.color = dim ? new Color(0.55f, 0.55f, 0.60f) : new Color(0.95f, 0.95f, 0.97f);
+        boxText.color = dim ? MenuTheme.TextDim : MenuTheme.Text;
         if (lockButton != null) {
-            lockButton.interactable = !grayed;
-            lockIcon.color = grayed ? new Color(0.45f, 0.45f, 0.50f) : (locked ? MenuTheme.Accent : MenuTheme.TextDim);
+            lockButton.interactable = CanInteract();
+            lockIcon.color = dim ? new Color(0.45f, 0.45f, 0.50f) : (locked ? MenuTheme.Accent : MenuTheme.TextDim);
         }
     }
 
@@ -549,7 +606,7 @@ internal sealed class UiSliderField {
         public UiSliderField Owner;
 
         public void OnPointerDown(UnityEngine.EventSystems.PointerEventData eventData) {
-            if (Owner.grayed) {
+            if (!Owner.BeginInteraction()) {
                 return;
             }
             UiTextEdit.Begin(Owner, Owner.Format(Owner.value), eventData.position);

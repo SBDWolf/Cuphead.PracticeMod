@@ -1124,15 +1124,22 @@ internal sealed class RngPage {
             RngFloatRange range = spot.FloatRange(mode);
             bool isConfigured = IsConfigured();
             Action append = spot.OncePerFight ? null : () => SequenceUi.AppendFloatStep(backend, page.Refresh);
+            CardTitle title = null;
             y = RngCardUi.Begin(content, page.expanded, expansionKey, y, spot, isConfigured,
-                page.Refresh, append, hint: spot.Hint);
+                page.Refresh, append, hint: spot.Hint, captureTitle: captured => title = captured);
             if (!page.expanded.Contains(expansionKey)) {
                 return y;
             }
 
-            y = SequenceUi.BuildFloatFirstRow(content, "Card_" + expansionKey, 0, backend, range, page.Refresh, y, page.ContentWidth, !spot.OncePerFight);
+            // a pin in progress drops the (Random) suffix as soon as the slider is pressed
+            Action<bool> previewTitle = previewing => {
+                if (title != null) {
+                    title.SetConfigured(previewing || isConfigured);
+                }
+            };
+            y = SequenceUi.BuildFloatFirstRow(content, "Card_" + expansionKey, 0, backend, range, page.Refresh, y, page.ContentWidth, !spot.OncePerFight, previewTitle);
             if (!spot.OncePerFight) {
-                y = SequenceUi.BuildFloatSteps(content, "Card_" + expansionKey, 0, backend, range, page.Refresh, y, page.ContentWidth);
+                y = SequenceUi.BuildFloatSteps(content, "Card_" + expansionKey, 0, backend, range, page.Refresh, y, page.ContentWidth, previewTitle);
             }
 
             return y + Gap;

@@ -210,6 +210,13 @@ internal sealed class UiCheck {
         }
     }
 
+    /// <summary>Changes only the drawn state without firing the change callback, for
+    /// previews such as a slider interaction pinning a Random step.</summary>
+    public void SetVisual(bool newValue) {
+        value = newValue;
+        Refresh();
+    }
+
     private void Toggle() {
         if (!value || AllowUncheck) {
             Set(!value);
