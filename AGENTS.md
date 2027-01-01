@@ -351,6 +351,8 @@ There is no comprehensive automated RNG test suite. Compilation validates API/ve
 
 ## Savestate engine principles
 
+- Disk compatibility depends on serialized field order, generated iterator types, and callback metadata tokens. The `previousBuild` exception in `PortableSnapshot` covers the specific builds that captured SceneLoader. Remove the exception if those layouts or tokens change. Check each target against its previous DLL before carrying compatibility forward.
+
 The savestate engine (Cuphead.PracticeMod/Savestate/) snapshots the live scene and replays it on load. Its rules are system-level; boss-specific patchwork must be avoided.
 
 - **Replay Unity message semantics at their vanilla trigger points - but only where Unity's once-per-instance state is stale.** Awake/Start run exactly once per component instance. Only objects that were inactive at capture, were activated and then parked (destroyed) during the pre-load window need a replay at their next activation (ActivationReplay): their captured state predates their awakening while Unity still considers them awoken. Plain dormant scene objects (e.g. Wally Warbles' self-deactivating small bird, pooled effects) already ran Start and must never hear it again - replaying it would double-run activation side effects (self-deactivation, coroutine starts, subscriptions). Awake/Start bodies legitimately start coroutines, so a replay must run at the object's first activation after the load (SetActive postfix), never at restore time.

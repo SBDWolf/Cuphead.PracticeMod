@@ -51,13 +51,13 @@ internal sealed class PortableGraph {
         else {
             output.Write(typeIds.Count);
             typeIds.Add(type, typeIds.Count);
-            output.Write(type.AssemblyQualifiedName);
+            output.Write(PortableTypeName.Write(type));
         }
     }
 
     private Type ReadType() {
         int id = input.ReadInt32();
-        if (id == types.Count) types.Add(Type.GetType(input.ReadString(), true));
+        if (id == types.Count) types.Add(PortableTypeName.Read(input.ReadString()));
         return types[id];
     }
 

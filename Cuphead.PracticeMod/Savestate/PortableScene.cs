@@ -32,7 +32,7 @@ internal sealed class PortableScene {
             Add(go);
             w.Write(record.Components.Count);
             foreach (var c in record.Components) {
-                w.Write(c.Component.GetType().AssemblyQualifiedName);
+                w.Write(PortableTypeName.Write(c.Component.GetType()));
                 Add(c.Component);
             }
         }
@@ -98,7 +98,14 @@ internal sealed class PortableScene {
         foreach (var go in Resources.FindObjectsOfTypeAll<GameObject>()) {
             if (go == null) continue;
             bool isLive = go.scene.IsValid();
-            if (isLive && go.scene != activeScene) continue;
+            if (isLive && go.scene != activeScene) {
+                // Script Engine can start after DontDestroyOnLoad ran. Look up
+                // existing persistent roots for binding without enrolling every
+                // process-wide service in capture or cleanup.
+                if (go.transform.parent == null && go.scene.name == "DontDestroyOnLoad" &&
+                    !roots.Contains(go) && !FieldDumper.IsModObject(go)) roots.Add(go);
+                continue;
+            }
             var table = isLive ? live : templates;
             string key = isLive ? go.name : BaseName(go.name);
             if (!table.TryGetValue(key, out var list)) table[key] = list = new List<GameObject>();
@@ -110,7 +117,7 @@ internal sealed class PortableScene {
             Transform parent = p < 0 ? null : ((GameObject)objects[p]).transform;
             string name = r.ReadString();
             var types = new Type[r.ReadInt32()];
-            for (int j = 0; j < types.Length; j++) types[j] = Type.GetType(r.ReadString(), true);
+            for (int j = 0; j < types.Length; j++) types[j] = PortableTypeName.Read(r.ReadString());
             GameObject go = null;
             int length = parent == null ? roots.Count : parent.childCount;
             for (int j = 0; j < length; j++) {
@@ -121,6 +128,8 @@ internal sealed class PortableScene {
                     break;
                 }
             }
+            if (go == null && Array.IndexOf(types, typeof(SceneLoader)) >= 0)
+                throw new IOException("Cannot bind the running scene loader");
             if (go == null) go = Recreate(name, types, parent);
             Add(go);
             snapshot.Identity.Add(go);

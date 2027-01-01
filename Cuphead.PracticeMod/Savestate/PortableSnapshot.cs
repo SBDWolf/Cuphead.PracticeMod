@@ -18,7 +18,21 @@ internal sealed class PortableSnapshot {
     internal PortableSnapshot(byte[] data) {
         Data = data;
         using (var r = new BinaryReader(new MemoryStream(data))) {
-            if (r.ReadString() != Build) throw new IOException("Incompatible game or mod build");
+            // Narrow migration for the last release that captured SceneLoader. These
+            // builds have identical field layouts and method tokens. Remove this
+            // exception before changing either, including compiler-generated members.
+#if v1_0
+            const string previousBuild = "09861da7-5549-4e4c-ab24-7c407b20e146";
+#elif v1_1
+            const string previousBuild = "7b4b8ad1-311b-42b3-92fd-62581f9db42a";
+#elif v1_2
+            const string previousBuild = "d0f566fa-6471-4a32-ab9f-0fd3d62d00a1";
+#else
+            const string previousBuild = "4d91e339-5177-4a29-8694-ffef5be60eee";
+#endif
+            string source = r.ReadString();
+            if (source != Build && source != "CPM1/" + typeof(Level).Module.ModuleVersionId + "/" + previousBuild)
+                throw new IOException("Incompatible game or mod build");
             LevelId = (Levels)r.ReadInt32();
             Mode = (Level.Mode)r.ReadInt32();
             Scene = r.ReadString();
@@ -119,14 +133,17 @@ internal sealed class PortableSnapshot {
                         ActiveInHierarchy = r.ReadBoolean(), ActiveSelf = r.ReadBoolean(),
                         Tag = r.ReadString(), Layer = r.ReadInt32(), IsStatic = r.ReadBoolean()
                     };
-                    s.GameObjects.Add(record);
+                    // Consume older loader records to preserve graph IDs, but
+                    // leave the live transition controller and its UI untouched.
+                    bool loader = record.GameObject.transform.root.GetComponent<SceneLoader>() != null;
+                    if (!loader) s.GameObjects.Add(record);
                     int count = r.ReadInt32();
                     for (int i = 0; i < count; i++) {
                         Component component = (Component)graph.Read();
                         var fields = RestoreScriptFields(component)
                             ? FieldDumper.GetInstanceFields(component.GetType()) : NoFields;
                         var node = new PlainNode(component, fields, new object[fields.Length]);
-                        s.PlainNodes.Add(node);
+                        if (!loader) s.PlainNodes.Add(node);
                         var c = new ComponentRecord(component, node) { Enabled = (bool?)graph.Read() };
                         c.Props.AddRange((List<KeyValuePair<string, object>>)graph.Read());
                         record.Components.Add(c);
@@ -138,7 +155,7 @@ internal sealed class PortableSnapshot {
                             if (component is AbstractCollidableObject && value is List<CollisionChild> children)
                                 children.RemoveAll(child => child == null);
                             node.Values[j] = value;
-                            walker.DiscoverValue(value);
+                            if (!loader) walker.DiscoverValue(value);
                         }
                     }
                 }

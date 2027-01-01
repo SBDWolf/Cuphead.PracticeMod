@@ -502,7 +502,7 @@ internal static class CoroutineTracker {
     [HarmonyPatch(typeof(MonoBehaviour), nameof(MonoBehaviour.StartCoroutine), new[] { typeof(IEnumerator) })]
     [HarmonyPostfix]
     private static void TrackStart(MonoBehaviour __instance, IEnumerator routine, Coroutine __result) {
-        if (routine == null || (object)__result == null || FieldDumper.IsModType(__instance.GetType())) {
+        if (routine == null || (object)__result == null || __instance is SceneLoader || FieldDumper.IsModType(__instance.GetType())) {
             return;
         }
         Coroutines.Add(new Tracked {

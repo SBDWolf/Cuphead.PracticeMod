@@ -404,7 +404,10 @@ internal static class DestroyInterceptor {
     [HarmonyPostfix]
     private static void TrackDontDestroyOnLoad(Object target) {
         GameObject gameObject = target is Component component ? component.gameObject : target as GameObject;
-        if (gameObject != null && gameObject.transform.parent == null && !DontDestroyRoots.Contains(gameObject)) {
+        // The scene loader owns transitions for the entire process. Neither
+        // capture it nor park it as a new gameplay object during a rewind.
+        if (gameObject != null && gameObject.transform.parent == null &&
+            gameObject.GetComponent<SceneLoader>() == null && !DontDestroyRoots.Contains(gameObject)) {
             DontDestroyRoots.Add(gameObject);
         }
     }
