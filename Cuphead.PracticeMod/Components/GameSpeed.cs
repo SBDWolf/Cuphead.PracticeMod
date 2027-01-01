@@ -67,17 +67,26 @@ internal static class FastForwardController {
 }
 
 public class FrameAdvance : PluginComponent {
+    // Frame advance freezes Unity's clock, independently of Cuphead's pause menu.
+    internal static float? ResumeSpeed { get; private set; }
+    internal static void RestoreClock(float speed, bool paused) {
+        ResumeSpeed = paused ? speed : (float?)null;
+        Time.timeScale = paused ? 0f : speed;
+    }
     private static string FormattedSpeed => (int) Math.Round(Time.timeScale * 100) + "%";
-    private bool inFrameAdvanceMode;
     private bool alreadyFrameAdvanced = true;
-    private float oldSpeed = Time.timeScale;
 
     private void Awake() {
         Settings.OnKeyUpdate += SettingsOnOnKeyUpdate;
     }
 
+    private void OnDestroy() {
+        Settings.OnKeyUpdate -= SettingsOnOnKeyUpdate;
+        ResumeSpeed = null;
+    }
+
     private void Update() {
-        if (inFrameAdvanceMode) {
+        if (ResumeSpeed.HasValue) {
             if (!alreadyFrameAdvanced) {
                 Time.timeScale = 1f;
                 alreadyFrameAdvanced = true;
@@ -103,18 +112,17 @@ public class FrameAdvance : PluginComponent {
         if (Settings.ResetSpeed.IsDownEx()) {
             FastForwardController.Cancel();
             Time.timeScale = 1f;
-            oldSpeed = 1f;
+            if (ResumeSpeed.HasValue) ResumeSpeed = 1f;
             Toast.Show($"Reset Game Speed");
         }
 
-        if (Settings.PauseResume.IsDownEx() || Settings.FrameAdvance.IsDownEx() && !inFrameAdvanceMode) {
+        if (Settings.PauseResume.IsDownEx() || Settings.FrameAdvance.IsDownEx() && !ResumeSpeed.HasValue) {
             FastForwardController.Cancel();
-            if (inFrameAdvanceMode) {
-                inFrameAdvanceMode = false;
-                Time.timeScale = oldSpeed;
+            if (ResumeSpeed.HasValue) {
+                Time.timeScale = ResumeSpeed.Value;
+                ResumeSpeed = null;
             } else {
-                inFrameAdvanceMode = true;
-                oldSpeed = Time.timeScale;
+                ResumeSpeed = Time.timeScale;
                 Time.timeScale = 0f;
             }
         }

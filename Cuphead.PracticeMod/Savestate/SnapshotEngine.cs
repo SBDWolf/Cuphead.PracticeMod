@@ -35,7 +35,8 @@ internal static class SnapshotEngine {
         FieldDumper.CaptureStatics(walker);
 
         snapshot.UnityRandomState = UnityEngine.Random.state;
-        snapshot.TimeScale = Components.FastForwardController.BaseSpeed;
+        snapshot.TimeScale = PausedCapture.ResumeScale;
+        snapshot.FrameAdvancePaused = Components.FrameAdvance.ResumeSpeed.HasValue;
         snapshot.AudioPaused = AudioListener.pause;
 
         Plugin.Log.LogInfo($"Savestate: captured slot {slot + 1}: {snapshot.GameObjects.Count} GameObjects, {snapshot.PlainNodes.Count} graph nodes, {snapshot.Statics.Count} static fields");
@@ -93,6 +94,7 @@ internal static class SnapshotEngine {
             throw new InvalidOperationException("Savestate belongs to another scene");
         }
 
+        bool leavingMenu = PausedCapture.Menu() != null;
         // Activation changes while rebuilding the scene must not consume the old slot's replays.
         ActivationReplay.PrepareRestore(snapshot);
         List<GameObject> junk = new List<GameObject>();
@@ -111,7 +113,7 @@ internal static class SnapshotEngine {
                 snapshot.RngSession.Restore();
                 UnityEngine.Random.state = snapshot.UnityRandomState;
                 Components.FastForwardController.Suspend();
-                Time.timeScale = snapshot.TimeScale;
+                Components.FrameAdvance.RestoreClock(snapshot.TimeScale, snapshot.FrameAdvancePaused);
                 AudioListener.pause = snapshot.AudioPaused;
             });
             complete &= RunPhase("restore fields", delegate {
@@ -158,6 +160,7 @@ internal static class SnapshotEngine {
         complete &= RunPhase("restore coroutines", delegate {
             CoroutineTracker.Restore(snapshot);
         });
+        complete &= RunPhase("restore pause", () => PausedCapture.Restore(leavingMenu));
         if (!complete) {
             throw new InvalidOperationException("One or more savestate phases failed. See the preceding log entries.");
         }

@@ -55,7 +55,7 @@ internal static class ComponentPropertyTable {
             known = true;
             props.Add(P("clip", audio.clip));
             props.Add(P("time", audio.time));
-            props.Add(P("isPlaying", audio.isPlaying));
+            props.Add(P("isPlaying", audio.isPlaying || PausedCapture.WasPlaying(audio)));
             props.Add(P("pitch", audio.pitch));
             props.Add(P("volume", audio.volume));
             props.Add(P("loop", audio.loop));

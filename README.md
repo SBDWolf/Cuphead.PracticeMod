@@ -97,7 +97,9 @@ Each boss and Run & Gun level has 100 independent slots. Entering or restarting 
 - Hold any slot shortcut for 0.4 seconds to start repeating every 0.05 seconds. Release the shortcut to stop.
 - **Optional slot names** — Rename a disk file such as `Slot003.state` to `Dragon Attack__Slot003.state`. Use two underscores before the slot and actual spaces between words. Underscores within the name stay literal. The name appears when selecting or loading the slot. Long names are shortened only on screen. Saving over it on disk resets the filename to `Slot003.state`. Keep only one file per slot in each level folder. Duplicate files block disk saves and loads for that slot until you move or rename the extra file.
 - `F10` - **Save State**: captures the full live game state (every scene object's fields and Unity-side properties, the RNG stream, all coroutine positions, audio, and the mod's own session state) at a frame boundary.
-- `F11` - **Load State** restores the selected slot for the current level only. Saving and loading require a started level. Neither shortcut changes stages.
+- `F11` - **Load State** restores the selected slot for the current level only. Neither shortcut changes stages.
+- Both shortcuts work from the main Esc/Start pause menu once it has finished opening, and while paused with the mod's frame advance controls. Restoring a paused save returns to the same pause mode. Restoring a running save resumes gameplay even if you load it while paused. Pause submenus and temporary freezes such as supers remain excluded.
+- You can save and load during the level intro before gameplay starts. Once the level has initialized, requests made during the opening fade run on the first frame after the scene loader finishes.
 
 Semantics and caveats:
 

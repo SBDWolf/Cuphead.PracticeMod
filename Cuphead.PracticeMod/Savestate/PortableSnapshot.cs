@@ -100,6 +100,8 @@ internal sealed class PortableSnapshot {
             graph.Write(s.PendingCrossFades);
             graph.Write(s.AwokenPreCapture);
             graph.Write(s.UnstartedCollisionChildren);
+            // Optional extension. Earlier saves stored only the running speed.
+            if (s.FrameAdvancePaused) w.Write(true);
             int end = checked((int)stream.Position);
             schema.Write(w);
             w.Write(end);
@@ -179,6 +181,7 @@ internal sealed class PortableSnapshot {
                 s.PendingCrossFades.AddRange((List<CrossFadeRecord>)graph.Read());
                 s.AwokenPreCapture.AddRange((List<GameObject>)graph.Read());
                 s.UnstartedCollisionChildren.AddRange((List<MonoBehaviour>)graph.Read());
+                if (r.BaseStream.Position < end) s.FrameAdvancePaused = r.ReadBoolean();
                 if (r.BaseStream.Position != end) throw new IOException("Incomplete snapshot");
                 s.PortableHandles.AddRange(graph.Handles);
                 return s;

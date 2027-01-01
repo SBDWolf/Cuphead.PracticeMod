@@ -34,7 +34,8 @@ public class Toast : PluginComponent {
     }
 
     private static IEnumerator ClearToast() {
-        yield return new WaitForSeconds(1f);
+        if (Time.timeScale == 0f) yield return new WaitForSecondsRealtime(1f);
+        else yield return new WaitForSeconds(1f);
         instance.text = "";
     }
 

@@ -49,6 +49,7 @@ public class SavestateManager : PluginComponent {
 
     private static bool pendingSave;
     private static bool pendingRestore;
+    private static bool openingTransition;
     private static SavestateFiles.UnknownSignerException approvedFile;
     private static SavestateFiles.SlotFile approvedSource;
     private static int pruneCounter;
@@ -163,19 +164,24 @@ public class SavestateManager : PluginComponent {
         return level != null && (level.type == Level.Type.Battle || level.type == Level.Type.Platforming);
     }
 
-    private static bool InsideLevel() => !SceneLoader.CurrentlyLoading && PlayerData.inGame &&
-        InPlayableLevel() && Level.Current.Started;
+    // Started waits for the Ready animation. Initialized already has the
+    // players, camera, HUD and intro coroutine needed for a complete snapshot.
+    private static bool InsideLevel() => (!SceneLoader.CurrentlyLoading || openingTransition) && PlayerData.inGame &&
+        InPlayableLevel() && Level.Current.Initialized;
+
+    private static bool CanCapturePause() {
+        if (PausedCapture.ResumeScale <= 0f) return false;
+        if (!CupheadTime.IsPaused()) return true;
+        return PausedCapture.Menu() != null;
+    }
 
     private static bool TryQueueSave() {
         if (pendingSave || pendingRestore) {
             return false;
         }
         if (InsideLevel() && !Level.Current.Ending) {
-            // A frozen or paused capture bakes its freeze into the snapshot (paused shell,
-            // zeroed CupheadTime speeds); restoring it leaves the world stuck. Only save a
-            // live, running world.
-            if (CupheadTime.IsPaused() || Time.timeScale <= 0f) {
-                Toast.Show("Cannot save while paused or frozen");
+            if (!CanCapturePause()) {
+                Toast.Show("Wait for gameplay or the main pause menu");
                 return false;
             }
             pendingSave = true;
@@ -191,14 +197,18 @@ public class SavestateManager : PluginComponent {
             Toast.Show("Savestates only work mid-level");
             return false;
         }
-        // Keep the in-place KO/death rewind available until the fade begins.
-        if (PauseManager.state == PauseManager.State.Paused && !Level.Current.Ending) {
-            Toast.Show("Cannot load while paused");
+        if (!CanRestorePause()) {
+            Toast.Show("Wait for gameplay or the main pause menu");
             return false;
         }
         pendingRestore = true;
         return true;
     }
+
+    // Keep KO/death rewinds available until the fade begins. Other temporary
+    // pauses (supers, join prompts, submenus) aren't the player's pause menu.
+    private static bool CanRestorePause() => Level.Current.Ending ||
+        PauseManager.state != PauseManager.State.Paused || PausedCapture.Menu() != null;
 
     private static Snapshot BindSlot(LevelSlots bank, int slot, SavestateFiles.SlotFile file,
         SavestateFiles.UnknownSignerException approved) {
@@ -273,6 +283,11 @@ public class SavestateManager : PluginComponent {
                 }
             }
 
+            // The new level can already be ticking under the opening iris.
+            // Queue input then, but let the loader finish its audio and scene
+            // callbacks before capturing or replacing anything.
+            if (openingTransition && SceneLoader.CurrentlyLoading) continue;
+            openingTransition = false;
             if (pendingSave) {
                 pendingSave = false;
                 DoSave();
@@ -284,9 +299,8 @@ public class SavestateManager : PluginComponent {
     }
 
     private static void DoSave() {
-        if (!InsideLevel() || Level.Current.Ending ||
-            CupheadTime.IsPaused() || Time.timeScale <= 0f) {
-            Toast.Show("Cannot save while paused, ending or loading");
+        if (!InsideLevel() || Level.Current.Ending || !CanCapturePause()) {
+            Toast.Show("Cannot save during a freeze or transition");
             return;
         }
         int activeSlot = selectedSlot;
@@ -340,6 +354,10 @@ public class SavestateManager : PluginComponent {
         // this restore; remember it so the restored pre-event state can be re-persisted.
         if (!InsideLevel()) {
             Toast.Show("Savestates only work mid-level");
+            return;
+        }
+        if (!CanRestorePause()) {
+            Toast.Show("Wait for gameplay or the main pause menu");
             return;
         }
         bool endingAtRestore = Level.Current.Ending;
@@ -411,6 +429,7 @@ public class SavestateManager : PluginComponent {
 
     private static void OnActiveSceneChanged(Scene from, Scene to) {
         selectedSlot = 0;
+        openingTransition = SceneLoader.CurrentlyLoading;
         ClearLiveBindings();
     }
 
@@ -451,6 +470,7 @@ public class SavestateManager : PluginComponent {
 
         [HarmonyPrefix]
         private static void BeforeSceneLoad() {
+            openingTransition = false;
             pendingSave = pendingRestore = false;
             DestroyInterceptor.Unarm();
         }
