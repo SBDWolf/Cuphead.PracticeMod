@@ -117,7 +117,7 @@ Semantics and caveats:
 Recording is optional and off by default. It runs inside `Cuphead.PracticeMod.dll` on Windows and Linux through Proton. macOS still supports the practice mod, but recording is unavailable there.
 
 * Supply a Windows [FFmpeg](https://ffmpeg.org/download.html) build with the `libx264` and `aac` encoders. Put `ffmpeg.exe` beside `Cuphead.exe`. The recorder only checks that folder.
-* Install the included `BepInEx/recording` folder for fast Direct3D 11 capture, including when using the PluginsOnly ZIP. Update the capture DLL and mod together. The old recorder executable is no longer used.
+* Install the included `BepInEx/recording` folder for fast Direct3D 11 capture. Update the capture DLL and mod together. The old recorder executable is no longer used.
 
 1. In **F7 → Globals → Recording**, enable **Level Replay Buffer** before entering a stage. Check for **FFmpeg detected**. If FFmpeg was missing, install it and toggle the setting back on.
 2. Play the level. Recording begins with the next battle or run 'n gun. Normal wins include the scoreboard. King Dice records the board, minibosses, intervening loads and final fight together. The Gauntlet records all five consecutive pieces together. Retries, loops and stage switches start a fresh attempt. Loading an in-level savestate keeps the recording going.
@@ -158,7 +158,7 @@ chmod +x ./run_bepinex.sh
 ./run_bepinex.sh
 ```
 
-* **GiB or an existing BepInEx 5 setup** — Follow [GiB's instructions](https://github.com/toebeann/gib) on macOS 13 or later. Once BepInEx works, copy the DLLs from the matching **PluginsOnly** ZIP into its `BepInEx/plugins` folder. Keep just one copy of each plugin, including Configuration Manager. Launch using your existing loader.
+* **GiB or an existing BepInEx 5 setup** — Follow [GiB's instructions](https://github.com/toebeann/gib) on macOS 13 or later. Once BepInEx works, copy the matching **macOS** ZIP's `BepInEx/plugins` folder into your BepInEx setup. Keep just one copy of each plugin, including Configuration Manager. Launch using your existing loader.
 
 ### Testing your installation
 
@@ -193,7 +193,7 @@ Only when modifying the native capture code, use `Recorder\native\build.cmd` on 
 
 Run `python Recorder/test.py` on Windows with the .NET SDK, FFmpeg and ffprobe on PATH to check the recorder in 32-bit and 64-bit processes. These tests use synthetic images and audio and do not launch Cuphead.
 
-After building all four configurations, run `python3 Misc/test_packages.py` (Windows uses `python`) to verify the 11 ZIPs in `out/`.
+After building all four configurations, run `python3 Misc/test_packages.py` (Windows uses `python`) to verify the 7 ZIPs in `out/`.
 
 ## Credits
 * [BepInEx](https://github.com/BepInEx/BepInEx)

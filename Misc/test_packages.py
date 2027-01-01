@@ -19,10 +19,10 @@ class Packages(unittest.TestCase):
     def test_releases(self):
         for game in ("1.0", "1.1", "1.2", "1.3+"):
             binary = (PROJECT / "bin" / game / "net35" / PLUGIN).read_bytes()
-            for platform in ("Windows", "PluginsOnly", "macOS"):
+            for platform in ("Windows", "macOS"):
                 if game == "1.0" and platform == "macOS":
                     continue
-                path = OUT / f"Cuphead_v{game}_PracticeMode_v{VERSION}_{platform}.zip"
+                path = OUT / f"Cuphead_v{game}_PracticeMod_v{VERSION}_{platform}.zip"
                 with self.subTest(archive=path.name), ZipFile(path) as z:
                     self.assertIsNone(z.testzip())
                     names = [entry.orig_filename for entry in z.infolist()]
@@ -46,9 +46,6 @@ class Packages(unittest.TestCase):
                     for helper in helpers:
                         self.assertEqual(z.read(helper), (ROOT / "Recorder" / "native" / Path(helper).name).read_bytes())
                     self.assertFalse(any(name.lower().endswith(("/ffmpeg", "/ffmpeg.exe")) for name in names))
-                    if platform == "PluginsOnly":
-                        self.assertCountEqual(names, ["steam_appid.txt", manager, PLUGINS + PLUGIN] + helpers)
-                        continue
                     for dll in ("BepInEx", "BepInEx.Preloader", "0Harmony"):
                         self.assertIn("BepInEx/core/" + dll + ".dll", names)
                     if platform == "Windows":

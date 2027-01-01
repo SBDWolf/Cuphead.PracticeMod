@@ -17,7 +17,6 @@ public sealed class PackageCuphead : Task
     {
         Directory.CreateDirectory(Path.Combine(Root, "out"));
         Package("Windows");
-        Package("PluginsOnly");
         if (Game != "1.0") Package("macOS");
         return true;
     }
@@ -28,7 +27,7 @@ public sealed class PackageCuphead : Task
         bool x64 = Game == "1.3+";
         string loader = Path.Combine(Root, "BepInEx", mac ? "BepInEx_unix" : x64 ? "BepInEx_x64" : "BepInEx_x86");
         string folder = Path.Combine(Root, "out", platform + "_Cuphead_v" + Game);
-        string archive = Path.Combine(Root, "out", $"Cuphead_v{Game}_PracticeMode_v{Version}_{platform}.zip");
+        string archive = Path.Combine(Root, "out", $"Cuphead_v{Game}_PracticeMod_v{Version}_{platform}.zip");
         string temp = Path.ChangeExtension(archive, ".tmp");
         const string plugins = "BepInEx/plugins/";
         const string recording = "BepInEx/recording/";
@@ -68,26 +67,20 @@ public sealed class PackageCuphead : Task
                 {
                     string capture = x64 ? "capture64.dll" : "capture32.dll";
                     Add(recording + capture, Path.Combine(Root, "Recorder", "native", capture));
-                    if (platform == "Windows")
-                    {
-                        Add("winhttp.dll");
-                        Add("doorstop_config.ini");
-                        Add("Cuphead_Vanilla.bat");
-                    }
+                    Add("winhttp.dll");
+                    Add("doorstop_config.ini");
+                    Add("Cuphead_Vanilla.bat");
                 }
                 Add("steam_appid.txt", Path.Combine(Root, "Misc", "steam_appid.txt"));
                 Add(plugins + "ConfigurationManager.dll");
                 Add(plugins + Path.GetFileName(Plugin), Plugin);
-                if (platform != "PluginsOnly")
-                {
-                    string pdb = Path.ChangeExtension(Plugin, ".pdb");
-                    if (File.Exists(pdb)) Add(plugins + Path.GetFileName(pdb), pdb);
-                    string[] core = Directory.GetFiles(Path.Combine(loader, "BepInEx/core"));
-                    Array.Sort(core, StringComparer.Ordinal);
-                    foreach (string path in core)
-                        if (Path.GetExtension(path) == ".dll" || Path.GetExtension(path) == ".xml")
-                            Add("BepInEx/core/" + Path.GetFileName(path), path);
-                }
+                string pdb = Path.ChangeExtension(Plugin, ".pdb");
+                if (File.Exists(pdb)) Add(plugins + Path.GetFileName(pdb), pdb);
+                string[] core = Directory.GetFiles(Path.Combine(loader, "BepInEx/core"));
+                Array.Sort(core, StringComparer.Ordinal);
+                foreach (string path in core)
+                    if (Path.GetExtension(path) == ".dll" || Path.GetExtension(path) == ".xml")
+                        Add("BepInEx/core/" + Path.GetFileName(path), path);
                 directory = stream.Position;
             }
             if (mac)
