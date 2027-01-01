@@ -132,7 +132,7 @@ internal static class UiTextEdit {
         }
     }
 
-    private static void Commit() {
+    internal static void Commit() {
         UiSliderField field = owner;
         string value = buffer.Text;
         owner = null;

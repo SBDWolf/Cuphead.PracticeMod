@@ -38,7 +38,7 @@ and benefits from the built-in config manager it is easy to change hotkeys and s
 * etc...
 
 ## In-game RNG, stage loader, Equipment, and Globals menu
-Press `F7` to open the in-game RNG menu built on uGUI.
+Press `F7` to open the in-game RNG menu built on uGUI. Press `F7` or `Esc` again, click the **X**, or click outside the menu window to close it.
 
 * **Show more RNG controls** reveals advanced settings with purple titles on boss pages and in pattern forms. Hidden settings remain active. Search includes all controls and turns this option on when you open an advanced result. The menu remembers your choice.
 * To change which controls are advanced, edit [AdvancedRngControls.cs](Cuphead.PracticeMod/Menu/AdvancedRngControls.cs) and rebuild. Find the boss and change the first value on a card's line to `true` for advanced or `false` for always visible. Compound controls share one switch.

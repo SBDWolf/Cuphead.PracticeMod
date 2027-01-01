@@ -62,6 +62,24 @@ public class DebugMenuRoot : PluginComponent {
         public Text Label;
     }
 
+    /// <summary>The full-screen backdrop behind the menu window closes the menu on a click
+    /// outside the window (the window panel stops clicks inside it).</summary>
+    private sealed class BackdropClick : MonoBehaviour, IPointerDownHandler {
+        public DebugMenuRoot Owner;
+
+        public void OnPointerDown(PointerEventData eventData) {
+            if (Owner == null || eventData.button != PointerEventData.InputButton.Left) {
+                return;
+            }
+            // Clicking elsewhere in the window commits an open box edit; match that so a
+            // typed value is kept before the menu closes.
+            if (UiTextEdit.IsEditing) {
+                UiTextEdit.Commit();
+            }
+            Owner.Close();
+        }
+    }
+
     private void Awake() {
         activeRoot = this;
         HookHelper.ActiveSceneChanged(() => {
@@ -322,12 +340,14 @@ public class DebugMenuRoot : PluginComponent {
         canvas.sortingOrder = 30000;
         menuCanvas = canvas;
 
-        // Backdrop: swallows clicks so they cannot reach the game while the menu is open.
+        // Backdrop: swallows clicks so they cannot reach the game while the menu is open,
+        // and clicking it closes the menu like the X button.
         GameObject backdrop = Ui.Create("Backdrop", root.transform);
         Ui.Stretch(backdrop);
         Image backdropImage = backdrop.AddComponent<Image>();
         backdropImage.color = MenuTheme.Backdrop;
         backdropImage.raycastTarget = true;
+        backdrop.AddComponent<BackdropClick>().Owner = this;
 
         GameObject window = Ui.Create("Window", root.transform);
         // right-aligned: the left side of the screen stays clear for the Info HUD panels;
