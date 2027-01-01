@@ -522,6 +522,10 @@ internal sealed class RngPage {
             AddDiceGateControls(row, ref right, options.DiceGate);
         } else if (hasStage && stage.OptionsKind == StageOptionsKind.House) {
             AddHouseControls(row, ref right, options.House);
+#if v1_3
+        } else if (hasStage && stage.OptionsKind == StageOptionsKind.Bakery) {
+            AddBakeryControls(row, ref right, options);
+#endif
         } else if (hasStage && stage.OptionsKind == StageOptionsKind.Scoreboard) {
             AddScoreboardControls(row, ref right, options.Scoreboard);
         }
@@ -615,6 +619,21 @@ internal sealed class RngPage {
             locationCycle.SetText(locations[location]);
         }
     }
+
+#if v1_3
+    private void AddBakeryControls(GameObject row, ref float right, StageLoadOptions options) {
+        string[] labels = BakeryLoadOverride.Labels;
+        UiCycle cycle = null;
+        cycle = AddLabeledCycle(row, "BakeryVisit", "State", 62f, 280f, 36f,
+            labels[(int)options.Bakery], () => Cycle(-1), () => Cycle(1), ref right);
+
+        void Cycle(int direction) {
+            int index = ((int)options.Bakery + direction + labels.Length) % labels.Length;
+            options.Bakery = (BakeryVisit)index;
+            cycle.SetText(labels[index]);
+        }
+    }
+#endif
 
     private void AddHouseControls(GameObject row, ref float right, HouseLoadOptions options) {
         string[] cutscenes = { "Without", "With" };

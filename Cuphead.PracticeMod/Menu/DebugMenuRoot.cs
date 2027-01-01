@@ -828,7 +828,7 @@ public class DebugMenuRoot : PluginComponent {
                 stage.GameLevel.Value == Levels.House;
 #if v1_3
             guardTiming = guardTiming || stage.GameLevel.Value == Levels.ChaliceTutorial ||
-                stage.GameLevel.Value == Levels.ChessCastle;
+                stage.GameLevel.Value == Levels.ChessCastle || stage.GameLevel.Value == Levels.Kitchen;
 #endif
             if (guardTiming) {
                 StageLoadTiming.Request(stage.GameLevel.Value);
@@ -853,6 +853,9 @@ public class DebugMenuRoot : PluginComponent {
         } else {
             HouseLoadOverride.Clear();
         }
+#if v1_3
+        BakeryLoadOverride.Request(stage.OptionsKind == StageOptionsKind.Bakery ? options?.Bakery : null);
+#endif
         if (stage.OptionsKind == StageOptionsKind.Scoreboard && options != null) {
             WinScreenLoadOverride.Request(options.Scoreboard, loadMode);
         } else {

@@ -8,6 +8,9 @@ internal enum StageOptionsKind {
     None,
     DiceGate,
     Scoreboard,
+#if v1_3
+    Bakery,
+#endif
     House
 }
 
@@ -156,6 +159,10 @@ internal static class StageCatalog {
 #endif
             new StageDefinition("House", "Elder Kettle's House", Levels.House, Level.Mode.Normal,
                 optionsKind: StageOptionsKind.House),
+#if v1_3
+            new StageDefinition("Kitchen", "Chef Saltbaker's Bakery", Levels.Kitchen, Level.Mode.Normal,
+                optionsKind: StageOptionsKind.Bakery),
+#endif
             new StageDefinition("DiceGate", "Die House", Levels.DiceGate, Level.Mode.Normal,
                 optionsKind: StageOptionsKind.DiceGate),
 #if v1_3

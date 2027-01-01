@@ -110,6 +110,11 @@ internal static class ComponentPropertyTable {
         if (component is SpriteRenderer spriteRenderer) {
             known = true;
             props.Add(P("sprite", spriteRenderer.sprite));
+            // Noncombat scenes can swap the player's shader as well as tint.
+            // Read sharedMaterial so capturing never instantiates a material.
+            if (Level.Current.type == Level.Type.Tutorial &&
+                spriteRenderer.GetComponentInParent<AbstractPlayerController>() != null)
+                props.Add(P("playerMaterial", spriteRenderer.sharedMaterial));
             props.Add(P("color", spriteRenderer.color));
             props.Add(P("sortingLayerID", spriteRenderer.sortingLayerID));
             props.Add(P("sortingOrder", spriteRenderer.sortingOrder));
@@ -412,6 +417,8 @@ internal static class ComponentPropertyTable {
             if (byName.TryGetValue("sprite", out value)) {
                 spriteRenderer.sprite = (Sprite)value;
             }
+            if (byName.TryGetValue("playerMaterial", out value) && value is Material material && material != null)
+                spriteRenderer.sharedMaterial = material;
             if (byName.TryGetValue("color", out value)) {
                 spriteRenderer.color = (Color)value;
             }

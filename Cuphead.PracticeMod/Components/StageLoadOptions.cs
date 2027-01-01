@@ -20,6 +20,14 @@ internal enum WinScreenVariant {
     RunNGun
 }
 
+#if v1_3
+internal enum BakeryVisit {
+    FirstVisit,
+    ReturnVisit,
+    TrapdoorOpen
+}
+#endif
+
 internal enum HouseCutscene {
     Without,
     With
@@ -44,6 +52,9 @@ internal sealed class StageLoadOptions {
     public readonly DiceGateLoadOptions DiceGate;
     public readonly WinScreenLoadOptions Scoreboard;
     public readonly HouseLoadOptions House;
+#if v1_3
+    public BakeryVisit Bakery = BakeryVisit.FirstVisit;
+#endif
 
     public StageLoadOptions() {
         DicePalace = new DicePalaceLoadOptions();
